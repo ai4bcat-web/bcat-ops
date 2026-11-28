@@ -2,7 +2,7 @@
 // The onboarding flow reads this to generate OnboardingTask records per classification.
 // Bump CATALOG_VERSION whenever entries change so generated checklists are traceable.
 
-export const CATALOG_VERSION = '2026-07-23.10'
+export const CATALOG_VERSION = '2026-11-28.1'
 
 export type DriverType = 'COMPANY' | 'OWNER_OPERATOR'
 export type TruckOwnershipType = 'COMPANY' | 'OWNER_OPERATOR' | 'LEASED'
@@ -130,21 +130,6 @@ export const DRIVER_REQUIREMENTS: readonly ComplianceRequirement[] = [
     helpText: 'Ivan Cartage pulls your Motor Vehicle Record from each licensing state (49 CFR 391.23).',
   },
   {
-    key: 'annual_violation_certification',
-    label: 'Annual certification of violations',
-    category: 'Background & Testing',
-    appliesTo: ALL_DRIVERS,
-    required: true,
-    requiresDocument: true,
-    requiresExpiration: true,
-    defaultExpirationMonths: 12,
-    driverVisible: true,
-    driverActionable: true,
-    helpText:
-      'List every traffic violation you were convicted of in the past 12 months, or certify that you had none. Required annually by 49 CFR 391.27.',
-    internalNotes: 'DQ file item — 391.27. Must be on file within 12 months of the previous one.',
-  },
-  {
     key: 'spe_certificate',
     label: 'Skill Performance Evaluation / medical variance',
     category: 'License & Medical',
@@ -184,7 +169,7 @@ export const DRIVER_REQUIREMENTS: readonly ComplianceRequirement[] = [
     driverVisible: false,
     driverActionable: false,
     helpText: 'Ivan Cartage contacts your prior DOT employers for safety-performance history (49 CFR 391.23).',
-    internalNotes: 'Driver supplies employer contacts via the application; staff send inquiries.',
+    internalNotes: 'Driver supplies employer contacts via the application; staff send inquiries. 391.23: 3-year inquiry, done within 30 days of hire, kept in the separate driver investigation history file (not the qualification file).',
   },
   {
     key: 'road_test_cert',
@@ -213,6 +198,21 @@ export const DRIVER_REQUIREMENTS: readonly ComplianceRequirement[] = [
       'Schedule your pre-employment DOT drug test and have the lab send your results to hr@bcatcorp.com (49 CFR 382.301). Check this off and enter the date you completed the test.',
   },
   {
+    key: 'pre_employment_drug_result',
+    label: 'Pre-employment drug test result — verified negative',
+    category: 'Background & Testing',
+    appliesTo: ['OWNER_OPERATOR'],
+    required: true,
+    requiresDocument: false,
+    requiresExpiration: false,
+    requiresCompletionDate: true,
+    driverVisible: false,
+    driverActionable: false,
+    helpText: 'Ivan Cartage confirms a verified negative pre-employment drug test result before you drive (49 CFR 382.301).',
+    internalNotes:
+      'Record the date the verified negative was received; the driver cannot drive before it. File the result itself in the separate confidential drug & alcohol file, NOT the driver qualification file.',
+  },
+  {
     key: 'clearinghouse_pre_employment',
     label: 'Clearinghouse full query + driver consent',
     category: 'Background & Testing',
@@ -224,6 +224,7 @@ export const DRIVER_REQUIREMENTS: readonly ComplianceRequirement[] = [
     driverActionable: true,
     helpText:
       'Grant Ivan Cartage consent for a full FMCSA Drug & Alcohol Clearinghouse query (49 CFR 382.701). Log in to the Clearinghouse and approve our request — follow the on-screen instructions.',
+    internalNotes: 'Pre-employment query must be run before the driver is hired. Owner operators register as drivers under our DOT number and we run the queries.',
   },
   {
     key: 'clearinghouse_annual',
@@ -238,6 +239,7 @@ export const DRIVER_REQUIREMENTS: readonly ComplianceRequirement[] = [
     driverVisible: false,
     driverActionable: false,
     helpText: 'Ivan Cartage runs a limited Clearinghouse query every 12 months.',
+    internalNotes: 'Annual query for every employed CDL driver, owner operators included (we run it under our DOT number).',
   },
   {
     key: 'random_testing_enrollment',

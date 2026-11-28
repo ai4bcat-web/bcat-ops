@@ -76,6 +76,7 @@ export const AMAZON_DRIVER_TEMPLATE: OnboardingTemplate = {
         // Ivan Cartage HR — FMCSA Driver Qualification File (49 CFR 391.51) & drug/alcohol program (Part 382)
         { key: 'mvr_initial', owner: 'OFFICE', requiresDocument: true, assignee: 'Ivan Cartage HR' },                 // 391.23 — MVR from each licensing state
         { key: 'prev_employer_inquiry', owner: 'OFFICE', requiresDocument: false, assignee: 'Ivan Cartage HR' },      // 391.23(d)(e) — prior-employer safety investigation
+        { key: 'pre_employment_drug_result', owner: 'OFFICE', requiresDocument: false, assignee: 'Ivan Cartage HR' }, // 382.301 — verified negative before driving; file kept separate
         { key: 'road_test_cert', owner: 'OFFICE', requiresDocument: true, assignee: 'Ivan Cartage HR' },              // 391.31/.33 — road test or CDL equivalency
         { key: 'med_examiner_registry_check', owner: 'OFFICE', requiresDocument: false, assignee: 'Ivan Cartage HR' },// 391.43 — examiner on National Registry
         { key: 'clearinghouse_pre_employment', owner: 'OFFICE', requiresDocument: false, assignee: 'Ivan Cartage HR' },// 382.701 — full Clearinghouse query
