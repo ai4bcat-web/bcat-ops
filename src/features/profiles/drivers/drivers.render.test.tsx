@@ -21,6 +21,7 @@ const zak: Driver = {
 }
 const amy: Driver = { id: 'd2', name: 'Amy Local', phone: '(312) 555-0111', active: false, type: 'driver', fleetGroup: 'LOCAL', createdAt: '', updatedAt: '' }
 const lee: Driver = { id: 'd3', name: 'Lee Local', phone: '(312) 555-0122', active: true, type: 'driver', fleetGroup: 'LOCAL', createdAt: '', updatedAt: '' }
+const owen: Driver = { id: 'd4', name: 'Owen Operator', phone: '(312) 555-0144', active: true, type: 'driver', fleetGroup: 'OWNER_OPERATOR', driverType: 'OWNER_OPERATOR', hireDate: '2026-10-01', createdAt: '', updatedAt: '' }
 const truck: Equipment = {
   id: 't1', type: 'truck', unitNumber: '214', make: 'Freightliner', model: 'Cascadia', ownership: 'owned', insured: true,
   active: true, onTollwayAccount: false, createdAt: '', updatedAt: '',
@@ -35,7 +36,7 @@ const createDriverPaySetting = vi.fn(async () => ({}))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { email: 'ryne@bcatcorp.com' }, isAdmin: true }) }))
 vi.mock('@/store/useAppStore', () => {
   const state = {
-    drivers: [zak, amy, lee], equipment: [truck, spare], loads: [{ id: 'l1', aljexId: '10793', customer: 'Acme', pickupDriverId: 'd1', deliveryDriverId: 'd1', originCity: 'Chicago, IL', destinationCity: 'Gary, IN', deliveryAppt: '2026-11-10T15:00:00Z' }],
+    drivers: [zak, amy, lee, owen], equipment: [truck, spare], loads: [{ id: 'l1', aljexId: '10793', customer: 'Acme', pickupDriverId: 'd1', deliveryDriverId: 'd1', originCity: 'Chicago, IL', destinationCity: 'Gary, IN', deliveryAppt: '2026-11-10T15:00:00Z' }],
     addDriver, updateDriver, assignTruckToDriver,
   }
   const useAppStore = (sel: (s: typeof state) => unknown) => sel(state)
@@ -124,9 +125,11 @@ describe('Hire date (needed for every driver; PTO for Ivan drivers)', () => {
     await mount('/profiles/drivers')
     expect(screen.queryByRole('tab', { name: /Needs hire date/ })).toBeNull()
     const toggle = screen.getByTestId('drivers-missing-filter')
-    expect(toggle.textContent).toMatch(/Missing info \(2\)/)
+    expect(toggle.textContent).toMatch(/Missing info \(3\)/)
     const grid = screen.getByRole('table', { name: 'Drivers' })
     expect(within(grid).getByTestId('driver-missing-d1').getAttribute('title')).toMatch(/hire date/)
+    // The owner operator with no Motive id or fuel card is flagged too.
+    expect(within(grid).getByTestId('driver-missing-d4').getAttribute('title')).toBe('Missing: motive, fuel card')
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
     const filtered = screen.getByRole('table', { name: 'Drivers' })
@@ -160,6 +163,22 @@ describe('Hire date (needed for every driver; PTO for Ivan drivers)', () => {
 })
 
 describe('Driver profile', () => {
+  it('an owner operator with no Motive id or fuel card is flagged, and the Motive id saves through the driver record', async () => {
+    await mount('/profiles/drivers/d4')
+    expect(screen.getByTestId('driver-connection-gaps').textContent).toBe('Not connected: Motive, Fuel card')
+    expect(screen.getByTestId('oo-connections')).toBeTruthy()
+    fireEvent.change(screen.getByTestId('oo-motive-input'), { target: { value: '3580563' } })
+    fireEvent.click(screen.getByTestId('oo-motive-save'))
+    await settle()
+    expect(updateDriver).toHaveBeenCalledWith('d4', { motiveDriverId: 3580563 })
+  })
+
+  it('a box truck driver is never flagged for Motive or a card', async () => {
+    await mount('/profiles/drivers/d1')
+    expect(screen.queryByTestId('driver-connection-gaps')).toBeNull()
+    expect(screen.queryByTestId('oo-connections')).toBeNull()
+  })
+
   it('shows the header and the overview facts from the existing records', async () => {
     await mount('/profiles/drivers/d1')
     expect(screen.getByRole('heading', { name: 'Zak Pace' })).toBeTruthy()

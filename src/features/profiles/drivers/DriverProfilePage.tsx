@@ -19,11 +19,14 @@ import { earnsPto, needsHireDate } from '@/lib/ptoAllowance'
 import { driverExpiryPatch, driverExpiry, slotsForDriver, visibleSlots, classificationForFleet } from '@/lib/fileHub'
 import * as api from '@/lib/apiClient'
 import { driverTrailerFieldDeployed } from '@/lib/apiClient'
+import { connectionGaps, isOwnerOperatorDriver } from '@/lib/ownerOperatorConnections'
+import { isFleetProfilesOnly } from '@/lib/profileAccess'
 import { ProfileDocuments } from '../shared/ProfileDocuments'
 import { ProfileRows, ProfileSection } from '../shared/ProfileSection'
 import '../shared/profiles.css'
 import { useDriverPaySettings, type PaySettingPatch } from './useDriverPaySettings'
 import { PayModeSection } from './PayModeSection'
+import { OwnerOperatorConnections } from './OwnerOperatorConnections'
 import { currentFixedExpenses, docsSummary, fleetLabel, missingDriverFields, payLines, settlementLink, trailerModeFor } from '../driverProfileModel'
 
 type TabKey = 'overview' | 'pay' | 'equipment' | 'documents' | 'activity'
@@ -105,6 +108,27 @@ export function DriverProfilePage() {
   // Same save path, without the 'Pay settings saved' toast or closing the editor (the pay-mode section has its own message).
   const savePayQuiet = (patch: PaySettingPatch, expectedUpdatedAt: string | undefined) => pay.save(driver.id, patch, expectedUpdatedAt)
 
+  // Owner operators: Motive and the fuel card must both be connected. Someone limited to Assets and Drivers is not shown the pay record, so the card is not judged for them.
+  const fuelVisible = !isFleetProfilesOnly(user?.email, user?.groups) && !pay.error
+  const payReady = !pay.loading
+  const isOO = isOwnerOperatorDriver(driver)
+  const gaps = connectionGaps({ driver, truck, setting, todayIso: today, fuelKnown: fuelVisible && payReady })
+  const connections = isOO && payReady ? (
+    <OwnerOperatorConnections
+      driver={driver}
+      truck={truck}
+      setting={setting}
+      todayIso={today}
+      canEditFuel={fuelVisible}
+      onSaveMotive={(motiveDriverId) => updateDriver(driver.id, { motiveDriverId })}
+      onSaveFuel={async (cardNumber) => {
+        if (!setting) return
+        await savePayQuiet({ payPercent: setting.payPercent, expensesBeforePercent: setting.expensesBeforePercent, fuelCardNumber: cardNumber }, setting.updatedAt)
+      }}
+      onOpenPay={() => { setParams({ tab: 'pay' }, { replace: true }); setPayOpen(true) }}
+    />
+  ) : null
+
   const assignTruck = async (truckId: string) => {
     try {
       if (truckId) await useAppStore.getState().assignTruckToDriver(truckId, driver.id)
@@ -148,6 +172,11 @@ export function DriverProfilePage() {
                 <TmsBadge tone="orange">Missing: {missingDriverFields(driver).join(', ')}</TmsBadge>
               </span>
             ) : null}
+            {gaps.length > 0 ? (
+              <span title={gaps.map((g) => g.message).join(' ')} data-testid="driver-connection-gaps">
+                <TmsBadge tone="orange">Not connected: {gaps.map((g) => g.label).join(', ')}</TmsBadge>
+              </span>
+            ) : null}
           </>
         )}
         subtitle={(
@@ -184,7 +213,7 @@ export function DriverProfilePage() {
             { key: 'overview', label: 'Overview' },
             { key: 'pay', label: 'Pay' },
             { key: 'equipment', label: 'Equipment' },
-            { key: 'documents', label: 'Documents', count: docs.missing + docs.attention || undefined },
+            { key: 'documents', label: 'Documents', count: docs.missing + docs.attention + gaps.length || undefined },
             { key: 'activity', label: 'Activity' },
           ]}
         />
@@ -193,6 +222,7 @@ export function DriverProfilePage() {
       {tab === 'overview' && (
         <div className="pf-body">
           <div className="pf-main">
+            {connections}
             <ProfileSection title="Contact & dispatch" action={<TmsButton size="sm" onClick={() => setEditing(true)}>Edit</TmsButton>}>
               <ProfileRows rows={[
                 { label: 'Phone', value: driver.phone },
@@ -315,6 +345,8 @@ export function DriverProfilePage() {
           </div>
         </div>
       )}
+
+      {tab === 'documents' && connections ? <div style={{ marginBottom: 12 }}>{connections}</div> : null}
 
       {tab === 'documents' && (
         <ProfileSection title={`Required documents · ${fleetLabel(driver.fleetGroup)}`} testId="driver-documents">

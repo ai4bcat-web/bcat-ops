@@ -4,12 +4,13 @@ import { UserPlus } from 'lucide-react'
 import { TmsButton, TmsSegmentedTabs } from '@/features/tms/kit'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { ApDenseList } from '@/features/ap/ApDenseList'
-import { driverColumns, type DriverRow } from './driverColumns'
+import { driverColumns, rowMissing, type DriverRow } from './driverColumns'
+import { isFleetProfilesOnly } from '@/lib/profileAccess'
 import { useAppStore } from '@/store/useAppStore'
 import { useAuth } from '@/hooks/useAuth'
 import { useFileHub } from '@/hooks/useFileHub'
 import { useDriverPaySettings } from './useDriverPaySettings'
-import { docsSummary, missingDriverFields } from '../driverProfileModel'
+import { docsSummary } from '../driverProfileModel'
 
 type StatusTab = 'active' | 'inactive' | 'all'
 
@@ -20,9 +21,10 @@ export function DriversListPage() {
   const drivers = useAppStore((s) => s.drivers)
   const equipment = useAppStore((s) => s.equipment)
   const hub = useFileHub()
-  const { byDriver } = useDriverPaySettings()
+  const { byDriver, loading: payLoading, error: payError } = useDriverPaySettings()
   const [tab, setTab] = useState<StatusTab>('active')
   const [missingOnly, setMissingOnly] = useState(false)
+  const missingOpts = useMemo(() => ({ todayIso: new Date().toISOString().slice(0, 10), fuelKnown: !isFleetProfilesOnly(user?.email, user?.groups) && !payLoading && !payError }), [user?.email, user?.groups, payLoading, payError])
 
   const rows = useMemo<DriverRow[]>(() => {
     const byId = new Map(equipment.map((e) => [e.id, e]))
@@ -42,15 +44,15 @@ export function DriversListPage() {
     active: rows.filter((r) => r.driver.active).length,
     inactive: rows.filter((r) => !r.driver.active).length,
     all: rows.length,
-    missing: rows.filter((r) => missingDriverFields(r.driver).length > 0).length,
-  }), [rows])
+    missing: rows.filter((r) => rowMissing(r, missingOpts).length > 0).length,
+  }), [rows, missingOpts])
   const shown = useMemo(
     () => rows
       .filter((r) => (tab === 'all' ? true : tab === 'active' ? r.driver.active : !r.driver.active))
-      .filter((r) => !missingOnly || missingDriverFields(r.driver).length > 0),
-    [rows, tab, missingOnly],
+      .filter((r) => !missingOnly || rowMissing(r, missingOpts).length > 0),
+    [rows, tab, missingOnly, missingOpts],
   )
-  const columns = useMemo(() => driverColumns(), [])
+  const columns = useMemo(() => driverColumns(missingOpts), [missingOpts])
 
   return (
     <TmsScrollPage

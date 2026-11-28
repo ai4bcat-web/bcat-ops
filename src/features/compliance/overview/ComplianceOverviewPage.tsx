@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Eye } from 'lucide-react'
 import { TmsAlert } from '@/features/tms/kit/TmsAlert'
 import { TmsBadge } from '@/features/tms/kit/TmsBadge'
@@ -68,6 +68,19 @@ export function ComplianceOverviewPage() {
     <div style={{ display: 'grid', gap: 'var(--tms-gap)' }}>
       {o.error ? <TmsAlert tone="red" title="Driver and truck documents failed to load">{o.error}</TmsAlert> : null}
       {o.carrierError ? <TmsAlert tone="red" title="Carrier documents failed to load">{o.carrierError} Carrier rows may be missing below.</TmsAlert> : null}
+      {o.notConnected.length > 0 ? (
+        <TmsAlert tone="orange" title={`${o.notConnected.length} owner operator${o.notConnected.length === 1 ? '' : 's'} not fully connected`}>
+          <span data-testid="oo-not-connected">
+            {o.notConnected.map((r, i) => (
+              <span key={r.driverId}>
+                {i > 0 ? ' · ' : ''}
+                <Link className="pf-link" to={`/profiles/drivers/${r.driverId}`}>{r.name}</Link>
+                {' '}({r.gaps.map((g) => `no ${g.label.toLowerCase()}`).join(', ')})
+              </span>
+            ))}
+          </span>
+        </TmsAlert>
+      ) : null}
       <TmsStatRow
         columns={4}
         aria-label="Document summary"
