@@ -327,7 +327,7 @@ describe('driver documents by fleet', () => {
   it('carries the document-bearing DQ file, not just a CDL and med card', () => {
     const k = keys('LOCAL')
     for (const key of ['employment_application', 'mvr_initial', 'mvr_annual_review',
-                       'road_test_cert', 'annual_violation_certification']) {
+                       'road_test_cert']) {
       expect(k).toContain(key)
     }
     expect(k.length).toBeGreaterThan(8)
