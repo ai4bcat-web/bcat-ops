@@ -20,6 +20,7 @@ const mkDoc = (over: Partial<ComplianceDocument>): ComplianceDocument => ({
 const pending = mkDoc({ id: 'p' })
 const valid = mkDoc({ id: 'v', documentType: 'drug_test', title: 'Drug test', status: 'VALID' })
 
+const storeState: { drivers: Driver[] } = { drivers: [driver] }
 const auth = { isAdmin: false, isOwner: false, grants: [] as string[] }
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
@@ -28,7 +29,7 @@ vi.mock('@/hooks/useAuth', () => ({
   }),
 }))
 vi.mock('@/store/useAppStore', () => ({
-  useAppStore: (sel: (s: unknown) => unknown) => sel({ drivers: [driver], equipment: [] }),
+  useAppStore: (sel: (s: unknown) => unknown) => sel({ drivers: storeState.drivers, equipment: [] }),
 }))
 
 const carriersState = { carriers: [] as CarrierRecord[], error: null as string | null }
@@ -46,6 +47,7 @@ const carrierDocsState: { rows: CarrierDocumentRecord[]; fail: boolean } = { row
 vi.mock('@/lib/apiClient', () => ({
   listCarrierDocuments: () => (carrierDocsState.fail ? Promise.reject(new Error('boom')) : Promise.resolve(carrierDocsState.rows)),
   getTmsSettings: () => Promise.resolve(null),
+  listDriverPaySettings: () => Promise.resolve([]),
   getCarrierDocumentUrl: () => Promise.resolve('https://example.test/c.pdf'),
 }))
 vi.mock('@/lib/complianceClient', () => ({
@@ -65,10 +67,33 @@ beforeEach(() => {
   auth.isAdmin = false; auth.isOwner = false; auth.grants = ['compliance']
   carriersState.carriers = []; carriersState.error = null
   carrierDocsState.rows = []; carrierDocsState.fail = false
+  storeState.drivers = [driver]
   __resetForTests({ docs: [pending, valid], loaded: true })
 })
 
 describe('ComplianceOverviewPage', () => {
+  it('lists owner operators with no Motive link or fuel card, and not company drivers', async () => {
+    auth.isAdmin = true
+    storeState.drivers = [
+      driver,
+      { id: 'd2', name: 'Chad Oo', active: true, fleetGroup: 'OWNER_OPERATOR', motiveDriverId: null } as Driver,
+      { id: 'd3', name: 'Linked Oo', active: true, fleetGroup: 'OWNER_OPERATOR', motiveDriverId: 3580563 } as Driver,
+    ]
+    renderAt('')
+    const note = await screen.findByTestId('oo-not-connected')
+    await waitFor(() => expect(note.textContent).toMatch(/Chad Oo \(no motive, no fuel card\)/))
+    expect(note.textContent).toMatch(/Linked Oo \(no fuel card\)/)
+    expect(note.textContent).not.toMatch(/Dana/)
+  })
+
+  it('does not judge the fuel card for someone who cannot read pay settings', async () => {
+    storeState.drivers = [{ id: 'd2', name: 'Chad Oo', active: true, fleetGroup: 'OWNER_OPERATOR', motiveDriverId: null } as Driver]
+    renderAt('')
+    const note = await screen.findByTestId('oo-not-connected')
+    expect(note.textContent).toMatch(/no motive/)
+    expect(note.textContent).not.toMatch(/fuel card/)
+  })
+
   it('?doc= opens the drawer on that document, with Approve and Reject for a permitted user', async () => {
     renderAt('?doc=cd:p')
     const drawer = await screen.findByRole('dialog')

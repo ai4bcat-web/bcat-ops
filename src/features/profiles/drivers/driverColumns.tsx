@@ -5,6 +5,15 @@ import { fleetLabel, FLEET_OPTIONS, missingDriverFields, type DocsSummary } from
 import type { Driver } from '@/types'
 import type { Equipment } from '@/types/equipment'
 import type { DriverPaySetting } from '@/lib/apiClient'
+import { connectionGaps } from '@/lib/ownerOperatorConnections'
+
+/** Everything the list flags for a row: the basics, then Motive and the fuel card for an owner operator. */
+export function rowMissing(r: DriverRow, opts: { todayIso: string; fuelKnown: boolean }): string[] {
+  return [
+    ...missingDriverFields(r.driver),
+    ...connectionGaps({ driver: r.driver, truck: r.truck, setting: r.pay, todayIso: opts.todayIso, fuelKnown: opts.fuelKnown }).map((g) => g.label.toLowerCase()),
+  ]
+}
 
 export interface DriverRow {
   driver: Driver
@@ -18,12 +27,12 @@ const TONE = { green: 'green', orange: 'orange', red: 'red', gray: 'gray' } as c
 const dash = (s: string | null | undefined) => (s && s.trim() ? s : '')
 
 /** Columns of the driver list. The grid's own filters, sort, widths and saved layout come with it. */
-export function driverColumns(): ApColumn<DriverRow>[] {
+export function driverColumns(opts: { todayIso: string; fuelKnown: boolean }): ApColumn<DriverRow>[] {
   return [
     {
       key: 'name', header: 'Driver', group: 'Driver', text: (r) => r.driver.name,
       render: (r) => {
-        const missing = missingDriverFields(r.driver)
+        const missing = rowMissing(r, opts)
         return (
           <span className="inline-flex items-center gap-2">
             <strong>{r.driver.name}</strong>
