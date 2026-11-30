@@ -75,8 +75,8 @@ export function PayCarrierDialog({ carrierId, payeeName, payToNeeded, payBlocks,
   /** This carrier has no usable pay-to (see `payToStatusFor`): say so, and offer the editor. Display only; it blocks nothing. */
   payToNeeded?: { label: string; title: string; onFix: () => void } | null
   /**
-   * Bills whose payee cannot be paid (no bank info, no remit address…), bill id to the sentence that says why. A payment
-   * that applies any money to one of them cannot be posted; the server refuses it too.
+   * Bills whose payee has no bank info or remit address, bill id to the sentence that says why. Display only: it
+   * never blocks posting (Ryne 2026-11-30), the dialog just says so.
    */
   payBlocks?: Record<string, string>
   /** Bills the board was looking at when Pay was pressed; filled in at their balance. */
@@ -215,16 +215,13 @@ export function PayCarrierDialog({ carrierId, payeeName, payToNeeded, payBlocks,
   // A paper check needs its number, the same rule as Mark paid on Receivable (#426).
   const checkNumberMissing = method === 'CHECK' && reference.trim() === ''
 
-  // Nobody pays a payee that has no bank info (Ryne 2026-11-19): money applied to a blocked bill cannot be posted.
-  // Already paid outside the app: the app moves no money, so missing bank details do not hold the recording.
+  // Missing bank details never hold a payment (Ryne 2026-11-30): the app moves no money, so posting only records it.
   const missingMessages = [...new Set(
     applications.filter((application) => application.amountCents > 0).map((application) => payBlocks?.[application.billId]).filter((m): m is string => !!m),
   )]
-  const blockedMessages = alreadyPaid ? [] : missingMessages
-  const payBlocked = blockedMessages.length > 0
 
   const submit = () => {
-    if (!method || checkNumberMissing || payBlocked) return
+    if (!method || checkNumberMissing) return
     setPosting(true)
     setError(null)
     recordApPayment({
@@ -264,7 +261,7 @@ export function PayCarrierDialog({ carrierId, payeeName, payToNeeded, payBlocks,
       footer={
         <>
           <TmsButton variant="ghost" onClick={() => onOpenChange(false)} disabled={posting}>Cancel</TmsButton>
-          <TmsButton variant="primary" onClick={submit} disabled={disabled || !plan.ok || unallocated || checkNumberMissing || payBlocked}>
+          <TmsButton variant="primary" onClick={submit} disabled={disabled || !plan.ok || unallocated || checkNumberMissing}>
             {posting ? 'Posting…' : 'Post payment'}
           </TmsButton>
         </>
@@ -278,16 +275,13 @@ export function PayCarrierDialog({ carrierId, payeeName, payToNeeded, payBlocks,
 
       {!loading && (
         <div className="flex flex-col gap-4">
-          {payBlocked && (
-            <div className="p-2 tms-tint tms-tint-red text-xs" data-testid="pay-dialog-payment-info-blocked" role="alert">
-              <strong>This payment cannot be posted yet.</strong>{' '}
-              {blockedMessages.map((message) => <span key={message}>{message} </span>)}
-              Take the bill off this payment, or fix the payee first. Check &apos;Already paid outside the app&apos; to record a payment you made elsewhere.
-            </div>
-          )}
-          {missingMessages.length > 0 && alreadyPaid && (
-            <div className="p-2 tms-tint tms-tint-orange text-xs" data-testid="pay-dialog-payment-info-bypassed">
-              No bank details are on file for this payee. This is recorded as paid outside the app: nothing is sent to the bank or the payee.
+          {missingMessages.length > 0 && (
+            <div className="p-2 tms-tint tms-tint-orange text-xs" data-testid="pay-dialog-payment-info-missing">
+              <strong>No bank details on file.</strong>{' '}
+              {missingMessages.map((message) => <span key={message}>{message} </span>)}
+              {alreadyPaid
+                ? 'This is recorded as paid outside the app: nothing is sent to the payee.'
+                : 'You can still post: it records the payment as paid and sends the remittance. It does not move money.'}
             </div>
           )}
           {payToNeeded && (

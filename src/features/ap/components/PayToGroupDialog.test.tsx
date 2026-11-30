@@ -46,18 +46,22 @@ describe('PayToGroupDialog with no bank details on file', () => {
     recordApPaymentGroup.mockResolvedValue({ duplicate: false })
   })
 
-  it('holds the payment and tells the user how to record one made elsewhere', () => {
+  it('still posts, with an amber note that says no bank details are on file (Ryne 2026-11-30)', async () => {
     renderIt(BLOCKS)
-    expect(screen.getByTestId('pay-group-blocked').textContent).toMatch(/no bank details on file for ACH/)
-    expect(screen.getByTestId('pay-group-blocked').textContent).toMatch(/Check 'Already paid outside the app' to record a payment you made elsewhere\./)
-    expect(post().disabled).toBe(true)
+    const note = screen.getByTestId('pay-group-info-missing')
+    expect(note.textContent).toMatch(/no bank details on file for ACH/)
+    expect(note.textContent).toMatch(/You can still post/)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(post().disabled).toBe(false)
+    fireEvent.click(post())
+    await waitFor(() => expect(recordApPaymentGroup).toHaveBeenCalledTimes(1))
+    expect(recordApPaymentGroup.mock.calls[0][0]).not.toHaveProperty('suppressRemittance')
   })
 
   it('posts with suppressRemittance once "Already paid outside the app" is ticked', async () => {
     renderIt(BLOCKS)
     fireEvent.click(screen.getByLabelText(/Already paid outside the app/))
-    await waitFor(() => expect(post().disabled).toBe(false))
-    expect(screen.queryByTestId('pay-group-blocked')).toBeNull()
+    expect(screen.getByTestId('pay-group-info-missing').textContent).toMatch(/nothing is sent to the payee/)
     fireEvent.click(post())
     await waitFor(() => expect(recordApPaymentGroup).toHaveBeenCalledTimes(1))
     expect(recordApPaymentGroup.mock.calls[0][0]).toMatchObject({ billIds: ['14001', '14002'], suppressRemittance: true })
@@ -65,7 +69,7 @@ describe('PayToGroupDialog with no bank details on file', () => {
 
   it('with bank details on file it posts and sends the remittance as before', async () => {
     renderIt()
-    expect(screen.queryByTestId('pay-group-blocked')).toBeNull()
+    expect(screen.queryByTestId('pay-group-info-missing')).toBeNull()
     fireEvent.click(post())
     await waitFor(() => expect(recordApPaymentGroup).toHaveBeenCalledTimes(1))
     expect(recordApPaymentGroup.mock.calls[0][0]).not.toHaveProperty('suppressRemittance')
