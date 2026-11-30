@@ -363,12 +363,12 @@ function CopyPostingButton({ text }: { text: string }) {
   )
 }
 
-/** The driver's name as a link to their profile. Outside a router (a bare test render) it is a plain anchor. */
+/** The driver's name as a link to the Driver info page, in a new tab so the board stays open. Outside a router (a bare test render) it is a plain anchor. */
 function DriverLink({ id, name }: { id: string | undefined; name: string }) {
   const inRouter = useInRouterContext()
   if (!id) return <>{name}</>
-  const to = `/profiles/drivers/${encodeURIComponent(id)}`
+  const to = '/driver-info'
   return inRouter
-    ? <Link to={to} className="cap-driver-link" draggable={false} title="Open driver info">{name}</Link>
-    : <a href={to} className="cap-driver-link" draggable={false} title="Open driver info">{name}</a>
+    ? <Link to={to} target="_blank" rel="noopener noreferrer" className="cap-driver-link" draggable={false} title="Open driver info">{name}</Link>
+    : <a href={to} target="_blank" rel="noopener noreferrer" className="cap-driver-link" draggable={false} title="Open driver info">{name}</a>
 }

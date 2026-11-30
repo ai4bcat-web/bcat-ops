@@ -379,11 +379,12 @@ describe('CapacityBoard', () => {
     expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('MC 274623 · DOT 547328'))
   })
 
-  it("links a driver's name to their profile", async () => {
+  it("links a driver's name to the Driver info page", async () => {
     seed({ id: 'dr', driverId: 'drv-9' })
     render(<CapacityBoard from={range.from} to={range.to} onRangeChange={() => undefined} drivers={[{ id: 'drv-9', name: 'Chad Smith', active: true } as never]} phone={false} userEmail="dennis@bcatcorp.com" />)
     await loaded()
     const link = await screen.findByRole('link', { name: 'Chad Smith' })
-    expect(link.getAttribute('href')).toBe('/profiles/drivers/drv-9')
+    expect(link.getAttribute('href')).toBe('/driver-info')
+    expect(link.getAttribute('target')).toBe('_blank')
   })
 })
