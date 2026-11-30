@@ -361,4 +361,29 @@ describe('CapacityBoard', () => {
     expect(within(card).queryByRole('button', { name: 'History' })).toBeNull()
     expect(within(card).getByText('Covered')).toBeTruthy()
   })
+
+  it('shows copyable ZIP chips, our MC and DOT in big type, and a Copy posting button', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.assign(navigator, { clipboard: { writeText } })
+    seed({ id: 'z', origin: 'Chicago, IL', originZip: '60601', destination: 'Dallas, TX', destinationZip: '75201' })
+    render(board())
+    await loaded()
+    const card = column('2026-11-27').querySelector('[data-card-id="z"]') as HTMLElement
+    expect(within(card).getByTestId('card-authority').textContent).toContain('274623')
+    expect(within(card).getByTestId('card-authority').textContent).toContain('547328')
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy Pickup ZIP 60601' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('60601'))
+    expect(await within(card).findByText('Copied')).toBeTruthy()
+    fireEvent.click(within(card).getByRole('button', { name: 'Copy posting' }))
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('To: Dallas, TX 75201')))
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('MC 274623 · DOT 547328'))
+  })
+
+  it("links a driver's name to their profile", async () => {
+    seed({ id: 'dr', driverId: 'drv-9' })
+    render(<CapacityBoard from={range.from} to={range.to} onRangeChange={() => undefined} drivers={[{ id: 'drv-9', name: 'Chad Smith', active: true } as never]} phone={false} userEmail="dennis@bcatcorp.com" />)
+    await loaded()
+    const link = await screen.findByRole('link', { name: 'Chad Smith' })
+    expect(link.getAttribute('href')).toBe('/profiles/drivers/drv-9')
+  })
 })
