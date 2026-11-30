@@ -2870,6 +2870,35 @@ describe('SET_BILL_QUICK_PAY (AP quick pay: 2 days at 6%, 10 days at 3%)', () =>
     expect([...table(TABLES.audit).values()].some((row) => row.action === 'SET_BILL_QUICK_PAY')).toBe(true)
   })
 
+  it('needs no invoice date: a bill waiting in Expected is dated the day quick pay is chosen, due that day + 2, and lands in Aging', async () => {
+    seedAssignment()
+    const bill = await recordBill({ billDate: '2026-10-01' })
+    table(TABLES.carrierBill).set(String(bill.id), { ...table(TABLES.carrierBill).get(String(bill.id))!, datesPending: true, billNumber: null })
+    const out = (await call('SET_BILL_QUICK_PAY', { billId: bill.id, quickPayDays: 2 })) as { bill: Row }
+    // The clock in this file is 2026-10-22 12:00Z, which is the 22nd in Chicago.
+    expect(out.bill).toMatchObject({
+      billDate: '2026-10-22', billMonth: '2026-10', dueAt: '2026-10-24', datesPending: false, status: 'TO_BE_PAID',
+      quickPay: true, quickPayDays: 2, quickPayFeeCents: 10_800, netCents: 169_200, termsDays: 2,
+    })
+    const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'SET_BILL_QUICK_PAY')
+    expect(JSON.stringify(audit)).toContain('quick pay selected')
+  })
+
+  it('10-day quick pay on a bill waiting in Expected is due the day chosen + 10', async () => {
+    seedAssignment()
+    const bill = await recordBill({ billDate: '2026-10-01' })
+    table(TABLES.carrierBill).set(String(bill.id), { ...table(TABLES.carrierBill).get(String(bill.id))!, datesPending: true, billNumber: null })
+    const out = (await call('SET_BILL_QUICK_PAY', { billId: bill.id, quickPayDays: 10 })) as { bill: Row }
+    expect(out.bill).toMatchObject({ billDate: '2026-10-22', dueAt: '2026-11-01', datesPending: false, quickPayFeeCents: 5_400 })
+  })
+
+  it('a bill with a real invoice date keeps it: due that date + the quick-pay days', async () => {
+    seedAssignment()
+    const bill = await recordBill({ billDate: '2026-10-05' })
+    const out = (await call('SET_BILL_QUICK_PAY', { billId: bill.id, quickPayDays: 2 })) as { bill: Row }
+    expect(out.bill).toMatchObject({ billDate: '2026-10-05', dueAt: '2026-10-07' })
+  })
+
   it('switches to 10 days at 3%, then back to the carrier\'s standard terms', async () => {
     seedAssignment()
     const bill = await recordBill({ billDate: '2026-11-01' })

@@ -52,7 +52,7 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
     setBusy(true)
     setBillQuickPay({ billId: bill.id, quickPayDays: days as 2 | 10 | null })
       .then(() => {
-        toast.success(days ? `Quick pay: ${days} days` : 'Back on standard terms')
+        toast.success(days ? (pending ? `Quick pay: ${days} days. Moved to Aging.` : `Quick pay: ${days} days`) : 'Back on standard terms')
         onChanged()
       })
       .catch((e: unknown) => toast.error(graphqlErrorText(e) || 'Could not change quick pay'))
@@ -206,7 +206,9 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
             ))}
           </div>
           <p className="mt-2 text-xs tms-muted">
-            {quickLock ?? 'The fee comes off the carrier pay; the due date is the invoice date plus the quick-pay days.'}
+            {quickLock ?? (pending
+              ? 'No invoice date needed. Choosing quick pay dates the bill today, due the quick-pay days later, and moves it to Aging.'
+              : 'The fee comes off the carrier pay; the due date is the invoice date plus the quick-pay days.')}
           </p>
         </section>
       </div>
