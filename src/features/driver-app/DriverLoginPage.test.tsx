@@ -29,14 +29,14 @@ vi.mock('./useDriverAuth', async (importOriginal) => ({
   useDriverAuth: () => ({ signIn, forgotPassword, confirmForgotPassword, completeNewPassword }),
 }))
 
-function renderLogin(ua = '', standalone = false) {
+function renderLogin(ua = '', standalone = false, url = '/driver/login') {
   Object.defineProperty(window.navigator, 'userAgent', { value: ua, configurable: true })
   Object.defineProperty(window.navigator, 'standalone', {
     value: standalone,
     configurable: true,
   })
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <DriverLoginPage />
     </MemoryRouter>,
   )
@@ -119,7 +119,7 @@ describe('DriverLoginPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign in/i }))
 
     await waitFor(() => {
-      expect(screen.getByText(/We don't recognize that email or password/i)).toBeInTheDocument()
+      expect(screen.getByText(/No account for that email/i)).toBeInTheDocument()
     })
     expect(screen.queryByText(/User does not exist/i)).not.toBeInTheDocument()
   })
@@ -156,5 +156,11 @@ describe('DriverLoginPage', () => {
 
     await waitFor(() => expect(screen.getByText(/Dispatch reset your password/i)).toBeInTheDocument())
     expect(document.getElementById('driver-code')).toBeInTheDocument()
+  })
+
+  it('prefills the email and says the password is set when sent here from sign-up', () => {
+    renderLogin('', false, '/driver/login?email=Driver%40Example.com&passwordSet=1')
+    expect(screen.getByDisplayValue('driver@example.com')).toBeInTheDocument()
+    expect(screen.getByText('Your password is set. Sign in to continue.')).toBeInTheDocument()
   })
 })

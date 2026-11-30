@@ -71,7 +71,7 @@ export const handler = async (
         new ScanCommand({
           TableName: DRIVER_TABLE,
           FilterExpression: '#e = :e',
-          ExpressionAttributeNames: { '#e': 'email' },
+          ExpressionAttributeNames: { '#e': 'email', '#n': 'name' },
           ExpressionAttributeValues: { ':e': email },
           ProjectionExpression: '#n',
           Limit: 25,

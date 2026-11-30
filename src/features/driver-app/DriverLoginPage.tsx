@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +13,10 @@ type Mode = 'signin' | 'forgot' | 'reset' | 'newpass'
 
 function humanizeLoginError(raw: string): string {
   const lower = raw.toLowerCase()
-  if (lower.includes('user does not exist') || lower.includes('not authorized')) {
+  if (lower.includes('user does not exist')) {
+    return 'No account for that email. Use the email your invite was sent to.'
+  }
+  if (lower.includes('not authorized')) {
     return "We don't recognize that email or password. Use the email dispatch has on file, or tap Forgot password."
   }
   if (lower.includes('incorrect username or password')) {
@@ -65,9 +68,11 @@ function humanizeResetError(raw: string): string {
 export default function DriverLoginPage() {
   useTmsTheme()
   const navigate = useNavigate()
+  const [search] = useSearchParams()
   const { signIn, forgotPassword, confirmForgotPassword, completeNewPassword } = useDriverAuth()
 
-  const [email, setEmail] = useState('')
+  // Arriving from sign-up after the password was set but the automatic sign-in failed.
+  const [email, setEmail] = useState(() => (search.get('email') ?? '').trim().toLowerCase())
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [mode, setMode] = useState<Mode>('signin')
@@ -75,7 +80,9 @@ export default function DriverLoginPage() {
   const [newPassword, setNewPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(() =>
+    search.get('passwordSet') ? 'Your password is set. Sign in to continue.' : null,
+  )
   // Set when dispatch gave this driver a temporary password: the challenge session to answer.
   const [challengeSession, setChallengeSession] = useState<string | null>(null)
   const [confirmPassword, setConfirmPassword] = useState('')
