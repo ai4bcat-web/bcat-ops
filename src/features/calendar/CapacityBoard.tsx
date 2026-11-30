@@ -3,6 +3,8 @@ import { Link, useInRouterContext } from 'react-router-dom'
 import { Plus, Trash2, Pencil, Check, RotateCcw, CalendarRange, CircleDollarSign, Clock, User, Ban, History, Copy } from 'lucide-react'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CapacityCardDialog } from './CapacityCardDialog'
+import { initialValues } from './capacityFormValues'
+import { searchCities } from '@/lib/zipLookup'
 import { copyText } from './copyText'
 import { BCAT_DOT, BCAT_MC } from '@/lib/companyAuthority'
 import { CapacityNoGoStrip } from './CapacityNoGoStrip'
@@ -12,7 +14,7 @@ import { assignAccents, CAPACITY_ACCENTS, truckKindFor } from './capacityCardSty
 import './capacityBoard.css'
 import { useCapacityBoard } from './useCapacityBoard'
 import {
-  canonicalEquipment, capacityColumns, capacityHeadline, capacityPostingText, zipForPlace, clampCapacityRange, formatCapacityTimes, formatMaxWeight, formatRatePerMile, rangeDays, readCapacityHistory,
+  canonicalEquipment, capacityColumns, capacityHeadline, capacityPostingText, isValidZip, zipForPlace, clampCapacityRange, formatCapacityTimes, formatMaxWeight, formatRatePerMile, rangeDays, readCapacityHistory,
   summarizeNoGoStates, todayChicagoYmd,
   type CapacityCard,
 } from '@/lib/capacityBoard'
@@ -185,6 +187,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
                     <CapacityCardView
                       key={card.id} card={card} day={col.day} noGoStates={noGoStates} accent={CAPACITY_ACCENTS[accents.get(card.id) ?? 0].hex} driverId={card.driverId} driverName={card.driverId ? driverName.get(card.driverId) : undefined}
                       onEdit={() => setDialog({ card, day: col.day })} onShots={() => setShotsFor(card.id)}
+                      onSaveZip={async (field, zip) => (await save({ ...initialValues(card, col.day), [field]: zip }, card.id)) !== null}
                       onCover={() => void cover(card.id)} onReopen={() => void reopen(card.id)} onDelete={() => void remove(card.id)}
                     />
                   ))}
@@ -223,7 +226,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
   )
 }
 
-function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onShots, onCover, onReopen, onDelete }: {
+function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onShots, onSaveZip, onCover, onReopen, onDelete }: {
   card: CapacityCard
   day: string
   noGoStates: readonly string[]
@@ -232,6 +235,8 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
   driverName: string | undefined
   onEdit: () => void
   onShots: () => void
+  /** Save one ZIP typed (or confirmed) on the card itself; true once the server has it. */
+  onSaveZip: (field: 'originZip' | 'destinationZip', zip: string) => Promise<boolean>
   onCover: () => void
   onReopen: () => void
   onDelete: () => void
@@ -272,12 +277,10 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
       </div>
       <div className="cap-body">
         <div className="cap-route">{capacityHeadline(card)}</div>
-        {(originZip || destZip) && (
-          <div className="cap-zips" data-testid="card-zips">
-            {originZip && <CopyChip label="Pickup ZIP" value={originZip} />}
-            {destZip && <CopyChip label="Drop ZIP" value={destZip} />}
-          </div>
-        )}
+        <div className="cap-zips" data-testid="card-zips">
+          <ZipSlot label="Pickup ZIP" zip={originZip} place={card.origin} onSave={(z) => onSaveZip('originZip', z)} />
+          {card.destination && <ZipSlot label="Drop ZIP" zip={destZip} place={card.destination} onSave={(z) => onSaveZip('destinationZip', z)} />}
+        </div>
         <div className="cap-authority" data-testid="card-authority">
           <CopyChip big label="MC" value={BCAT_MC} text={`MC ${BCAT_MC}`} />
           <CopyChip big label="DOT" value={BCAT_DOT} text={`DOT ${BCAT_DOT}`} />
@@ -319,6 +322,65 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
         </div>
       </div>
     </article>
+  )
+}
+
+/**
+ * One ZIP on a card. With a ZIP it is the tap-to-copy chip. Without one it still shows, as "add": tap it to type the ZIP right on the
+ * card, or tap the suggestion (the first ZIP of the card's city, from the offline ZIP table) to use it. A suggestion is never stored
+ * until someone taps it, and a ZIP that is not 5 digits only draws a warning.
+ */
+function ZipSlot({ label, zip, place, onSave }: { label: string; zip: string; place: string; onSave: (zip: string) => Promise<boolean> }) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [suggested, setSuggested] = useState('')
+  useEffect(() => {
+    if (zip) return
+    let live = true
+    void searchCities(place, { limit: 1 }).then((found) => { if (live) setSuggested(found[0]?.zip ?? '') })
+    return () => { live = false }
+  }, [zip, place])
+  if (zip) return <CopyChip label={label} value={zip} />
+  const commit = async (value: string) => {
+    const z = value.trim()
+    if (!z) { setEditing(false); return }
+    setSaving(true)
+    try {
+      if (await onSave(z)) setEditing(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+  if (editing) {
+    return (
+      <form className="cap-zip-form" onSubmit={(e) => { e.preventDefault(); void commit(draft) }}>
+        <input
+          className="cap-zip-input" aria-label={`${label}, type the ZIP`} inputMode="numeric" maxLength={10} autoFocus draggable={false}
+          placeholder="ZIP" value={draft} onChange={(e) => setDraft(e.target.value)}
+        />
+        <button type="submit" className="cap-btn" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="cap-btn" onClick={() => setEditing(false)}>Cancel</button>
+        {!isValidZip(draft) && <span className="cap-warn" role="status">A ZIP is 5 digits (or 5+4). It will still save.</span>}
+      </form>
+    )
+  }
+  return (
+    <>
+      <button type="button" className="cap-copy cap-copy--empty" draggable={false} aria-label={`${label}: add`} title={`Type the ${label}`} onClick={() => { setDraft(''); setEditing(true) }}>
+        <span className="cap-copy-label">{label}</span>
+        <span className="cap-copy-value cap-copy-value--empty">add</span>
+      </button>
+      {suggested && (
+        <button
+          type="button" className="cap-copy cap-copy--suggest" draggable={false} disabled={saving} aria-label={`Use suggested ${label} ${suggested}`}
+          title="Suggested from the city. Check it before you post." onClick={() => void commit(suggested)}
+        >
+          <span className="cap-copy-value">{suggested}</span>
+          <span className="cap-copy-label">suggested · tap to use</span>
+        </button>
+      )}
+    </>
   )
 }
 
