@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { readScanIntent, scanIntentPath } from '@/features/driver-app/scanner/scanIntent'
@@ -75,6 +76,20 @@ function DriverProfileError({ message, onRetry }: { message: string; onRetry: ()
   )
 }
 
+/**
+ * A signed-in driver has no business on the sign-in or sign-up screens.
+ *
+ * Signing in flips `isAuthenticated`, which swaps this whole tree to the loading
+ * spinner while the driver's program loads. That unmounts whichever page they were on,
+ * and the page came back with its state reset: a driver who had just created their
+ * password landed on an empty create-password form instead of in the app. Sending the
+ * signed-in session to the app root means no auth screen is ever shown to someone who
+ * already has a session, however the sign-in happened.
+ */
+export function SignedOutOnly({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
+  return signedIn ? <Navigate to="/driver" replace /> : <>{children}</>
+}
+
 export function DriverRoutes() {
   const { loading, isAuthenticated } = useDriverAuth()
   // Ask for the profile only once the session is known good; see useDriverProgram.
@@ -91,8 +106,8 @@ export function DriverRoutes() {
 
   return (
     <Routes>
-      <Route path="login" element={<DriverLoginPage />} />
-      <Route path="signup" element={<DriverSignupPage />} />
+      <Route path="login" element={<SignedOutOnly signedIn={isAuthenticated}><DriverLoginPage /></SignedOutOnly>} />
+      <Route path="signup" element={<SignedOutOnly signedIn={isAuthenticated}><DriverSignupPage /></SignedOutOnly>} />
       {isAuthenticated ? (
         <Route element={<DriverApp program={program ?? 'SETTLEMENT'} />}>
           {/* The settlement is the driver's home: their pay and every document

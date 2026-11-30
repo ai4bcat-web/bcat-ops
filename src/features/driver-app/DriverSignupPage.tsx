@@ -128,20 +128,16 @@ export default function DriverSignupPage() {
     /*
      * Signing in is reported separately from confirming.
      *
-     * Rolled together, a correct code followed by a failed sign-in read as "the code did
-     * not work" and sent the driver back to re-enter a code that was already spent. The
-     * password is set either way at this point, so the message has to say so and point at
-     * the login screen rather than imply they have to start over.
+     * The password is set either way at this point. A successful sign-in puts the driver
+     * straight into the app (the routes redirect a signed-in session away from this
+     * page). If signing in fails, never leave them on the create-password form: send them
+     * to the login screen with their email filled in and a note that the password is set.
      */
     try {
       await signIn(email, password)
       setStep('done')
-    } catch (err) {
-      setError(
-        `Your password is set, but signing in failed: ${
-          err instanceof Error ? err.message : 'unknown error'
-        } — try signing in from the login screen.`,
-      )
+    } catch {
+      navigate(`/driver/login?email=${encodeURIComponent(email)}&passwordSet=1`, { replace: true })
     } finally {
       setLoading(false)
     }

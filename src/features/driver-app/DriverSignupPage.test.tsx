@@ -213,18 +213,21 @@ describe('the last screen', () => {
     expect(navigate).toHaveBeenCalledWith('/driver')
   })
 
-  it('says the password is set when only the sign-in fails', async () => {
+  it('sends the driver to login with their email when only the sign-in fails', async () => {
     // Rolled together, this read as "the code did not work" and sent the driver back to
-    // re-enter a code that was already spent.
+    // re-enter a code that was already spent. They must never be left on the create-password form.
     rejectsWith(signIn, new Error('Network error'))
     renderSignup()
     await submitForm()
     fireEvent.change(await screen.findByLabelText('Verification code'), { target: { value: '123456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Verify email' }))
 
-    const msg = await screen.findByText(/Your password is set, but signing in failed/)
-    expect(msg).toHaveTextContent('Network error')
-    expect(msg).toHaveTextContent('login screen')
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        `/driver/login?email=${encodeURIComponent(EMAIL)}&passwordSet=1`,
+        { replace: true },
+      ),
+    )
   })
 
   it('still blames the code when the code is what was wrong', async () => {
