@@ -14,6 +14,9 @@
  *
  * Own-fleet legs are never billed here; they are paid through driver settlements.
  *
+ * Quick pay is the other exception: a carrier on quick pay needs no invoice date, so its bill is dated the day it is created,
+ * due that day plus the quick-pay days, and goes straight to Aging.
+ *
  * Car shipping (Best Care Auto Transport) is the exception to "dates pending": its carriers are paid
  * two days after delivery (Ryne, 2026-11-13), so the bill takes the delivered day as its bill date and
  * delivered + 2 as its due date and goes straight to Aging instead of waiting in Expected.
@@ -161,6 +164,10 @@ export function planPendingCarrierBills(input: PendingBillInput): PendingBillPla
     const carDates = carShippingBillDates(input.shipment, (load as unknown as Row | null) ?? null)
     const termsDays = carDates ? CAR_SHIPPING_CARRIER_TERMS_DAYS : billTermsDays(loadCarrier, carrier, settings)
     const billDate = carDates?.billDate ?? input.today
+    // Quick pay needs no invoice date (Ryne 2026-11-30): its days count from the day it is on the bill, so a quick-pay
+    // carrier's bill takes today as its date, is due today plus the quick-pay days and goes straight to Aging. A factored
+    // payee is never discounted, so it keeps waiting for its dates.
+    const quickPayDated = carDates == null && payee.kind !== 'FACTOR' && loadCarrier.quickPay === true && (loadCarrier.quickPayDays ?? 0) > 0
     const id = pendingBillId(loadCarrier.id)
 
     create.push({
@@ -188,7 +195,7 @@ export function planPendingCarrierBills(input: PendingBillInput): PendingBillPla
         recordedAt: input.now,
         recordedBy: input.actorEmail,
         recordedEarly: load?.status !== 'DELIVERED',
-        datesPending: carDates == null,
+        datesPending: carDates == null && !quickPayDated,
         dueAt: carDates?.dueAt ?? billDueDate(input.today, termsDays),
         termsDays,
         quickPay: loadCarrier.quickPay ?? false,
@@ -209,7 +216,9 @@ export function planPendingCarrierBills(input: PendingBillInput): PendingBillPla
         approvalWarnings: [],
         note: carDates
           ? 'Created when the load moved to billing. Car shipping: billed on the delivered day, due 2 days after delivery.'
-          : 'Created when the load moved to billing. Set the invoice date and due date from the carrier’s invoice.',
+          : quickPayDated
+            ? `Created when the load moved to billing. Quick pay: dated today, due ${loadCarrier.quickPayDays} days later.`
+            : 'Created when the load moved to billing. Set the invoice date and due date from the carrier’s invoice.',
         createdBy: input.actorEmail,
         updatedBy: input.actorEmail,
         version: 1,

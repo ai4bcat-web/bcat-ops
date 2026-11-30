@@ -434,6 +434,11 @@ export async function recordBill(input: Row, caller: Caller): Promise<Row> {
   return { bill: (await getById(CARRIER_BILL_TABLE_NAME, id)) ?? {}, gate: gate as unknown as Row }
 }
 
+/** Today in Chicago, YYYY-MM-DD: the business day a quick-pay selection counts from. */
+function chicagoToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+}
+
 async function readBill(billId: string): Promise<CarrierBillRecord> {
   const row = await getById(CARRIER_BILL_TABLE_NAME, billId)
   if (!row) throw new Error(`Bill not found: ${billId}`)
@@ -940,12 +945,15 @@ export async function returnBillToExpected(input: Row, caller: Caller): Promise<
 /**
  * Put a bill on AP quick pay (2 days at 6%, 10 days at 3%) or back on the carrier's standard terms.
  *
- * The fee comes off what we pay the carrier: net = gross − fee. Terms become the quick-pay days, so
- * the due date is the invoice date plus 2 or 10; back on standard terms they are the carrier's own
- * (assignment, then carrier, then org default). A bill still waiting on its invoice date keeps a
- * placeholder due date that follows the new terms. Refused once money has moved or the bill is on a
- * pay run, and for a factored carrier, whom we never discount. The assignment's quick-pay cache is
- * written in the same transaction so the rate con and a later charge change agree with the bill.
+ * The fee comes off what we pay the carrier: net = gross − fee. Terms become the quick-pay days. A bill still
+ * waiting on its invoice date does not need one (Ryne 2026-11-30): selecting quick pay makes that day (Chicago date)
+ * its invoice date, due that day plus 2 or 10, clears `datesPending` and approves it, which moves it from Expected to
+ * Aging in the same step. A bill that already has its real invoice date keeps it: due that date plus 2 or 10. Back on
+ * standard terms the terms are the carrier's own (assignment, then carrier, then org default), counted from the
+ * bill's date.
+ * Refused once money has moved or the bill is on a pay run, and for a factored carrier, whom we never discount.
+ * The assignment's quick-pay cache is written in the same transaction so the rate con and a later charge change
+ * agree with the bill.
  */
 export async function setBillQuickPay(input: Row, caller: Caller): Promise<Row> {
   const billId = assertString(input.billId, 'billId')
@@ -966,7 +974,13 @@ export async function setBillQuickPay(input: Row, caller: Caller): Promise<Row> 
     ? option.days
     : billTermsDays({ ...context.loadCarrier, quickPay: false }, context.carrier, context.settings)
   const money = rebilledMoney({ ...bill, quickPay, quickPayFeeBps: option?.feeBps ?? null }, bill.grossCents)
-  const dueAt = billDueDate(bill.billDate, termsDays)
+  // Quick pay terms run from the day it was selected. A bill with no real invoice date takes that day as its
+  // date, so it needs no date from AP and leaves Expected at once.
+  const selectedDay = chicagoToday()
+  const datesFromSelection = option != null && bill.datesPending === true && bill.status === 'IN_REVIEW'
+  const billDate = datesFromSelection ? selectedDay : bill.billDate
+  // A bill with a real invoice date keeps its rule: that date plus the terms.
+  const dueAt = datesFromSelection ? billDueDate(selectedDay, option!.days) : billDueDate(bill.billDate, termsDays)
 
   const now = nowIso()
   await transact(
@@ -983,6 +997,7 @@ export async function setBillQuickPay(input: Row, caller: Caller): Promise<Row> 
           balanceCents: money.balanceCents,
           termsDays,
           dueAt,
+          ...(datesFromSelection ? { billDate, billMonth: billDate.slice(0, 7), datesPending: false } : {}),
           // Written unchanged so the condition below can name it (`status` is a reserved word).
           status: bill.status,
           updatedAt: now,
@@ -1011,9 +1026,14 @@ export async function setBillQuickPay(input: Row, caller: Caller): Promise<Row> 
     'bill quick pay',
   )
   await writeAudit('CarrierBill', billId, 'SET_BILL_QUICK_PAY', caller, {
-    from: { quickPay: bill.quickPay === true, quickPayDays: bill.quickPayDays ?? null, feeCents: bill.quickPayFeeCents, netCents: bill.netCents, dueAt: bill.dueAt },
-    to: { quickPay, quickPayDays: option?.days ?? null, feeCents: money.quickPayFeeCents, netCents: money.netCents, dueAt },
+    from: { quickPay: bill.quickPay === true, quickPayDays: bill.quickPayDays ?? null, feeCents: bill.quickPayFeeCents, netCents: bill.netCents, dueAt: bill.dueAt, ...(datesFromSelection ? { billDate: bill.billDate, datesPending: true } : {}) },
+    to: { quickPay, quickPayDays: option?.days ?? null, feeCents: money.quickPayFeeCents, netCents: money.netCents, dueAt, ...(datesFromSelection ? { billDate, datesPending: false, datesFrom: 'quick pay selected' } : {}) },
   })
+  // With its dates set the bill is reviewed; approve it now so it lands in Aging. If that step fails the dates stand and
+  // the bill is approved the first time it is selected or paid (same as recording dates).
+  if (datesFromSelection) {
+    try { await autoApproveBill(billId, caller) } catch (err) { console.warn('auto-approve after quick pay failed', billId, err instanceof Error ? err.message : err) }
+  }
   return { bill: (await getById(CARRIER_BILL_TABLE_NAME, billId)) ?? {} }
 }
 

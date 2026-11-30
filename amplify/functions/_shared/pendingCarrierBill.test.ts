@@ -139,6 +139,19 @@ describe('car shipping: carrier paid 2 days after delivery', () => {
     expect(create[0].bill.billDate).toBe(TODAY)
   })
 
+  it('dates a quick-pay carrier today, due today + the quick-pay days, with no invoice date to wait for', () => {
+    const { create } = planPendingCarrierBills(input({ loadCarriers: [carrierLeg({ quickPay: true, quickPayDays: 2, quickPayFeeBps: 600 })] }))
+    expect(create[0].bill).toMatchObject({ datesPending: false, billDate: TODAY, dueAt: '2026-11-14', termsDays: 2, quickPay: true })
+  })
+
+  it('keeps a factored quick-pay carrier waiting for its dates, since a factor is never discounted', () => {
+    const { create } = planPendingCarrierBills(input({
+      loadCarriers: [carrierLeg({ quickPay: true, quickPayDays: 2, quickPayFeeBps: 600 })],
+      methodsByCarrierId: new Map([['car-1', [{ id: 'pm-f', carrierId: 'car-1', recipientType: 'FACTOR', factorName: 'OTR CAPITAL', status: 'ACTIVE', isPreferred: true }]]]),
+    }) as never)
+    expect(create[0].bill).toMatchObject({ payeeKind: 'FACTOR', datesPending: true })
+  })
+
   it('leaves every other division on the carrier’s own terms with the dates pending', () => {
     const { create } = planPendingCarrierBills(input({ shipment: { id: 'shp-1', number: '20027', revDivision: 'BROKERAGE', deliveredAt: '2026-11-09T22:30:00.000Z' } }))
     expect(create[0].bill).toMatchObject({ datesPending: true, termsDays: 30, billDate: TODAY })
