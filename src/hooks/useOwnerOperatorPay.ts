@@ -100,6 +100,24 @@ function pendingSetting(driver: Driver): DriverPaySetting {
   }
 }
 
+/**
+ * One pay setting per driver on this page. A driver can end up with two pay-setting rows (a save retried while a dialog was stuck made two for
+ * Daniel Palmer), and each used to produce its own chip and statement. The row carrying the dated owner-operator window (the date the
+ * driver was switched) wins, because it is the one that knows which weeks belong here; otherwise the most recently saved row.
+ */
+export function onePaySettingPerDriver(settings: DriverPaySetting[]): DriverPaySetting[] {
+  const hasWindow = (s: DriverPaySetting) => (s.rateHistory ?? []).some((w) => w.ownerOpFrom || w.ownerOpTo)
+  const best = new Map<string, DriverPaySetting>()
+  for (const s of settings) {
+    const cur = best.get(s.driverId)
+    if (!cur) { best.set(s.driverId, s); continue }
+    const better = hasWindow(s) !== hasWindow(cur) ? hasWindow(s) : (s.updatedAt ?? '') > (cur.updatedAt ?? '')
+    if (better) best.set(s.driverId, s)
+  }
+  const keep = new Set(best.values())
+  return settings.filter((s) => keep.has(s))
+}
+
 /** Active owner operators (by fleet or driver type) with no owner-operator pay setting yet. */
 function ownerOperatorsWithoutSetting(drivers: Driver[], settings: DriverPaySetting[]): Driver[] {
   const configured = new Set(settings.filter((s) => isOwnerOperatorGroup(s.payGroup) || hasOwnerOpService(s)).map((s) => s.driverId))
@@ -343,10 +361,10 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
     // An owner operator with no pay setting yet is listed too (at 0%), so setting a driver up as an owner operator is all it takes to
     // see them here; the hire date below decides which weeks.
     const entries: Array<{ baseSetting: DriverPaySetting; pending: boolean }> = [
-      ...settings
+      ...onePaySettingPerDriver(settings
         // A week pinned to Amazon mode settles on the Amazon page; a week pinned to standard owner operator settles here even for a legacy
         // Amazon-group driver. Unpinned weeks follow the pay group exactly as before.
-        .filter((s) => onOwnerOperatorStatement(s, periodStart) && s.active !== false)
+        .filter((s) => onOwnerOperatorStatement(s, periodStart) && s.active !== false))
         .map((baseSetting) => ({ baseSetting, pending: false })),
       ...(settingsRead ? ownerOperatorsWithoutSetting(drivers, settings) : []).map((d) => ({ baseSetting: pendingSetting(d), pending: true })),
     ]
