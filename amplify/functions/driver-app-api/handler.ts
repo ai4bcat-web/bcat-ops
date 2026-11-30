@@ -27,6 +27,7 @@ import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm'
 import { DynamoDBClient as DispatchDynamo } from '@aws-sdk/client-dynamodb'
 import { DispatchStore, tablesFromEnv as dispatchTablesFromEnv, recordDriverStatus } from '../_shared/dispatchStore'
 import { ptoAllowanceForYear } from '../../../src/lib/ptoAllowance'
+import { adjustmentForYear, carriedOverDays } from '../../../src/lib/ptoAdjustment'
 import { dispatcherContactFor, toE164Strict } from '../../../src/lib/dispatch'
 import { slackClient } from '../_shared/slackApi'
 import { mirrorInbound, slackMirrorEnabled } from '../_shared/slackDispatch'
@@ -342,15 +343,21 @@ interface DriverRow {
   ptoEligible?: boolean | null
   /** YYYY-MM-DD. With the PTO tiers in src/lib/ptoAllowance.ts it decides whether the driver has PTO this year. */
   hireDate?: string | null
+  /** Hand-entered balance correction: carried-over days and/or an allowance override for one year. */
+  ptoAdjustment?: unknown
 }
 
 /**
  * PTO days left this calendar year, present only when the driver has an allowance this year (a year
  * of service done in an earlier calendar year). Absent otherwise: the app shows nothing about PTO then.
  */
-function ptoRemainingFor(hireDate: string | null | undefined, year: string, used: number): { ptoRemaining?: { year: string; days: number } } {
-  const allowance = ptoAllowanceForYear(hireDate, year)
-  return allowance > 0 ? { ptoRemaining: { year, days: allowance - used } } : {}
+function ptoRemainingFor(
+  driver: { hireDate?: string | null; ptoAdjustment?: unknown },
+  year: string,
+  logged: number,
+): { ptoRemaining?: { year: string; days: number } } {
+  const allowance = adjustmentForYear(driver.ptoAdjustment, year)?.allowanceDays ?? ptoAllowanceForYear(driver.hireDate, year)
+  return allowance > 0 ? { ptoRemaining: { year, days: allowance - logged - carriedOverDays(driver.ptoAdjustment, year) } } : {}
 }
 
 interface DriverPaySettingRow {
@@ -3171,8 +3178,8 @@ export const handler = async (event: FnUrlEvent) => {
             requests: mine.map(timeOffView),
             ptoEligible: driver.ptoEligible === true,
             // Days of PTO on the clock this calendar year: one row is one day.
-            ptoUsed: { year, days: ptoDaysUsed(rows, year) },
-            ...ptoRemainingFor(driver.hireDate, year, ptoDaysUsed(rows, year)),
+            ptoUsed: { year, days: ptoDaysUsed(rows, year) + carriedOverDays(driver.ptoAdjustment, year) },
+            ...ptoRemainingFor(driver, year, ptoDaysUsed(rows, year)),
           })
         }
         if (method !== 'POST') return reply(405, { error: 'method not allowed' })
@@ -3217,8 +3224,8 @@ export const handler = async (event: FnUrlEvent) => {
           // Only drivers marked PTO eligible on their file; the app hides the button for everyone else.
           ptoEligible: driver.ptoEligible === true,
           // PTO days used this calendar year, so the Hours tab can show it beside the week.
-          ptoUsed: { year: yearOf(today), days: ptoDaysUsed(rows, yearOf(today)) },
-          ...ptoRemainingFor(driver.hireDate, yearOf(today), ptoDaysUsed(rows, yearOf(today))),
+          ptoUsed: { year: yearOf(today), days: ptoDaysUsed(rows, yearOf(today)) + carriedOverDays(driver.ptoAdjustment, yearOf(today)) },
+          ...ptoRemainingFor(driver, yearOf(today), ptoDaysUsed(rows, yearOf(today))),
           /*
            * An admin viewing a driver's app must never punch their clock, so the punch
            * route refuses outright. Saying so here lets the app disable the button rather

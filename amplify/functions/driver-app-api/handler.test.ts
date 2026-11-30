@@ -1358,6 +1358,24 @@ describe('driver-app-api handler', () => {
       expect(await left('/timeclock')).toEqual({ year: '2026', days: 4 })
     })
 
+    it('a hand-entered adjustment counts as used and can set the allowance when there is no hire date', async () => {
+      tables['TimeClockEntry-test']['tc-1'] = pto()
+      const body = async (path: string) => JSON.parse((await handler(baseEvent(path))).body)
+      // Jason-style: no hire date, allowance 5 from the adjustment, one day logged, one carried over (stored as a JSON string).
+      tables['Driver-test'][DRIVER_A_ID].ptoAdjustment = JSON.stringify({ year: '2026', carriedOverMinutes: 480, allowanceDays: 5 })
+      expect((await body('/time-off')).ptoRemaining).toEqual({ year: '2026', days: 3 })
+      expect((await body('/time-off')).ptoUsed).toEqual({ year: '2026', days: 2 })
+      expect((await body('/timeclock')).ptoRemaining).toEqual({ year: '2026', days: 3 })
+      // Chuck-style: tenure allowance of 10, five days carried over, nothing logged: 5 left.
+      delete tables['TimeClockEntry-test']['tc-1']
+      tables['Driver-test'][DRIVER_A_ID].hireDate = '2022-08-02'
+      tables['Driver-test'][DRIVER_A_ID].ptoAdjustment = { year: '2026', carriedOverMinutes: 2400 }
+      expect((await body('/time-off')).ptoRemaining).toEqual({ year: '2026', days: 5 })
+      // An adjustment from another year changes nothing.
+      tables['Driver-test'][DRIVER_A_ID].ptoAdjustment = { year: '2025', carriedOverMinutes: 2400 }
+      expect((await body('/time-off')).ptoRemaining).toEqual({ year: '2026', days: 10 })
+    })
+
     it('a request is stored PENDING from the driver, with the hours asked', async () => {
       const res = await post('/time-off', { type: 'LATE_START', startDate: '2026-11-10', hours: 3, note: ' dentist ' })
       expect(res.statusCode).toBe(200)

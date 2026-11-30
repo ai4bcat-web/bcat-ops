@@ -7,6 +7,8 @@
  * up 2027-06-10, so 10 days from 2028-01-01. Nothing in 2026. A Feb 29 hire has the Feb 28 as the
  * anniversary in years without one.
  */
+import { adjustmentForYear } from './ptoAdjustment'
+
 export const PTO_MINUTES_PER_DAY = 480
 
 export interface PtoBalance {
@@ -16,7 +18,10 @@ export interface PtoBalance {
   /** January 1 and December 31 of that year. */
   start: string
   end: string
+  /** Days on time cards plus days carried over. */
   used: number
+  /** Days carried over from a hand-entered adjustment (already inside `used`). */
+  carriedOver: number
   remaining: number
 }
 
@@ -78,20 +83,27 @@ export function untilLabel(from: string, to: string): string {
 
 /**
  * Days used in the calendar year holding `date` against that year's allowance; half a day counts as 0.5.
- * `rows` are any PTO rows for the driver. Null without a usable hire date.
+ * `rows` are any PTO rows for the driver. `adjustment` is the driver's hand-entered correction
+ * (Driver.ptoAdjustment): its carried-over days count as used and its allowance, when set, replaces
+ * the hire-date tier. Null without a usable hire date and no allowance override.
  */
 export function ptoBalance(
   hire: string | null | undefined,
   date: string,
   rows: ReadonlyArray<{ workDate: string; minutes: number }>,
+  adjustment?: unknown,
 ): PtoBalance | null {
-  if (!validHireDate(hire)) return null
   const year = date.slice(0, 4)
+  const adj = adjustmentForYear(adjustment, year)
+  const override = adj?.allowanceDays ?? null
+  if (!validHireDate(hire) && override === null) return null
   const start = `${year}-01-01`
   const end = `${year}-12-31`
-  const allowance = ptoAllowanceForYear(hire, year)
-  const used = Math.round(rows.filter((r) => r.workDate >= start && r.workDate <= end).reduce((sum, r) => sum + r.minutes / PTO_MINUTES_PER_DAY, 0) * 100) / 100
-  return { year, allowance, start, end, used, remaining: Math.round((allowance - used) * 100) / 100 }
+  const allowance = override ?? ptoAllowanceForYear(hire, year)
+  const logged = rows.filter((r) => r.workDate >= start && r.workDate <= end).reduce((sum, r) => sum + r.minutes / PTO_MINUTES_PER_DAY, 0)
+  const carriedOver = adj ? adj.carriedOverMinutes / PTO_MINUTES_PER_DAY : 0
+  const used = Math.round((logged + carriedOver) * 100) / 100
+  return { year, allowance, start, end, used, carriedOver: Math.round(carriedOver * 100) / 100, remaining: Math.round((allowance - used) * 100) / 100 }
 }
 
 export function formatDays(n: number): string {

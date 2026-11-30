@@ -30,6 +30,8 @@ export interface Driver {
   bobtail?: boolean | null
   /** Accrues PTO: unlocks the PTO type in the driver app's time-off request. */
   ptoEligible?: boolean | null
+  /** Hand-entered PTO balance correction (carried-over days, allowance override). See src/lib/ptoAdjustment.ts. */
+  ptoAdjustment?: import('@/lib/ptoAdjustment').PtoAdjustment | null
   /**
    * Which fleet this driver runs in — mirrors DriverPaySetting.payGroup so the two
    * agree, and decides which documents their file requires.
