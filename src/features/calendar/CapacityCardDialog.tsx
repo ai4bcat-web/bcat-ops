@@ -2,51 +2,9 @@ import { useId, useState, type ReactNode } from 'react'
 import { TmsDialog } from '@/features/tms/kit/TmsDialog'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CityInput } from '@/features/tms/kit/CityInput'
-import { parseCapacityFields, canonicalEquipment, noGoStateOf, isValidZip, CAPACITY_EQUIPMENT, CAPACITY_MAX_SPAN_DAYS, type CapacityCard } from '@/lib/capacityBoard'
+import { parseCapacityFields, noGoStateOf, isValidZip, CAPACITY_EQUIPMENT, CAPACITY_MAX_SPAN_DAYS, type CapacityCard } from '@/lib/capacityBoard'
+import { initialValues, type FormValues } from './capacityFormValues'
 import type { Driver } from '@/types'
-
-/** The card's fields as the form holds them: everything text, so a half-typed number never fights the person. */
-interface FormValues {
-  availableFrom: string
-  availableTo: string
-  origin: string
-  destination: string
-  originZip: string
-  destinationZip: string
-  originRadiusMi: string
-  destinationRadiusMi: string
-  pickupTimeFrom: string
-  pickupTimeTo: string
-  deliveryTimeFrom: string
-  deliveryTimeTo: string
-  equipment: string
-  loadType: string
-  lengthFt: string
-  weightLbs: string
-  minRatePerMile: string
-  comments: string
-  driverId: string
-}
-
-function initialValues(card: CapacityCard | null, day: string): FormValues {
-  if (card) {
-    return {
-      availableFrom: card.availableFrom, availableTo: card.availableTo,
-      origin: card.origin, destination: card.destination, originZip: card.originZip ?? '', destinationZip: card.destinationZip ?? '',
-      originRadiusMi: card.originRadiusMi != null ? String(card.originRadiusMi) : '', destinationRadiusMi: card.destinationRadiusMi != null ? String(card.destinationRadiusMi) : '',
-      pickupTimeFrom: card.pickupTimeFrom ?? '', pickupTimeTo: card.pickupTimeTo ?? '', deliveryTimeFrom: card.deliveryTimeFrom ?? '', deliveryTimeTo: card.deliveryTimeTo ?? '',
-      equipment: canonicalEquipment(card.equipment), loadType: card.loadType,
-      lengthFt: String(card.lengthFt), weightLbs: card.weightLbs != null ? String(card.weightLbs) : '',
-      minRatePerMile: card.minRatePerMileCents != null ? (card.minRatePerMileCents / 100).toFixed(2) : '',
-      comments: card.comments ?? '', driverId: card.driverId ?? '',
-    }
-  }
-  return {
-    availableFrom: day, availableTo: day, origin: '', destination: '', originZip: '', destinationZip: '', originRadiusMi: '', destinationRadiusMi: '',
-    pickupTimeFrom: '', pickupTimeTo: '', deliveryTimeFrom: '', deliveryTimeTo: '', equipment: CAPACITY_EQUIPMENT[0].value, loadType: 'FULL', lengthFt: String(CAPACITY_EQUIPMENT[0].defaultLengthFt),
-    weightLbs: '', minRatePerMile: '', comments: '', driverId: '',
-  }
-}
 
 const inputStyle: React.CSSProperties = {
   height: 34, padding: '0 10px', borderRadius: 7, width: '100%', boxSizing: 'border-box',
@@ -139,21 +97,21 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], shotsP
         </div>
         <div>
           <label style={labelStyle} htmlFor={id('origin')}>Origin (city, ST or ZIP) *</label>
-          <CityInput id={id('origin')} value={v.origin} onChange={set('origin')} onPick={(o) => set('origin')(`${o.city}, ${o.state}`)} placeholder="Chicago, IL" />
+          <CityInput id={id('origin')} value={v.origin} onChange={set('origin')} onPick={(o) => setV((cur) => ({ ...cur, origin: `${o.city}, ${o.state}`, originZip: o.zip }))} placeholder="Chicago, IL" />
           {originNoGo && <p className="cap-warn" role="status">We do not travel to {originNoGo}</p>}
         </div>
         <div>
-          <label style={labelStyle} htmlFor={id('dest')}>Destination (city, ST or zone)</label>
-          <CityInput id={id('dest')} value={v.destination} onChange={setDestination} onPick={(o) => setDestination(`${o.city}, ${o.state}`)} placeholder="Leave empty to go anywhere" />
-          {destNoGo && <p className="cap-warn" role="status">We do not travel to {destNoGo}</p>}
-        </div>
-        <div>
-          <label style={labelStyle} htmlFor={id('ozip')}>Pickup ZIP (for copy and paste)</label>
+          <label style={labelStyle} htmlFor={id('ozip')}>Pickup ZIP (shows on the card to copy)</label>
           <input id={id('ozip')} inputMode="numeric" style={inputStyle} placeholder="60601" {...field('originZip')} />
           {!isValidZip(v.originZip) && <p className="cap-warn" role="status">A ZIP is 5 digits (or 5+4). It will still save.</p>}
         </div>
         <div>
-          <label style={labelStyle} htmlFor={id('dzip')}>Drop ZIP (optional)</label>
+          <label style={labelStyle} htmlFor={id('dest')}>Destination (city, ST or zone)</label>
+          <CityInput id={id('dest')} value={v.destination} onChange={setDestination} onPick={(o) => setV((cur) => ({ ...cur, destination: `${o.city}, ${o.state}`, destinationZip: o.zip }))} placeholder="Leave empty to go anywhere" />
+          {destNoGo && <p className="cap-warn" role="status">We do not travel to {destNoGo}</p>}
+        </div>
+        <div>
+          <label style={labelStyle} htmlFor={id('dzip')}>Drop ZIP (shows on the card to copy)</label>
           <input
             id={id('dzip')} inputMode="numeric" disabled={!hasDestination}
             style={{ ...inputStyle, ...(hasDestination ? {} : { opacity: 0.55, cursor: 'not-allowed' }) }} placeholder="75201" {...field('destinationZip')}

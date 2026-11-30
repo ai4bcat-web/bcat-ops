@@ -379,6 +379,37 @@ describe('CapacityBoard', () => {
     expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('MC 274623 · DOT 547328'))
   })
 
+  it('still shows the ZIP chips on a card with no ZIP, and saves one typed on the card', async () => {
+    seed({ id: 'nz', origin: 'Phoenix, AZ', destination: 'Springfield, IL' })
+    render(board())
+    await loaded()
+    const card = () => column('2026-11-27').querySelector('[data-card-id="nz"]') as HTMLElement
+    expect(within(card()).getByTestId('card-zips')).toBeTruthy()
+    fireEvent.click(within(card()).getByRole('button', { name: 'Pickup ZIP: add' }))
+    expect(within(card()).queryByRole('button', { name: 'Pickup ZIP: add' })).toBeNull()
+    fireEvent.change(within(card()).getByLabelText('Pickup ZIP, type the ZIP'), { target: { value: '85001' } })
+    fireEvent.click(within(card()).getByRole('button', { name: 'Save' }))
+    expect(await within(card()).findByRole('button', { name: 'Copy Pickup ZIP 85001' })).toBeTruthy()
+    // The drop ZIP is still missing, and the saved card kept its other fields.
+    expect(within(card()).getByRole('button', { name: 'Drop ZIP: add' })).toBeTruthy()
+    expect((server.board.cards[0] as { originZip: string; destination: string }).originZip).toBe('85001')
+    expect((server.board.cards[0] as { destination: string }).destination).toBe('Springfield, IL')
+  })
+
+  it('suggests a ZIP from the city, and stores it only when it is tapped', async () => {
+    seed({ id: 'sg', origin: 'Phoenix, AZ', destination: '' })
+    render(board())
+    await loaded()
+    const card = () => column('2026-11-27').querySelector('[data-card-id="sg"]') as HTMLElement
+    const suggestion = await within(card()).findByRole('button', { name: /^Use suggested Pickup ZIP 85\d{3}$/ })
+    expect((server.board.cards[0] as { originZip?: string }).originZip).toBeUndefined()
+    // "Anywhere" has no drop ZIP.
+    expect(within(card()).queryByRole('button', { name: 'Drop ZIP: add' })).toBeNull()
+    fireEvent.click(suggestion)
+    await waitFor(() => expect((server.board.cards[0] as { originZip?: string }).originZip).toMatch(/^85\d{3}$/))
+    expect(await within(card()).findByRole('button', { name: /^Copy Pickup ZIP 85\d{3}$/ })).toBeTruthy()
+  })
+
   it("links a driver's name to the Driver info page", async () => {
     seed({ id: 'dr', driverId: 'drv-9' })
     render(<CapacityBoard from={range.from} to={range.to} onRangeChange={() => undefined} drivers={[{ id: 'drv-9', name: 'Chad Smith', active: true } as never]} phone={false} userEmail="dennis@bcatcorp.com" />)
