@@ -3053,113 +3053,45 @@ describe('RECORD_AP_PAYMENT', () => {
     expect(assignment.apPaidAt).toBeTruthy()
   })
 
-  describe('payment info gate (nobody pays a payee that has no bank info)', () => {
-    const pay = (billId: unknown, cents = 180_000): Promise<unknown> => call('RECORD_AP_PAYMENT', {
-      carrierId: CARRIER_ID, paidAt: '2026-10-25', method: 'ACH', amountCents: cents, applications: [{ billId, amountCents: cents }],
+  describe('missing bank details never hold a payment (Ryne 2026-11-30)', () => {
+    const noBank = () => table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: undefined })
+    const input = (billId: unknown) => ({
+      carrierId: CARRIER_ID, paidAt: '2026-10-25', method: 'ACH', amountCents: 180_000, applications: [{ billId, amountCents: 180_000 }],
     })
 
-    it('refuses an ACH payee whose bank details are not on file, and moves nothing', async () => {
+    it('posts an ACH payee whose bank details are not on file, and audits that the info was missing', async () => {
       const bill = await approvedBill()
-      table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: undefined })
-      await expect(pay(bill.id)).rejects.toThrow(/Wheeler Trucking has no bank details on file for ACH/)
-      expect((table(TABLES.carrierBill).get(String(bill.id)) as Row).status).toBe('TO_BE_PAID')
-      expect([...table(TABLES.apPayment).values()]).toHaveLength(0)
-    })
-
-    it('lets it through once the bank details are on file', async () => {
-      const bill = await approvedBill()
-      table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: undefined })
-      await expect(pay(bill.id)).rejects.toThrow(/no bank details/)
-      table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: new Uint8Array([9]) })
-      const paid = (await pay(bill.id)) as { bills: Row[] }
+      noBank()
+      const paid = (await call('RECORD_AP_PAYMENT', input(bill.id))) as { bills: Row[] }
       expect(paid.bills[0].status).toBe('PAID')
+      const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'RECORD_AP_PAYMENT')!
+      expect(JSON.parse(String(audit.changes))).toMatchObject({ payeeInfoMissingOnFile: true })
     })
 
-    it('needs a complete remit address for a check, and the contact for Zelle', async () => {
+    it('posts a check payee with no remit address', async () => {
       const bill = await approvedBill()
       table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, method: 'CHECK', bankCipher: undefined })
-      await expect(pay(bill.id)).rejects.toThrow(/no remit-to address on file for a check/)
-      table(TABLES.carrierMethod).set('cpm-1', {
-        ...table(TABLES.carrierMethod).get('cpm-1')!,
-        remitToAddress: { street: '1 Main St', city: 'Joliet', state: 'IL', zip: '60431' },
-      })
-      const paid = (await pay(bill.id)) as { bills: Row[] }
+      const paid = (await call('RECORD_AP_PAYMENT', input(bill.id))) as { bills: Row[] }
       expect(paid.bills[0].status).toBe('PAID')
     })
 
-    describe('already paid outside the app (no bank details needed)', () => {
-      const noBank = () => table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: undefined })
-
-      it('records the payment without bank details, sends nothing, and audits it', async () => {
-        const bill = await approvedBill()
-        noBank()
-        sesSend.mockClear()
-        const paid = (await call('RECORD_AP_PAYMENT', {
-          carrierId: CARRIER_ID, paidAt: '2026-10-25', method: 'ACH', amountCents: 180_000,
-          applications: [{ billId: bill.id, amountCents: 180_000 }], suppressRemittance: true,
-        })) as { bills: Row[] }
-        expect(paid.bills[0].status).toBe('PAID')
-        expect(sesSend).not.toHaveBeenCalled()
-        const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'RECORD_AP_PAYMENT')!
-        const details = JSON.parse(String(audit.changes ?? '{}')) as Row
-        expect(details.recordedPaidOutsideApp).toBe(true)
-        expect(details.payeeInfoMissingOnFile).toBe(true)
-        // Paid, so the bill is off the Selected tab: the Chase file never lists it again.
-        expect((table(TABLES.carrierBill).get(String(bill.id)) as Row).status).toBe('PAID')
-      })
-
-      it('a payee with no payment method at all is let through too, and the refusal tells how', async () => {
-        const bill = await approvedBill()
-        table(TABLES.carrierMethod).delete('cpm-1')
-        table(TABLES.carrierBill).set(String(bill.id), { ...table(TABLES.carrierBill).get(String(bill.id))!, remitTo: { name: 'TBK BANK  SSB DBA TRIUMPH' }, paymentMethodId: undefined })
-        const input = { carrierId: CARRIER_ID, paidAt: '2026-10-25', method: 'ACH', amountCents: 180_000, applications: [{ billId: bill.id, amountCents: 180_000 }] }
-        await expect(call('RECORD_AP_PAYMENT', input)).rejects.toThrow(/has no payment method on file.*tick 'Already paid outside the app'/)
-        const paid = (await call('RECORD_AP_PAYMENT', { ...input, suppressRemittance: true })) as { bills: Row[] }
-        expect(paid.bills[0].status).toBe('PAID')
-        const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'RECORD_AP_PAYMENT')!
-        expect(JSON.parse(String(audit.changes))).toMatchObject({ recordedPaidOutsideApp: true, payeeInfoMissingOnFile: true })
-      })
-
-      it('still refuses without the flag, and only a literal true counts', async () => {
-        const bill = await approvedBill()
-        noBank()
-        await expect(call('RECORD_AP_PAYMENT', {
-          carrierId: CARRIER_ID, paidAt: '2026-10-25', method: 'ACH', amountCents: 180_000,
-          applications: [{ billId: bill.id, amountCents: 180_000 }], suppressRemittance: 'true',
-        })).rejects.toThrow(/no bank details on file for ACH/)
-        expect([...table(TABLES.apPayment).values()]).toHaveLength(0)
-      })
-
-      it('a pay-to group with no bank details posts when paid outside the app, and still refuses otherwise', async () => {
-        const bill = await approvedBill()
-        noBank()
-        const run = (over: Row) => call('RECORD_AP_PAYMENT_GROUP', {
-          billIds: [bill.id], paidAt: '2026-10-25', method: 'ACH', clientRequestId: 'grp-nb', ...over,
-        }) as Promise<{ payments: Row[]; remittance: { status: string } }>
-        await expect(run({})).rejects.toThrow(/no bank details on file for ACH/)
-        expect([...table(TABLES.apPayment).values()]).toHaveLength(0)
-        sesSend.mockClear()
-        const out = await run({ suppressRemittance: true })
-        expect(out.payments).toHaveLength(1)
-        expect(out.remittance.status).toBe('SKIPPED')
-        expect(sesSend).not.toHaveBeenCalled()
-        expect((table(TABLES.carrierBill).get(String(bill.id)) as Row).status).toBe('PAID')
-      })
+    it('does not flag the audit when the bank details are on file', async () => {
+      const bill = await approvedBill()
+      const paid = (await call('RECORD_AP_PAYMENT', input(bill.id))) as { bills: Row[] }
+      expect(paid.bills[0].status).toBe('PAID')
+      const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'RECORD_AP_PAYMENT')!
+      expect(JSON.parse(String(audit.changes))).not.toHaveProperty('payeeInfoMissingOnFile')
     })
 
-    it('needs the Zelle contact', async () => {
+    it('records an already-paid-outside payment without sending anything, as before', async () => {
       const bill = await approvedBill()
-      table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, method: 'ZELLE', payeeEmail: undefined, bankCipher: undefined })
-      table(TABLES.carrier).set(CARRIER_ID, { ...table(TABLES.carrier).get(CARRIER_ID)!, email: undefined })
-      // The bill froze the payee when it was approved, so judge the live method: the contact there is gone.
-      table(TABLES.carrierBill).set(String(bill.id), { ...table(TABLES.carrierBill).get(String(bill.id))!, remitTo: { name: 'Wheeler Trucking', method: 'ZELLE' } })
-      await expect(pay(bill.id)).rejects.toThrow(/no Zelle contact on file/)
-    })
-
-    it('does not hold a credit-only application, which moves no money', async () => {
-      const bill = await approvedBill()
-      table(TABLES.carrierMethod).set('cpm-1', { ...table(TABLES.carrierMethod).get('cpm-1')!, bankCipher: undefined })
-      await expect(pay(bill.id, 0)).rejects.not.toThrow(/no bank details/)
+      noBank()
+      sesSend.mockClear()
+      const paid = (await call('RECORD_AP_PAYMENT', { ...input(bill.id), suppressRemittance: true })) as { bills: Row[] }
+      expect(paid.bills[0].status).toBe('PAID')
+      expect(sesSend).not.toHaveBeenCalled()
+      const audit = [...table(TABLES.audit).values()].find((row) => row.action === 'RECORD_AP_PAYMENT')!
+      expect(JSON.parse(String(audit.changes))).toMatchObject({ recordedPaidOutsideApp: true, payeeInfoMissingOnFile: true })
     })
   })
 

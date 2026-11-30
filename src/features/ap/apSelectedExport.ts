@@ -190,7 +190,7 @@ export function selectedPayablesCsv(input: SelectedExportInput): string {
   out.push(line([
     'GRAND TOTAL', rows.length, dollars(totals.reduce((s, t) => s + t.totalCents, 0)),
     totals.reduce((s, t) => s + t.tickedBills, 0), dollars(totals.reduce((s, t) => s + t.tickedCents, 0)),
-    '', '', totals.some((t) => t.flags) ? `${totals.filter((t) => t.flags).length} payee(s) cannot be paid yet` : '',
+    '', '', totals.some((t) => t.flags) ? `${totals.filter((t) => t.flags).length} payee(s) missing payment info` : '',
   ]))
   return out.join('\r\n')
 }

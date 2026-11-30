@@ -173,10 +173,10 @@ export const PAY_TO_STATUS_LABEL: Record<PayToStatus, string> = {
 export const PAY_TO_STATUS_TITLE: Record<Exclude<PayToStatus, 'OK'>, string> = {
   NEEDED: 'This carrier has no payment method on file, so the bill has no payee. Add the carrier\u2019s pay-to to approve or pay it.',
   CHOOSE: 'This carrier has more than one payment method and none is the preferred one, so the bill has no payee. Mark one as preferred to approve or pay it.',
-  NO_BANK: 'The payee is paid by ACH but has no bank details on file. Enter the routing and account numbers on the carrier\u2019s Payment methods tab. The bill cannot be paid until then.',
-  NO_ACCOUNT: 'The payee is paid by wire or EFT but has no account on file. Add it on the carrier\u2019s Payment methods tab. The bill cannot be paid until then.',
-  NO_ADDRESS: 'The payee is paid by check but has no complete remit-to address on file. Add it on the carrier\u2019s Payment methods tab. The bill cannot be paid until then.',
-  NO_CONTACT: 'The payee is paid by Zelle or Venmo but has no contact on file. Add the payee e-mail on the carrier\u2019s Payment methods tab. The bill cannot be paid until then.',
+  NO_BANK: 'The payee is paid by ACH but has no bank details on file. Enter the routing and account numbers on the carrier\u2019s Payment methods tab. You can still post a payment without it; the remittance goes to the payee\u2019s remit e-mail.',
+  NO_ACCOUNT: 'The payee is paid by wire or EFT but has no account on file. Add it on the carrier\u2019s Payment methods tab. You can still post a payment without it; the remittance goes to the payee\u2019s remit e-mail.',
+  NO_ADDRESS: 'The payee is paid by check but has no complete remit-to address on file. Add it on the carrier\u2019s Payment methods tab. You can still post a payment without it; the remittance goes to the payee\u2019s remit e-mail.',
+  NO_CONTACT: 'The payee is paid by Zelle or Venmo but has no contact on file. Add the payee e-mail on the carrier\u2019s Payment methods tab. You can still post a payment without it; the remittance goes to the payee\u2019s remit e-mail.',
 }
 
 /**

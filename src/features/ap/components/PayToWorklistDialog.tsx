@@ -28,7 +28,7 @@ export function PayToWorklistDialog({ rows, open, onOpenChange, onAdd }: {
         <>
           <p className="tms-muted">
             {rows.length} {rows.length === 1 ? 'payee' : 'payees'}, {bills} open {bills === 1 ? 'bill' : 'bills'},{' '}
-            {formatCents(cents)} that cannot be paid until each payee has a pay-to and the bank info (or address) its method needs. Fix it here and the flag clears.
+            {formatCents(cents)} from payees missing a pay-to or the bank info (or address) their method needs. Payments can still be posted; fix it here and the flag clears.
           </p>
           <table className="tms-aging-inv" aria-label="Payees missing payment info">
             <thead>

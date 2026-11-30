@@ -189,25 +189,7 @@ describe('PayCarrierDialog', () => {
     expect(onFix).toHaveBeenCalledTimes(1)
   })
 
-  it('will not post money against a bill whose payee has no bank info, and says why (Ryne 2026-11-19)', async () => {
-    render(
-      <PayCarrierDialog
-        carrierId="car-1"
-        payBlocks={{ [BILLS[0].id]: 'Blue Line Trucking has no bank details on file for ACH.' }}
-        open
-        onOpenChange={vi.fn()}
-        onDone={vi.fn()}
-      />,
-    )
-    await screen.findByLabelText('Payment amount')
-    type('Payment amount', '1000.00')
-    type('Apply to bill BLT-1001', '1000.00')
-    await waitFor(() => expect(total('Applied total')).toBe('$1,000.00'))
-    expect(screen.getByTestId('pay-dialog-payment-info-blocked').textContent).toMatch(/no bank details on file for ACH/)
-    expect(postButton().disabled).toBe(true)
-  })
-
-  it('lets a blocked payee be recorded once "Already paid outside the app" is ticked, and says how', async () => {
+  it('still posts a bill whose payee has no bank info, with an amber note that says so (Ryne 2026-11-30)', async () => {
     recordApPayment.mockClear()
     recordApPayment.mockResolvedValue({ payment: { amountCents: 100000 }, bills: [], duplicate: false })
     render(
@@ -223,11 +205,34 @@ describe('PayCarrierDialog', () => {
     type('Payment amount', '1000.00')
     type('Apply to bill BLT-1001', '1000.00')
     await waitFor(() => expect(total('Applied total')).toBe('$1,000.00'))
-    expect(screen.getByTestId('pay-dialog-payment-info-blocked').textContent).toMatch(/Check 'Already paid outside the app' to record a payment you made elsewhere\./)
-    expect(postButton().disabled).toBe(true)
-    fireEvent.click(screen.getByLabelText(/Already paid outside the app/))
+    const note = screen.getByTestId('pay-dialog-payment-info-missing')
+    expect(note.textContent).toMatch(/no bank details on file for ACH/)
+    expect(note.textContent).toMatch(/You can still post/)
+    expect(screen.queryByRole('alert')).toBeNull()
     await waitFor(() => expect(postButton().disabled).toBe(false))
-    expect(screen.queryByTestId('pay-dialog-payment-info-blocked')).toBeNull()
+    fireEvent.click(postButton())
+    await waitFor(() => expect(recordApPayment).toHaveBeenCalledTimes(1))
+    expect(recordApPayment.mock.calls[0][0]).not.toHaveProperty('suppressRemittance')
+  })
+
+  it('with "Already paid outside the app" ticked the note says nothing is sent, and it posts with suppressRemittance', async () => {
+    recordApPayment.mockClear()
+    recordApPayment.mockResolvedValue({ payment: { amountCents: 100000 }, bills: [], duplicate: false })
+    render(
+      <PayCarrierDialog
+        carrierId="car-1"
+        payBlocks={{ [BILLS[0].id]: 'Blue Line Trucking has no bank details on file for ACH.' }}
+        open
+        onOpenChange={vi.fn()}
+        onDone={vi.fn()}
+      />,
+    )
+    await screen.findByLabelText('Payment amount')
+    type('Payment amount', '1000.00')
+    type('Apply to bill BLT-1001', '1000.00')
+    await waitFor(() => expect(total('Applied total')).toBe('$1,000.00'))
+    fireEvent.click(screen.getByLabelText(/Already paid outside the app/))
+    expect(screen.getByTestId('pay-dialog-payment-info-missing').textContent).toMatch(/nothing is sent to the payee/)
     fireEvent.click(postButton())
     await waitFor(() => expect(recordApPayment).toHaveBeenCalledTimes(1))
     expect(recordApPayment.mock.calls[0][0]).toMatchObject({ suppressRemittance: true })

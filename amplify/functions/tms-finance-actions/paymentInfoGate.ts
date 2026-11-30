@@ -1,17 +1,11 @@
 /**
- * The server half of the "missing payment info" rule (Ryne 2026-11-19: do not let anyone pay a payee that has no
- * bank info). RECORD_AP_PAYMENT calls `assertBillsPayable` before it plans anything, so a screen that was left
- * open, an old tab or a direct call cannot post a payment against a bill whose payee cannot be paid. There is no
- * override.
+ * The server half of the "missing payment info" rule. Since 2026-11-30 (Ryne) it only INFORMS: missing bank details
+ * never block recording a payment, because BCAT Ops moves no money. RECORD_AP_PAYMENT calls `billPayableProblems`
+ * to put "payee info missing on file" on the payment's audit entry.
  *
  * The rule itself is `paymentInfoGap` (src/lib/paymentInfo.ts), the same one the AP board flags rows with. The
- * method is read live, so fixing the payee's Payment methods clears the block at once. Only whether the bank
- * numbers are on file is read (the item carries a `bankCipher`); the numbers are never decrypted or returned here.
- *
- * The one way past it is a payment recorded as already paid outside the app (the "Already paid outside the app"
- * box, `suppressRemittance`): the app moves no money, so no bank details are needed, and the payment never feeds
- * the Chase file (paid bills leave the Selected tab). The caller uses `billPayableProblems` to put "no payee info
- * on file" on that payment's audit entry instead of refusing it.
+ * method is read live. Only whether the bank numbers are on file is read (the item carries a `bankCipher`); the
+ * numbers are never decrypted or returned here.
  */
 import type { CarrierBillRecord, CarrierPaymentMethodRecord } from '../../../src/types/tms'
 import { effectiveBillPayee } from '../../../src/lib/carrierBill'
@@ -26,21 +20,7 @@ import {
   type Row,
 } from './store'
 
-const MAX_NAMED = 5
-
-/**
- * Throws, naming each payee and what it lacks, when any of these bills' payee cannot be paid. Bills that are
- * missing, already paid or void are not this rule's business: the payment planner refuses those on its own.
- */
-export async function assertBillsPayable(billIds: readonly string[]): Promise<void> {
-  const problems = await billPayableProblems(billIds)
-  if (problems.length === 0) return
-  const shown = problems.slice(0, MAX_NAMED).join(' ')
-  const more = problems.length > MAX_NAMED ? ` And ${problems.length - MAX_NAMED} more payees.` : ''
-  throw new Error(`Cannot record this payment. ${shown}${more} If you already paid it outside the app, tick 'Already paid outside the app' and post again.`)
-}
-
-/** The sentences `assertBillsPayable` would throw, one per payee and problem; empty when every payee can be paid. */
+/** One sentence per payee and problem; empty when every payee has what its method needs. Informational only: it never blocks a payment. */
 export async function billPayableProblems(billIds: readonly string[]): Promise<string[]> {
   const carriers = new Map<string, Row | null>()
   const methodsByCarrier = new Map<string, CarrierPaymentMethodRecord[]>()

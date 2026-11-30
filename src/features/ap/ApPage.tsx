@@ -564,7 +564,7 @@ export function ApPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
             type="button"
             className="tms-badge tms-badge-orange whitespace-nowrap"
             data-testid="payto-banner"
-            title="These payees have no pay-to, or are missing the bank info (or address) their payment method needs. Their bills cannot be paid until it is added. Click to fix each one."
+            title="These payees have no pay-to, or are missing the bank info (or address) their payment method needs. You can still post their payments, but it is worth adding. Click to fix each one."
             onClick={() => setDialog({ kind: 'payto-list' })}
           >
             {payToRows.length} {payToRows.length === 1 ? 'payee is' : 'payees are'} missing payment info · {formatCents(payToRows.reduce((sum, row) => sum + row.cents, 0))} waiting

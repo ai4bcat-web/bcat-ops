@@ -77,7 +77,7 @@ export function ApSummaryStrip({ summary, due, onDue, missing, onCashRequirement
                 sub: 'waiting',
                 tone: 'warn',
                 onClick: missing.onOpen,
-                title: 'These payees have no pay-to, or are missing the bank info (or address) their payment method needs. Their bills cannot be paid until it is added. Click to fix each one.',
+                title: 'These payees have no pay-to, or are missing the bank info (or address) their payment method needs. You can still post their payments, but it is worth adding. Click to fix each one.',
               },
             ]}
           />

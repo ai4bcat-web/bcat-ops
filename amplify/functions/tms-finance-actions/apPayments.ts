@@ -33,7 +33,7 @@ import {
 } from '../_shared/actionInputs'
 import { deliverNotice } from '../_shared/shipmentNotices'
 import { apFundingSplit, billStatusAfter } from '../../../src/lib/carrierBill'
-import { assertBillsPayable, billPayableProblems } from './paymentInfoGate'
+import { billPayableProblems } from './paymentInfoGate'
 import { autoApproveBill } from './bills'
 import {
   planPayment,
@@ -407,15 +407,12 @@ export async function recordApPayment(input: Row, caller: Caller): Promise<Poste
   // There is no review step (Ryne 2026-11-19): a dated bill still stored as IN_REVIEW is approved here before it is paid.
   for (const application of applications) await autoApproveBill(application.billId, caller)
 
-  // Nobody pays a payee that has no bank info (Ryne 2026-11-19). A credit-only application moves no money, so it
-  // is not held to this; a replay of an already-posted payment returned above.
-  // A payment recorded as already paid outside the app (`suppressRemittance`) moves no money, so it needs no bank
-  // details: it is let through and the audit entry says no payee info was on file.
+  // Missing payee bank details no longer hold a payment (Ryne 2026-11-30): BCAT Ops never moves money, so posting only
+  // records it as paid and sends the remittance. The audit entry notes when no payee info was on file.
   let payeeInfoMissing = false
   if (amountCents > 0) {
     const paidBills = applications.filter((application) => application.amountCents > 0).map((application) => application.billId)
-    if (suppressRemittance) payeeInfoMissing = (await billPayableProblems(paidBills)).length > 0
-    else await assertBillsPayable(paidBills)
+    payeeInfoMissing = (await billPayableProblems(paidBills)).length > 0
   }
 
   const { documents, credits, before } = await readPlanInputs(applications, creditApplications)
@@ -1304,9 +1301,7 @@ export async function recordApPaymentGroup(input: Row, caller: Caller): Promise<
     }))
   }
   assertSamePayTo(identities, { paidOutside: suppressRemittance })
-  // Every payee is checked before any money is recorded, so a group never half-posts for want of bank info.
-  // Already paid outside the app: no bank details needed (recordApPayment audits it).
-  if (!suppressRemittance) await assertBillsPayable(billIds)
+  // Missing bank details do not hold a group payment (Ryne 2026-11-30); recordApPayment audits it per payee.
 
   const posted: PostedRow[] = []
   for (const [carrierId, list] of byCarrier) {
