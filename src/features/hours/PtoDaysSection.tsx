@@ -24,8 +24,9 @@ import {
 } from '@/lib/ptoDays'
 import { addPtoDays, editPtoDay, removePtoDay } from '@/lib/ptoDaysApi'
 import { formatDays, ptoAllowanceForYear, ptoBalance, ptoStartDate, untilLabel, validHireDate } from '@/lib/ptoAllowance'
+import { adjustmentForYear, carriedOverLabel, PTO_ADJUSTMENT_MINUTES_PER_DAY, type PtoAdjustment } from '@/lib/ptoAdjustment'
 
-export interface PtoDriver { id: string; name: string; ptoEligible?: boolean | null; hireDate?: string | null }
+export interface PtoDriver { id: string; name: string; ptoEligible?: boolean | null; hireDate?: string | null; ptoAdjustment?: unknown }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -186,11 +187,79 @@ function EditDialog({ row, onClose, onSave }: { row: PtoRow; onClose: () => void
   )
 }
 
+/**
+ * Admin-only: correct a driver's balance for the year without touching a time card. "Carried over" is
+ * time already used that was never logged here; the allowance box replaces the hire-date rule.
+ */
+function AdjustDialog({
+  driver, year, onClose, onSave,
+}: {
+  driver: PtoDriver
+  year: string
+  onClose: () => void
+  onSave: (adj: PtoAdjustment | null, previous: PtoAdjustment | null) => Promise<void>
+}) {
+  const current = adjustmentForYear(driver.ptoAdjustment, year)
+  const [days, setDays] = useState(current ? String(current.carriedOverMinutes / PTO_ADJUSTMENT_MINUTES_PER_DAY) : '0')
+  const [allowance, setAllowance] = useState(current?.allowanceDays != null ? String(current.allowanceDays) : '')
+  const [note, setNote] = useState(current?.note ?? '')
+  const [busy, setBusy] = useState(false)
+  const carried = Number(days)
+  const override = allowance.trim() === '' ? null : Number(allowance)
+  const problem =
+    !Number.isFinite(carried) || carried < 0 || carried > 60 ? 'Carried-over days must be between 0 and 60.'
+    : override !== null && (!Number.isFinite(override) || override < 0 || override > 60) ? 'Allowance must be between 0 and 60 days.'
+    : null
+
+  const save = async (clear: boolean) => {
+    setBusy(true)
+    try {
+      await onSave(clear ? null : {
+        year,
+        carriedOverMinutes: Math.round(carried * PTO_ADJUSTMENT_MINUTES_PER_DAY),
+        allowanceDays: override,
+        note: note.trim().slice(0, 400) || null,
+      }, current)
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <TmsDialog
+      open
+      onOpenChange={(open) => { if (!open) onClose() }}
+      title={`Adjust PTO balance, ${year}`}
+      description={`${driver.name}. This changes the balance only. It adds no time card row, so hours and pay stay as they are.`}
+      footer={
+        <>
+          {current && <TmsButton variant="ghost" onClick={() => { void save(true) }} disabled={busy}>Remove adjustment</TmsButton>}
+          <TmsButton variant="ghost" onClick={onClose} disabled={busy}>Cancel</TmsButton>
+          <TmsButton variant="primary" disabled={busy || problem !== null} onClick={() => { void save(false) }}>Save</TmsButton>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <TmsField label="Carried-over days used" hint="Days already taken that are not logged as PTO days here. Logged days count on top.">
+          <TmsInput type="number" min={0} max={60} step={0.5} value={days} onChange={(e) => setDays(e.target.value)} />
+        </TmsField>
+        <TmsField label={`Allowance for ${year} (days)`} hint="Leave blank to use the hire-date rule. Fill it in when the hire date is blank or the rule is wrong.">
+          <TmsInput type="number" min={0} max={60} step={0.5} value={allowance} onChange={(e) => setAllowance(e.target.value)} />
+        </TmsField>
+        <TmsField label="Note"><TmsInput value={note} onChange={(e) => setNote(e.target.value)} /></TmsField>
+        {problem && <p role="alert" className="text-sm text-[color:var(--tms-badge-red)]">{problem}</p>}
+      </div>
+    </TmsDialog>
+  )
+}
+
 export function PtoDaysSection({
-  drivers, staffEmail, today, onChanged,
+  drivers, staffEmail, today, onChanged, canAdjust = false, onSaveAdjustment,
 }: {
   drivers: PtoDriver[]
   staffEmail: string
+  /** Admins and the owner may correct a balance by hand. */
+  canAdjust?: boolean
+  /** Writes (or clears, with null) the driver's adjustment; the caller signs and audits it. */
+  onSaveAdjustment?: (driverId: string, adjustment: PtoAdjustment | null) => Promise<void>
   /** Chicago today, YYYY-MM-DD. */
   today: string
   /** Called after any add, edit or remove so the fortnight above re-reads its rows. */
@@ -205,6 +274,7 @@ export function PtoDaysSection({
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<PtoRow | null>(null)
   const [removing, setRemoving] = useState<PtoRow | null>(null)
+  const [adjusting, setAdjusting] = useState<PtoDriver | null>(null)
 
   const load = useCallback(() => {
     listTimeClockEntries({ from: `${Number(year) - 2}-01-01`, to: `${year}-12-31` })
@@ -222,11 +292,11 @@ export function PtoDaysSection({
   const balances = useMemo(() => {
     const used = new Map(totals.map((t) => [t.driverId, t]))
     return drivers
-      .map((d) => ({ d, t: used.get(d.id), bal: ptoBalance(d.hireDate, asOf, all.filter((r) => r.driverId === d.id)) }))
+      .map((d) => ({ d, t: used.get(d.id), bal: ptoBalance(d.hireDate, asOf, all.filter((r) => r.driverId === d.id), d.ptoAdjustment) }))
       // A roster driver with no hire date always gets a chip, so it is visible who still needs one.
-      .filter((x) => x.t || x.d.ptoEligible === true || (x.bal?.allowance ?? 0) > 0 || !validHireDate(x.d.hireDate))
+      .filter((x) => x.t || x.d.ptoEligible === true || (x.bal?.allowance ?? 0) > 0 || !validHireDate(x.d.hireDate) || adjustmentForYear(x.d.ptoAdjustment, year) !== null)
       .sort((a, b) => a.d.name.localeCompare(b.d.name))
-  }, [drivers, totals, all, asOf])
+  }, [drivers, totals, all, asOf, year])
   const years = useMemo(() => { const y = Number(today.slice(0, 4)); return [y + 1, y, y - 1, y - 2].map(String) }, [today])
   const entryOf = (id: string) => (rows ?? []).find((r) => r.id === id)
 
@@ -250,10 +320,17 @@ export function PtoDaysSection({
           <span key={d.id} className="rounded-full border border-border px-3 py-1 text-sm">
             {d.name}: <b>{t?.days ?? 0}</b> {t?.days === 1 ? 'day' : 'days'} · {decimalHours(t?.minutes ?? 0)} h
             {bal && bal.allowance > 0
-              ? <span className={bal.remaining < 0 ? 'text-[color:var(--tms-badge-red)]' : 'text-muted-foreground'}>{' '}· {formatDays(bal.used)} of {bal.allowance} used, {bal.remaining >= 0 ? `${formatDays(bal.remaining)} left` : `${formatDays(-bal.remaining)} over`}</span>
+              ? <span className={bal.remaining < 0 ? 'text-[color:var(--tms-badge-red)]' : 'text-muted-foreground'}>{' '}· {formatDays(bal.used)} of {bal.allowance} used{bal.carriedOver > 0 ? ` (${formatDays(bal.carriedOver)} carried over)` : ''}, {bal.remaining >= 0 ? `${formatDays(bal.remaining)} left` : `${formatDays(-bal.remaining)} over`}</span>
               : validHireDate(d.hireDate)
                 ? <span className="text-muted-foreground">{' '}· {startsText(d.hireDate, today) ?? `no allowance in ${year}`}</span>
                 : <span>{' '}· <a href={`/profiles/drivers/${d.id}`} className="font-medium text-[color:var(--tms-badge-orange)] underline" data-testid={`pto-needs-hire-${d.id}`}>Needs hire date</a></span>}
+            {(() => {
+              const adj = adjustmentForYear(d.ptoAdjustment, year)
+              return adj ? <span className="ml-1 text-xs text-muted-foreground" title={adj.note ?? undefined}>{carriedOverLabel(adj)}</span> : null
+            })()}
+            {canAdjust && onSaveAdjustment && (
+              <button type="button" className="ml-2 text-xs font-medium underline" aria-label={`Adjust PTO balance for ${d.name}`} onClick={() => setAdjusting(d)}>Adjust</button>
+            )}
           </span>
         ))}
       </div>
@@ -328,6 +405,20 @@ export function PtoDaysSection({
             const entry = entryOf(editing.id)
             if (!entry) { setEditing(null); return }
             try { await editPtoDay(entry, { minutes, note }, staffEmail); setEditing(null); done('PTO day updated') } catch (e) { toast.error(errorText(e)) }
+          }}
+        />
+      )}
+      {adjusting && onSaveAdjustment && (
+        <AdjustDialog
+          driver={adjusting}
+          year={year}
+          onClose={() => setAdjusting(null)}
+          onSave={async (adj) => {
+            try {
+              await onSaveAdjustment(adjusting.id, adj ? { ...adj, by: staffEmail, at: new Date().toISOString() } : null)
+              setAdjusting(null)
+              toast.success(adj ? 'PTO balance adjusted' : 'PTO adjustment removed')
+            } catch (e) { toast.error(errorText(e)) }
           }}
         />
       )}

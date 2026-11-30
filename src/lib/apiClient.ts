@@ -15,6 +15,7 @@ import type { McpReviewCard } from '@/lib/integrations/mcpReview'
 import type { Equipment, MaintenanceTask, MaintenanceInvoice } from '@/types/equipment'
 import { fuelDedupKey } from '@/lib/driverFuel'
 import { parseFactorRemitMap, type FactorRemitEntry, type FactorRemitMap } from '@/lib/factorRemit'
+import { parsePtoAdjustment } from '@/lib/ptoAdjustment'
 import { capacityShotPrefix, parseCapacityBoard, type CapacityBoard, type CapacityCard, type CapacityOp } from '@/lib/capacityBoard'
 import { fileContentType } from '@/lib/disputeFiles'
 import { fixOfRow, loadPingKey, type TrackingFix } from '@/lib/trackingPings'
@@ -234,11 +235,11 @@ const driverFields = () => [
   driversHaveCompliance ? 'onboardingStatus complianceStatus' : '',
   driversHaveTrailer ? 'assignedTrailerId fleetGroup' : '',
   driversHaveMotive ? 'motiveDriverId' : '',
-  driversHaveDispatcher ? 'dispatcherPrimary dispatcherBackup ivanApp timeClock unitType bobtail ptoEligible' : '',
+  driversHaveDispatcher ? 'dispatcherPrimary dispatcherBackup ivanApp timeClock unitType bobtail ptoEligible ptoAdjustment' : '',
 ].filter(Boolean).join(' ')
 
 const isMotiveFieldUndefined = (err: unknown) => /motiveDriverId/.test(JSON.stringify(err ?? ''))
-const isDispatcherFieldUndefined = (err: unknown) => /dispatcher(Primary|Backup)|ivanApp|timeClock|unitType|bobtail|ptoEligible/.test(JSON.stringify(err ?? ''))
+const isDispatcherFieldUndefined = (err: unknown) => /dispatcher(Primary|Backup)|ivanApp|timeClock|unitType|bobtail|ptoEligible|ptoAdjustment/.test(JSON.stringify(err ?? ''))
 
 function isComplianceFieldUndefined(err: unknown): boolean {
   const errs = (err as { errors?: { message?: string }[] })?.errors
@@ -620,7 +621,7 @@ export async function updateDriver(
   const { photoUrl: _skip, ...all } = patch as typeof patch & { photoUrl?: string }
   const { assignedTrailerId: _t, fleetGroup: _f, ...withoutNewFields } = all
   const { motiveDriverId: _m, ...withoutMotive } = all
-  const { dispatcherPrimary: _dp, dispatcherBackup: _db, ivanApp: _ia, timeClock: _tc, unitType: _ut, bobtail: _bt, ptoEligible: _pe, ...withoutDispatcher } = all
+  const { dispatcherPrimary: _dp, dispatcherBackup: _db, ivanApp: _ia, timeClock: _tc, unitType: _ut, bobtail: _bt, ptoEligible: _pe, ptoAdjustment: _pa, ...withoutDispatcher } = all
 
   // The SELECTION matters as much as the input. Building it from `driversHaveTrailer`
   // meant a stale flag returned a driver with fleetGroup/assignedTrailerId missing —
@@ -628,11 +629,11 @@ export async function updateDriver(
   // saved value instantly read as unsaved. Ask for them on the optimistic attempt.
   const run = async (input: Record<string, unknown>, withNewFields: boolean) => {
     const fields = withNewFields
-      ? `${DRIVER_BASE_FIELDS} ${driversHaveCompliance ? 'onboardingStatus complianceStatus' : ''} assignedTrailerId fleetGroup motiveDriverId dispatcherPrimary dispatcherBackup ivanApp timeClock unitType bobtail ptoEligible`
+      ? `${DRIVER_BASE_FIELDS} ${driversHaveCompliance ? 'onboardingStatus complianceStatus' : ''} assignedTrailerId fleetGroup motiveDriverId dispatcherPrimary dispatcherBackup ivanApp timeClock unitType bobtail ptoEligible ptoAdjustment`
       : driverFields()
     return client.graphql({
       query: `mutation UpdateDriver($input: UpdateDriverInput!) { updateDriver(input: $input) { ${fields} } }`,
-      variables: { input: { id, ...input } },
+      variables: { input: { id, ...wireDriverJson(input) } },
     }) as Promise<{ data: { updateDriver: Driver } }>
   }
 
@@ -6614,7 +6615,15 @@ export async function deleteRecurringExpense(id: string): Promise<void> {
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
+/** ptoAdjustment is an a.json() field: AppSync takes it as a JSON string and hands it back as one. */
+function wireDriverJson(input: Record<string, unknown>): Record<string, unknown> {
+  if (!('ptoAdjustment' in input)) return input
+  const v = input.ptoAdjustment
+  return { ...input, ptoAdjustment: v == null ? null : JSON.stringify(v) }
+}
+
 async function resolveDriverPhotoUrl(driver: Driver): Promise<Driver> {
+  if ('ptoAdjustment' in driver) driver = { ...driver, ptoAdjustment: parsePtoAdjustment(driver.ptoAdjustment) }
   if (!driver.photoKey) return driver
   try {
     const url = await getDriverPhotoUrl(driver.photoKey)

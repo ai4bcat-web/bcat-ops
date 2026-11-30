@@ -45,6 +45,39 @@ beforeEach(() => {
   api.updateDriverAvailability.mockResolvedValue({})
 })
 
+describe('PtoDaysSection adjustment', () => {
+  const withAdj = [
+    { id: 'c', name: 'Charles Best', ptoEligible: true, hireDate: '2022-08-02', ptoAdjustment: { year: '2026', carriedOverMinutes: 2400, allowanceDays: null, by: 'ryne@bcatcorp.com', at: '2026-11-30T15:00:00.000Z' } },
+    { id: 'j', name: 'Jason Smith', ptoEligible: true, hireDate: null, ptoAdjustment: { year: '2026', carriedOverMinutes: 480, allowanceDays: 5 } },
+  ]
+
+  it('shows carried-over days in the balance, without a time card row', async () => {
+    api.listTimeClockEntries.mockResolvedValue([pto('1', 'j', '2026-11-05')])
+    render(<PtoDaysSection drivers={withAdj} staffEmail="ryne@bcatcorp.com" today="2026-11-30" onChanged={vi.fn()} />)
+    await screen.findByLabelText('PTO used in 2026')
+    const chips = screen.getByLabelText('PTO used in 2026').textContent ?? ''
+    expect(chips).toMatch(/Charles Best: 0 days · 0 h · 5 of 10 used \(5 carried over\), 5 left/)
+    expect(chips).toMatch(/Carried over \(entered by ryne@bcatcorp.com, Nov 30, 2026\)/)
+    expect(chips).toMatch(/Jason Smith: 1 day · 8 h · 2 of 5 used \(1 carried over\), 3 left/)
+  })
+
+  it('only admins get the Adjust button, and saving sends the carried-over minutes and allowance', async () => {
+    api.listTimeClockEntries.mockResolvedValue([])
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const { unmount } = render(<PtoDaysSection drivers={withAdj} staffEmail="ryne@bcatcorp.com" today="2026-11-30" onChanged={vi.fn()} onSaveAdjustment={onSave} />)
+    await screen.findByLabelText('PTO used in 2026')
+    expect(screen.queryByLabelText('Adjust PTO balance for Jason Smith')).toBeNull()
+    unmount()
+    render(<PtoDaysSection drivers={withAdj} staffEmail="ryne@bcatcorp.com" today="2026-11-30" onChanged={vi.fn()} canAdjust onSaveAdjustment={onSave} />)
+    fireEvent.click(await screen.findByLabelText('Adjust PTO balance for Jason Smith'))
+    fireEvent.change(screen.getByLabelText('Carried-over days used'), { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    expect(onSave.mock.calls[0]![0]).toBe('j')
+    expect(onSave.mock.calls[0]![1]).toMatchObject({ year: '2026', carriedOverMinutes: 480, allowanceDays: 5, by: 'ryne@bcatcorp.com' })
+  })
+})
+
 describe('PtoDaysSection', () => {
   it('lists only PTO days, newest first, with each driver\'s days and hours for the year', async () => {
     renderIt()

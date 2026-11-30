@@ -344,6 +344,12 @@ const schema = a.schema(stageTypes({
        */
       ptoEligible:        a.boolean(),
       /*
+       * A hand-entered correction to this driver's PTO balance, for days taken before the days were
+       * logged in the app: { year, carriedOverMinutes, allowanceDays, note, by, at }. It moves the
+       * balance only. There is no time card row, so no pay changes. See src/lib/ptoAdjustment.ts.
+       */
+      ptoAdjustment:      a.json(),
+      /*
        * The dispatcher who owns this driver's conversation, and who covers when they are
        * out. Staff emails. A new Dispatch conversation from the driver is assigned to the
        * primary automatically; both are invited to the driver's Slack channel by default.

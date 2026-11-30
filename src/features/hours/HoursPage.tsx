@@ -31,6 +31,7 @@ import { useHourlyRates } from '@/hooks/useHourlyRates'
 import { listTimeClockEntries, correctTimeClockEntry } from '@/lib/apiClient'
 import type { TimeClockEntry } from '@/types'
 import { ptoDaysUsed, yearOf } from '@/lib/timeOff'
+import { carriedOverDays } from '@/lib/ptoAdjustment'
 import {
   summarizePayPeriod, payPeriodStartOf, payPeriodDays, recentPayPeriodStarts,
   decimalHours, rowMinutes, type TimeClockRow,
@@ -59,8 +60,8 @@ function periodLabel(periodStart: string): string {
 }
 
 export function HoursPage() {
-  const { drivers } = useDrivers()
-  const { user, hasPageAccess } = useAuth()
+  const { drivers, updateDriver } = useDrivers()
+  const { user, hasPageAccess, isAdmin, isOwner } = useAuth()
   const staffEmail = user?.email ?? ''
 
   const [periodStart, setPeriodStart] = useState(() => payPeriodStartOf(todayChicago()))
@@ -145,7 +146,7 @@ export function HoursPage() {
 
   const ptoDays = useMemo(() => {
     if (!yearRows) return null
-    return Object.fromEntries(clocking.map((d) => [d.id, ptoDaysUsed(yearRows.filter((e) => e.driverId === d.id), ptoYear)]))
+    return Object.fromEntries(clocking.map((d) => [d.id, ptoDaysUsed(yearRows.filter((e) => e.driverId === d.id), ptoYear) + carriedOverDays(d.ptoAdjustment, ptoYear)]))
   }, [yearRows, clocking, ptoYear])
 
   const exportCsv = () => {
@@ -280,6 +281,8 @@ export function HoursPage() {
         staffEmail={staffEmail}
         today={todayChicago()}
         onChanged={() => load(periodStart)}
+        canAdjust={isAdmin || isOwner}
+        onSaveAdjustment={(driverId, adjustment) => updateDriver(driverId, { ptoAdjustment: adjustment })}
       />
     </TmsScrollPage>
   )
