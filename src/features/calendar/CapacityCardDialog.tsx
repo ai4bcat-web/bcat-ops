@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { TmsDialog } from '@/features/tms/kit/TmsDialog'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CityInput } from '@/features/tms/kit/CityInput'
@@ -60,7 +60,7 @@ const labelStyle: React.CSSProperties = {
  * New or edit form for a Capacity card, laid out like DAT's Post Truck form: when, where from, where to (empty = anywhere),
  * what equipment, how long, and the rate the office wants. Origin, equipment and length are required.
  */
-export function CapacityCardDialog({ card, day, drivers, noGoStates = [], onSave, onClose }: {
+export function CapacityCardDialog({ card, day, drivers, noGoStates = [], shotsPanel, onSave, onClose }: {
   /** The card being edited, or null for a new one. */
   card: CapacityCard | null
   /** The day a new card starts on (the column's "+"). */
@@ -68,6 +68,8 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], onSave
   drivers: Driver[]
   /** The board's states we do not travel to; an origin or destination in one gets a warning (saving is still allowed). */
   noGoStates?: readonly string[]
+  /** The screenshots section, shown under the form when editing an existing card (a new card has no id to hang pictures on yet). */
+  shotsPanel?: ReactNode
   onSave: (fields: Record<string, unknown>, id?: string) => Promise<CapacityCard | null>
   onClose: () => void
 }) {
@@ -228,6 +230,10 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], onSave
         {error && <p role="alert" style={{ gridColumn: '1 / -1', margin: 0, fontSize: 12.5, color: 'var(--tms-badge-red)' }}>{error}</p>}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
+      <section aria-label="Screenshots" style={{ marginTop: 14 }}>
+        <div style={labelStyle}>Screenshots</div>
+        {shotsPanel ?? <p style={{ margin: 0, fontSize: 12, color: 'var(--tms-muted)' }}>Add the card first, then you can paste or upload screenshots of the options found for it.</p>}
+      </section>
     </TmsDialog>
   )
 }

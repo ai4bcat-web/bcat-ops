@@ -2454,7 +2454,7 @@ async function saveSettings(input: Record<string, unknown>, caller: Caller): Pro
 async function capacityBoardAction(input: Record<string, unknown>, caller: Caller): Promise<{ cards: unknown[]; noGoStates: string[]; card: unknown }> {
   if (!SETTINGS_TABLE_NAME) throw new Error('Settings table name is not configured')
   const opName = assertString(input.op, 'op')
-  if (!['save', 'move', 'cover', 'reopen', 'delete', 'restore', 'setNoGo'].includes(opName)) throw new Error(`Unknown capacity operation: ${opName}`)
+  if (!['save', 'move', 'cover', 'reopen', 'delete', 'restore', 'setNoGo', 'addShot', 'captionShot', 'removeShot'].includes(opName)) throw new Error(`Unknown capacity operation: ${opName}`)
   const op = { ...input, op: opName } as unknown as CapacityOp
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const result = await dynamo.send(new GetItemCommand({ TableName: SETTINGS_TABLE_NAME, Key: marshall({ id: 'default' }), ConsistentRead: true }))
@@ -2509,6 +2509,7 @@ async function capacityBoardAction(input: Record<string, unknown>, caller: Calle
       availableFrom: card.availableFrom,
       availableTo: card.availableTo,
       status: card.status,
+      ...(typeof input.key === 'string' && opName.endsWith('Shot') ? { shotKey: input.key } : {}),
     })
     return { cards: board.cards, noGoStates: board.noGoStates ?? [], card }
   }

@@ -6,6 +6,7 @@ import { CapacityCardDialog } from './CapacityCardDialog'
 import { copyText } from './copyText'
 import { BCAT_DOT, BCAT_MC } from '@/lib/companyAuthority'
 import { CapacityNoGoStrip } from './CapacityNoGoStrip'
+import { CapacityShotStrip, CapacityShotsDialog, CapacityShotsPanel } from './CapacityShots'
 import { CapacityTruckArt } from './CapacityTruckArt'
 import { assignAccents, CAPACITY_ACCENTS, truckKindFor } from './capacityCardStyle'
 import './capacityBoard.css'
@@ -69,11 +70,13 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
   phone: boolean
   userEmail: string
 }) {
-  const { board, loading, error, save, move, cover, reopen, remove, setNoGoStates } = useCapacityBoard(true, userEmail)
+  const { board, loading, error, save, move, cover, reopen, remove, setNoGoStates, addShots, captionShot, removeShot } = useCapacityBoard(true, userEmail)
   const [showCovered, setShowCovered] = useState(true)
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState<{ card: CapacityCard | null; day: string } | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
+  // The card whose screenshots are open (by id, so the dialog always shows the latest copy from the board).
+  const [shotsFor, setShotsFor] = useState<string | null>(null)
   const days = useMemo(() => rangeDays(from, to), [from, to])
   const columns = useMemo(() => capacityColumns(board, days, showCovered, query), [board, days, showCovered, query])
   // Colors are settled over the whole board, not the visible slice, so a card keeps its color whatever range or filter is on screen.
@@ -181,7 +184,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
                   {col.cards.map((card) => (
                     <CapacityCardView
                       key={card.id} card={card} day={col.day} noGoStates={noGoStates} accent={CAPACITY_ACCENTS[accents.get(card.id) ?? 0].hex} driverId={card.driverId} driverName={card.driverId ? driverName.get(card.driverId) : undefined}
-                      onEdit={() => setDialog({ card, day: col.day })}
+                      onEdit={() => setDialog({ card, day: col.day })} onShots={() => setShotsFor(card.id)}
                       onCover={() => void cover(card.id)} onReopen={() => void reopen(card.id)} onDelete={() => void remove(card.id)}
                     />
                   ))}
@@ -192,14 +195,35 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
         )}
       </div>
 
-      {dialog && (
-        <CapacityCardDialog card={dialog.card} day={dialog.day} drivers={drivers} noGoStates={noGoStates} onSave={save} onClose={() => setDialog(null)} />
-      )}
+      {dialog && (() => {
+        // The edit form reads the live copy of its card, so a screenshot added inside it shows at once.
+        const live = dialog.card ? board.cards.find((c) => c.id === dialog.card?.id) ?? dialog.card : null
+        return (
+          <CapacityCardDialog
+            card={dialog.card} day={dialog.day} drivers={drivers} noGoStates={noGoStates} onSave={save} onClose={() => setDialog(null)}
+            shotsPanel={live ? (
+              <CapacityShotsPanel
+                card={live} onAdd={(files) => addShots(live.id, files)}
+                onCaption={(key, caption) => captionShot(live.id, key, caption)} onRemove={(key) => removeShot(live.id, key)}
+              />
+            ) : undefined}
+          />
+        )
+      })()}
+      {(() => {
+        const open = shotsFor ? board.cards.find((c) => c.id === shotsFor && !c.deletedAt) : undefined
+        return open ? (
+          <CapacityShotsDialog
+            card={open} onClose={() => setShotsFor(null)} onAdd={(files) => addShots(open.id, files)}
+            onCaption={(key, caption) => captionShot(open.id, key, caption)} onRemove={(key) => removeShot(open.id, key)}
+          />
+        ) : null
+      })()}
     </div>
   )
 }
 
-function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onCover, onReopen, onDelete }: {
+function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onShots, onCover, onReopen, onDelete }: {
   card: CapacityCard
   day: string
   noGoStates: readonly string[]
@@ -207,6 +231,7 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
   driverId: string | undefined
   driverName: string | undefined
   onEdit: () => void
+  onShots: () => void
   onCover: () => void
   onReopen: () => void
   onDelete: () => void
@@ -270,6 +295,7 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
             <span>No-go: {noGo.shown.join(', ')}{noGo.more > 0 ? ` +${noGo.more}` : ''}</span>
           </div>
         )}
+        <CapacityShotStrip card={card} onOpen={onShots} />
         {coveredWhen && <div className="cap-covered-by" data-testid="covered-by">{coveredWhen}</div>}
         {historyOpen && history.length > 0 && (
           <ul className="cap-history" aria-label="Card history" data-testid="card-history">

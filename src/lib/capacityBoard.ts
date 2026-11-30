@@ -70,6 +70,43 @@ export function readCapacityHistory(card: { history?: unknown }): CapacityEvent[
   })
 }
 
+/**
+ * One screenshot on a card: the options Ruben found for the truck. The picture itself lives in the bucket under `key`; the card keeps
+ * only this small note. `by` and `at` are stamped by the server from the signed-in caller.
+ */
+export interface CapacityShot {
+  /** The storage key, always `capacityShotPrefix(cardId)` followed by a file name. */
+  key: string
+  /** The file's name as the person had it ('Screenshot 2026-11-30.png'), or 'Pasted screenshot'. */
+  name: string
+  /** A short note, 'DAT load 1234, $2.40/mi'. */
+  caption?: string
+  by: string
+  at: string
+}
+
+/** Most screenshots one card may hold, so the one settings row stays small. */
+export const CAPACITY_SHOTS_MAX = 12
+export const CAPACITY_SHOT_CAPTION_MAX = 140
+/** The largest picture accepted, in bytes (the page shrinks bigger ones first). */
+export const CAPACITY_SHOT_MAX_BYTES = 8 * 1024 * 1024
+export const CAPACITY_SHOT_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp']
+
+/** Where a card's screenshots live in the bucket. It reuses the existing `appt-proofs/` access grant, so no storage rule is added. */
+export function capacityShotPrefix(cardId: string): string {
+  return `appt-proofs/capacity/${cardId.replace(/[^\w.-]+/g, '_')}/`
+}
+
+/** A card's stored screenshots, keeping only well-formed ones (a stored card is data from the settings row, so it is read defensively). */
+export function readCapacityShots(card: { shots?: unknown }): CapacityShot[] {
+  if (!Array.isArray(card.shots)) return []
+  return card.shots.filter((e): e is CapacityShot => {
+    if (!e || typeof e !== 'object') return false
+    const o = e as Record<string, unknown>
+    return typeof o.key === 'string' && typeof o.name === 'string' && typeof o.by === 'string' && typeof o.at === 'string'
+  })
+}
+
 export interface CapacityCard extends CapacityFields {
   id: string
   status: CapacityStatus
@@ -78,6 +115,8 @@ export interface CapacityCard extends CapacityFields {
   coveredBy?: string
   /** Created / covered / reopened events, oldest first, at most CAPACITY_HISTORY_MAX. A card saved before this existed has none. */
   history?: CapacityEvent[]
+  /** Screenshots of the options found for this truck, oldest first, at most CAPACITY_SHOTS_MAX. */
+  shots?: CapacityShot[]
   /** Set when a card is deleted; it is hidden at once and dropped for good a week later, so Undo can bring it back. */
   deletedAt?: string
   deletedBy?: string
@@ -445,6 +484,9 @@ export type CapacityCardOp =
   | { op: 'reopen'; id: string }
   | { op: 'delete'; id: string }
   | { op: 'restore'; id: string }
+  | { op: 'addShot'; id: string; key: string; name?: string }
+  | { op: 'captionShot'; id: string; key: string; caption: string }
+  | { op: 'removeShot'; id: string; key: string }
 
 /** Replace the board-wide list of states we do not travel to. */
 export interface CapacitySetNoGoOp { op: 'setNoGo'; states: string[] }
@@ -507,6 +549,7 @@ export function applyCapacityOp(current: CapacityBoard, op: CapacityOp, ctx: App
       id: existing.id, status: existing.status,
       ...(existing.coveredAt ? { coveredAt: existing.coveredAt } : {}), ...(existing.coveredBy ? { coveredBy: existing.coveredBy } : {}),
       ...(existing.history ? { history: existing.history } : {}),
+      ...(existing.shots ? { shots: existing.shots } : {}),
       ...fields, createdAt: existing.createdAt, createdBy: existing.createdBy, ...stamp,
     }
     return { board: { ...board, cards: board.cards.map((c) => (c.id === card.id ? card : c)) }, card }
@@ -540,6 +583,41 @@ export function applyCapacityOp(current: CapacityBoard, op: CapacityOp, ctx: App
     }
     case 'delete': {
       card = { ...existing, deletedAt: ctx.nowIso, deletedBy: ctx.user, ...stamp }
+      break
+    }
+    case 'addShot': {
+      if (existing.deletedAt) throw new Error('That card was deleted')
+      const key = typeof op.key === 'string' ? op.key : ''
+      // The key must sit under this card's own folder, so a card can never point at another card's (or another page's) file.
+      if (!key.startsWith(capacityShotPrefix(existing.id)) || key.length > 300 || key.includes('..')) throw new Error('That screenshot does not belong to this card')
+      const shots = readCapacityShots(existing)
+      if (shots.some((x) => x.key === key)) { card = existing; break }
+      if (shots.length >= CAPACITY_SHOTS_MAX) throw new Error(`A card holds ${CAPACITY_SHOTS_MAX} screenshots at most; remove one first`)
+      const name = text(op.name, 'Screenshot name', 120, false) || 'Pasted screenshot'
+      card = { ...existing, shots: [...shots, { key, name, by: ctx.user, at: ctx.nowIso }], ...stamp }
+      break
+    }
+    case 'captionShot': {
+      if (existing.deletedAt) throw new Error('That card was deleted')
+      const shots = readCapacityShots(existing)
+      if (!shots.some((x) => x.key === op.key)) throw new Error('That screenshot is gone')
+      const caption = text(op.caption, 'Caption', CAPACITY_SHOT_CAPTION_MAX, false)
+      card = { ...existing, shots: shots.map((x) => {
+        if (x.key !== op.key) return x
+        const { caption: _old, ...rest } = x
+        void _old
+        return caption ? { ...rest, caption } : rest
+      }), ...stamp }
+      break
+    }
+    case 'removeShot': {
+      if (existing.deletedAt) throw new Error('That card was deleted')
+      const shots = readCapacityShots(existing)
+      if (!shots.some((x) => x.key === op.key)) { card = existing; break }
+      const left = shots.filter((x) => x.key !== op.key)
+      const { shots: _gone, ...rest } = existing
+      void _gone
+      card = { ...rest, ...(left.length ? { shots: left } : {}), ...stamp }
       break
     }
     case 'restore': {
