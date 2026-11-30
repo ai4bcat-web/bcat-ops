@@ -106,3 +106,21 @@ describe('useOwnerOperatorPay', () => {
     expect(result.current.rows[0].trips[0].readiness?.missingDocuments).not.toContain('POD')
   })
 })
+
+describe('onePaySettingPerDriver', () => {
+  const base = { payGroup: 'OWNER_OPERATOR', payPercent: 0, expensesBeforePercent: false, email: null, fuelCardNumber: null, fixedExpenses: [], active: true, notes: null } as const
+  it('keeps the row with the dated owner-operator window when a driver has two rows', async () => {
+    const { onePaySettingPerDriver } = await import('./useOwnerOperatorPay')
+    const windowed = { ...base, id: 'a', driverId: 'd1', createdAt: '2026-11-28T19:39:36Z', updatedAt: '2026-11-28T19:39:36Z', rateHistory: [{ from: '2000-01-01', until: '2026-11-29', payPercent: 0, expensesBeforePercent: false, payGroup: 'NONE', ownerOpFrom: '2026-11-30' }] }
+    const plain = { ...base, id: 'b', driverId: 'd1', payPercent: 0.85, createdAt: '2026-11-28T19:39:54Z', updatedAt: '2026-11-28T19:39:54Z' }
+    const other = { ...base, id: 'c', driverId: 'd2', createdAt: 'x', updatedAt: 'x' }
+    const out = onePaySettingPerDriver([windowed, plain, other] as never)
+    expect(out.map((s) => s.id)).toEqual(['a', 'c'])
+  })
+  it('falls back to the most recently saved row', async () => {
+    const { onePaySettingPerDriver } = await import('./useOwnerOperatorPay')
+    const older = { ...base, id: 'a', driverId: 'd1', createdAt: 'x', updatedAt: '2026-01-01' }
+    const newer = { ...base, id: 'b', driverId: 'd1', createdAt: 'x', updatedAt: '2026-02-01' }
+    expect(onePaySettingPerDriver([older, newer] as never).map((s) => s.id)).toEqual(['b'])
+  })
+})
