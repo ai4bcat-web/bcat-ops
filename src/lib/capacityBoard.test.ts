@@ -381,7 +381,8 @@ describe('ZIP codes and the copy-paste posting', () => {
     ].join('\n'))
     expect(text).not.toMatch(/2\.75|Dennis|d1/)
     expect(capacityPostingText({ ...card, destination: '', destinationZip: undefined }, {})).toContain('To: anywhere')
-
+  })
+})
 
 describe('screenshots on a card', () => {
   function oneCard() {
