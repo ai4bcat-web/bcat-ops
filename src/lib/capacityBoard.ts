@@ -18,6 +18,9 @@ export interface CapacityFields {
   availableTo: string
   /** City, ST or ZIP. */
   origin: string
+  /** Optional ZIP codes the office copies into load boards; kept as typed ('60601' or '60601-1234'), a malformed one only draws a warning. */
+  originZip?: string
+  destinationZip?: string
   /** City, ST or a zone; '' means the truck will go anywhere. */
   destination: string
   /** Optional search radius around the origin / destination, whole miles. Destination radius only exists when there is a destination. */
@@ -320,6 +323,9 @@ export function parseCapacityFields(raw: Record<string, unknown>): CapacityField
   // Checked in the order the form asks: origin, destination, equipment, load type, length.
   const origin = text(raw.origin, 'Origin', 120, true)
   const destination = text(raw.destination, 'Destination', 120, false)
+  const originZip = text(raw.originZip, 'Origin ZIP', 10, false)
+  // "Anywhere" has no ZIP, as it has no radius.
+  const destinationZip = destination ? text(raw.destinationZip, 'Destination ZIP', 10, false) : ''
   const originRadius = optionalNumber(raw.originRadiusMi, 'Pickup radius', 0, CAPACITY_MAX_RADIUS_MI)
   // "Anywhere" has no place to measure from, so a destination radius is ignored without a destination.
   const destRadius = destination ? optionalNumber(raw.destinationRadiusMi, 'Destination radius', 0, CAPACITY_MAX_RADIUS_MI) : undefined
@@ -339,6 +345,8 @@ export function parseCapacityFields(raw: Record<string, unknown>): CapacityField
     availableTo,
     origin,
     destination,
+    ...(originZip ? { originZip } : {}),
+    ...(destinationZip ? { destinationZip } : {}),
     ...(originRadius ? { originRadiusMi: Math.round(originRadius) } : {}),
     ...(destRadius ? { destinationRadiusMi: Math.round(destRadius) } : {}),
     ...(pickup.from ? { pickupTimeFrom: pickup.from } : {}),
@@ -416,7 +424,7 @@ export function capacityColumns(board: CapacityBoard, days: readonly string[], s
 }
 
 function cardHaystack(c: CapacityCard): string {
-  return [c.origin, c.originRadiusMi ? `${c.originRadiusMi} mi` : '', c.destination, c.destinationRadiusMi ? `${c.destinationRadiusMi} mi` : '', c.equipment, canonicalEquipment(c.equipment), c.weightLbs ? `max ${c.weightLbs}` : '', c.comments].filter(Boolean).join(' ').toLowerCase()
+  return [c.origin, c.originZip, c.destinationZip, c.originRadiusMi ? `${c.originRadiusMi} mi` : '', c.destination, c.destinationRadiusMi ? `${c.destinationRadiusMi} mi` : '', c.equipment, canonicalEquipment(c.equipment), c.weightLbs ? `max ${c.weightLbs}` : '', c.comments].filter(Boolean).join(' ').toLowerCase()
 }
 
 /**
@@ -573,4 +581,52 @@ export function formatCapacityTimes(c: Pick<CapacityCard, 'pickupTimeFrom' | 'pi
 /** Min rate per mile as dollars, '$2.50/mi'; '' when none. */
 export function formatRatePerMile(cents: number | undefined): string {
   return cents == null ? '' : `$${(cents / 100).toFixed(2)}/mi`
+}
+
+// ── ZIP codes and the copy-paste posting ────────────────────────────────────
+
+const ZIP_RE = /^\d{5}(?:-\d{4})?$/
+
+/** Whether a typed ZIP is five digits, or five plus four. An empty one is fine (the field is optional). */
+export function isValidZip(zip: string | undefined | null): boolean {
+  const z = (zip ?? '').trim()
+  return z === '' || ZIP_RE.test(z)
+}
+
+/**
+ * The ZIP a card shows for a place: the one typed in the ZIP field, else a ZIP typed inside the place itself ("Chicago, IL 60601",
+ * "60601"). '' when there is none.
+ */
+export function zipForPlace(place: string | undefined | null, explicit: string | undefined | null): string {
+  const e = (explicit ?? '').trim()
+  if (e) return e
+  const m = /(?:^|[\s,])(\d{5}(?:-\d{4})?)\s*$/.exec((place ?? '').trim())
+  return m ? m[1] : ''
+}
+
+/** The day range as a posting reads it, '11/30' or '11/30–12/02'. */
+function postingDates(c: Pick<CapacityCard, 'availableFrom' | 'availableTo'>): string {
+  const md = (d: string) => `${d.slice(5, 7)}/${d.slice(8, 10)}`
+  return c.availableFrom === c.availableTo ? md(c.availableFrom) : `${md(c.availableFrom)}–${md(c.availableTo)}`
+}
+
+/**
+ * The plain text the Copy posting button puts on the clipboard, for pasting into a load board or an e-mail. It carries where, when,
+ * what truck and who we are (MC and DOT). It never carries the minimum rate, the comments, the driver or the states we do not
+ * travel to: those are office notes, not part of a posting.
+ */
+export function capacityPostingText(card: CapacityCard, authority: { mc?: string; dot?: string } = {}): string {
+  const place = (name: string, zip: string, mi?: number) => [name, zip && !name.includes(zip) ? zip : '', mi ? `(${mi} mi)` : ''].filter(Boolean).join(' ')
+  const from = place(card.origin, zipForPlace(card.origin, card.originZip), card.originRadiusMi)
+  const to = card.destination ? place(card.destination, zipForPlace(card.destination, card.destinationZip), card.destinationRadiusMi) : 'anywhere'
+  const times = formatCapacityTimes(card)
+  const truck = [canonicalEquipment(card.equipment), `${card.lengthFt} ft`, card.loadType === 'PARTIAL' ? 'Partial' : 'Full', formatMaxWeight(card.weightLbs)].filter(Boolean).join(' · ')
+  return [
+    `Truck available ${postingDates(card)}`,
+    `From: ${from}`,
+    `To: ${to}`,
+    truck,
+    times,
+    [authority.mc ? `MC ${authority.mc}` : '', authority.dot ? `DOT ${authority.dot}` : ''].filter(Boolean).join(' · '),
+  ].filter(Boolean).join('\n')
 }

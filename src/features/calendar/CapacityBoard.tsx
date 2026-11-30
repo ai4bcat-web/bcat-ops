@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
-import { Plus, Trash2, Pencil, Check, RotateCcw, CalendarRange, CircleDollarSign, Clock, User, Ban, History } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
+import { Plus, Trash2, Pencil, Check, RotateCcw, CalendarRange, CircleDollarSign, Clock, User, Ban, History, Copy } from 'lucide-react'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CapacityCardDialog } from './CapacityCardDialog'
+import { copyText } from './copyText'
+import { BCAT_DOT, BCAT_MC } from '@/lib/companyAuthority'
 import { CapacityNoGoStrip } from './CapacityNoGoStrip'
 import { CapacityTruckArt } from './CapacityTruckArt'
 import { assignAccents, CAPACITY_ACCENTS, truckKindFor } from './capacityCardStyle'
 import './capacityBoard.css'
 import { useCapacityBoard } from './useCapacityBoard'
 import {
-  canonicalEquipment, capacityColumns, capacityHeadline, clampCapacityRange, formatCapacityTimes, formatMaxWeight, formatRatePerMile, rangeDays, readCapacityHistory,
+  canonicalEquipment, capacityColumns, capacityHeadline, capacityPostingText, zipForPlace, clampCapacityRange, formatCapacityTimes, formatMaxWeight, formatRatePerMile, rangeDays, readCapacityHistory,
   summarizeNoGoStates, todayChicagoYmd,
   type CapacityCard,
 } from '@/lib/capacityBoard'
@@ -177,7 +180,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
                   )}
                   {col.cards.map((card) => (
                     <CapacityCardView
-                      key={card.id} card={card} day={col.day} noGoStates={noGoStates} accent={CAPACITY_ACCENTS[accents.get(card.id) ?? 0].hex} driverName={card.driverId ? driverName.get(card.driverId) : undefined}
+                      key={card.id} card={card} day={col.day} noGoStates={noGoStates} accent={CAPACITY_ACCENTS[accents.get(card.id) ?? 0].hex} driverId={card.driverId} driverName={card.driverId ? driverName.get(card.driverId) : undefined}
                       onEdit={() => setDialog({ card, day: col.day })}
                       onCover={() => void cover(card.id)} onReopen={() => void reopen(card.id)} onDelete={() => void remove(card.id)}
                     />
@@ -196,11 +199,12 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
   )
 }
 
-function CapacityCardView({ card, day, noGoStates, accent, driverName, onEdit, onCover, onReopen, onDelete }: {
+function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onCover, onReopen, onDelete }: {
   card: CapacityCard
   day: string
   noGoStates: readonly string[]
   accent: string
+  driverId: string | undefined
   driverName: string | undefined
   onEdit: () => void
   onCover: () => void
@@ -217,6 +221,8 @@ function CapacityCardView({ card, day, noGoStates, accent, driverName, onEdit, o
   const history = readCapacityHistory(card)
   const coveredWhen = covered && card.coveredBy ? `Covered by ${displayName(card.coveredBy)}${card.coveredAt ? ` · ${formatWhen(card.coveredAt)}` : ''}` : ''
   const noGo = summarizeNoGoStates(noGoStates)
+  const originZip = zipForPlace(card.origin, card.originZip)
+  const destZip = card.destination ? zipForPlace(card.destination, card.destinationZip) : ''
   const chips = [equipment, `${card.lengthFt} ft`, card.loadType === 'PARTIAL' ? 'Partial' : 'Full', formatMaxWeight(card.weightLbs)].filter(Boolean)
   return (
     <article
@@ -241,10 +247,22 @@ function CapacityCardView({ card, day, noGoStates, accent, driverName, onEdit, o
       </div>
       <div className="cap-body">
         <div className="cap-route">{capacityHeadline(card)}</div>
+        {(originZip || destZip) && (
+          <div className="cap-zips" data-testid="card-zips">
+            {originZip && <CopyChip label="Pickup ZIP" value={originZip} />}
+            {destZip && <CopyChip label="Drop ZIP" value={destZip} />}
+          </div>
+        )}
+        <div className="cap-authority" data-testid="card-authority">
+          <CopyChip big label="MC" value={BCAT_MC} text={`MC ${BCAT_MC}`} />
+          <CopyChip big label="DOT" value={BCAT_DOT} text={`DOT ${BCAT_DOT}`} />
+        </div>
         <div className="cap-chips">{chips.map((c, i) => <span key={`${c}-${i}`} className="cap-chip">{c}</span>)}</div>
         {rate && <div className="cap-line"><CircleDollarSign size={13} aria-hidden="true" /><span>{rate}</span></div>}
         {times && <div className="cap-line"><Clock size={13} aria-hidden="true" /><span>{times}</span></div>}
-        {driverName && <div className="cap-line"><User size={13} aria-hidden="true" /><span>Driver {driverName}</span></div>}
+        {driverName && (
+          <div className="cap-line"><User size={13} aria-hidden="true" /><span>Driver <DriverLink id={driverId} name={driverName} /></span></div>
+        )}
         {card.comments && <div className="cap-note">{card.comments}</div>}
         {noGo.shown.length > 0 && (
           <div className="cap-line cap-line--nogo" data-testid="card-nogo" title={`We do not travel to: ${noGo.all}`}>
@@ -266,6 +284,7 @@ function CapacityCardView({ card, day, noGoStates, accent, driverName, onEdit, o
           ) : (
             <button type="button" className="cap-btn cap-btn--cover" onClick={onCover} aria-label="Mark as covered" title="Mark this truck as covered"><Check size={13} aria-hidden="true" /> Mark as covered</button>
           )}
+          <CopyPostingButton text={capacityPostingText(card, { mc: BCAT_MC, dot: BCAT_DOT })} />
           {history.length > 0 && (
             <button type="button" className="cap-btn" onClick={() => setHistoryOpen((o) => !o)} aria-label="History" aria-expanded={historyOpen} title="Who did what, and when"><History size={13} /></button>
           )}
@@ -275,4 +294,55 @@ function CapacityCardView({ card, day, noGoStates, accent, driverName, onEdit, o
       </div>
     </article>
   )
+}
+
+/** Briefly true after `flash()`, so a button can say "Copied". */
+function useFlash(ms = 1500): [boolean, () => void] {
+  const [on, setOn] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
+  return [on, () => {
+    setOn(true)
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => setOn(false), ms)
+  }]
+}
+
+/** A value the office copies as is (a ZIP, the MC, the DOT): tap it and it says "Copied". `big` is the company-number style. */
+function CopyChip({ label, value, text, big }: { label: string; value: string; text?: string; big?: boolean }) {
+  const [copied, flash] = useFlash()
+  return (
+    <button
+      type="button" className={big ? 'cap-copy cap-copy--big' : 'cap-copy'} draggable={false}
+      aria-label={`Copy ${label} ${value}`} title={`Copy ${label} ${value}`}
+      onClick={() => { void copyText(text ?? value).then((ok) => { if (ok) flash() }) }}
+    >
+      <span className="cap-copy-label">{label}</span>
+      <span className="cap-copy-value">{value}</span>
+      {copied && <span className="cap-copied" role="status">Copied</span>}
+    </button>
+  )
+}
+
+/** Copies the whole posting (where, when, truck, MC and DOT) as plain text. */
+function CopyPostingButton({ text }: { text: string }) {
+  const [copied, flash] = useFlash()
+  return (
+    <button
+      type="button" className="cap-btn cap-btn--copy" aria-label="Copy posting" title="Copy this posting as text for a load board"
+      onClick={() => { void copyText(text).then((ok) => { if (ok) flash() }) }}
+    >
+      <Copy size={13} aria-hidden="true" /> {copied ? 'Copied' : 'Copy posting'}
+    </button>
+  )
+}
+
+/** The driver's name as a link to their profile. Outside a router (a bare test render) it is a plain anchor. */
+function DriverLink({ id, name }: { id: string | undefined; name: string }) {
+  const inRouter = useInRouterContext()
+  if (!id) return <>{name}</>
+  const to = `/profiles/drivers/${encodeURIComponent(id)}`
+  return inRouter
+    ? <Link to={to} className="cap-driver-link" draggable={false} title="Open driver info">{name}</Link>
+    : <a href={to} className="cap-driver-link" draggable={false} title="Open driver info">{name}</a>
 }

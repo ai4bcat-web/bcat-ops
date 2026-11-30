@@ -3,7 +3,8 @@ import {
   addDaysYmd, applyCapacityOp, capacityColumns, clampCapacityRange, daysBetweenYmd, defaultCapacityRange, parseCapacityBoard,
   parseCapacityFields, canonicalEquipment, formatCapacityTimes, formatMaxWeight, CAPACITY_EQUIPMENT, capacityHeadline, pruneBoard, rangeDays, shiftCardRange, CAPACITY_MAX_CARDS, EMPTY_CAPACITY_BOARD,
   parseNoGoStates, stateOfPlace, noGoStateOf, summarizeNoGoStates, readCapacityHistory, appendCapacityEvent, CAPACITY_HISTORY_MAX, US_STATES,
-  type CapacityBoard, type CapacityOp, type CapacityEvent,
+  isValidZip, zipForPlace, capacityPostingText,
+  type CapacityBoard, type CapacityOp, type CapacityEvent, type CapacityCard,
 } from './capacityBoard'
 
 const NOW = '2026-11-27T15:00:00.000Z'
@@ -342,5 +343,42 @@ describe('who covered a card', () => {
     const old = { cards: [{ id: 'old', status: 'OPEN', availableFrom: '2026-11-27', availableTo: '2026-11-27', origin: 'Chicago, IL', destination: '', equipment: 'Dry Van', loadType: 'FULL', lengthFt: 53, createdAt: NOW, createdBy: 'x', updatedAt: NOW, updatedBy: 'x' }] }
     const c = run(parseCapacityBoard(old), { op: 'cover', id: 'old' })
     expect(c.card.history).toEqual([{ action: 'covered', by: 'dennis@bcatcorp.com', at: NOW }])
+  })
+})
+
+describe('ZIP codes and the copy-paste posting', () => {
+  it('keeps typed ZIPs, drops a destination ZIP when the truck can go anywhere, and never rejects a malformed one', () => {
+    const f = parseCapacityFields({ ...fields, originZip: ' 60601 ', destination: 'Dallas, TX', destinationZip: '75201-1234' })
+    expect(f.originZip).toBe('60601')
+    expect(f.destinationZip).toBe('75201-1234')
+    expect(parseCapacityFields({ ...fields, destinationZip: '75201' }).destinationZip).toBeUndefined()
+    expect(parseCapacityFields({ ...fields, originZip: '6060' }).originZip).toBe('6060')
+    expect(() => parseCapacityFields({ ...fields, originZip: '1'.repeat(11) })).toThrow(/too long/)
+  })
+
+  it('knows a valid ZIP, and finds one typed inside a place', () => {
+    expect(isValidZip('60601')).toBe(true)
+    expect(isValidZip('60601-1234')).toBe(true)
+    expect(isValidZip('')).toBe(true)
+    expect(isValidZip('6060')).toBe(false)
+    expect(zipForPlace('Chicago, IL 60601', '')).toBe('60601')
+    expect(zipForPlace('60601', undefined)).toBe('60601')
+    expect(zipForPlace('Chicago, IL', '')).toBe('')
+    expect(zipForPlace('Chicago, IL 60601', '60602')).toBe('60602')
+  })
+
+  it('writes a posting with where, when, truck, MC and DOT, and leaves out rate, comments, driver and no-go states', () => {
+    const card = {
+      id: 'x', status: 'OPEN', createdAt: NOW, createdBy: 'a', updatedAt: NOW, updatedBy: 'a',
+      availableFrom: '2026-11-30', availableTo: '2026-12-02', origin: 'Chicago, IL', originZip: '60601', originRadiusMi: 50,
+      destination: 'Dallas, TX', destinationZip: '75201', equipment: 'Van', loadType: 'FULL', lengthFt: 53, weightLbs: 45000,
+      minRatePerMileCents: 275, comments: 'call Dennis', driverId: 'd1', pickupTimeFrom: '08:00',
+    } as CapacityCard
+    const text = capacityPostingText(card, { mc: '274623', dot: '547328' })
+    expect(text).toBe([
+      'Truck available 11/30–12/02', 'From: Chicago, IL 60601 (50 mi)', 'To: Dallas, TX 75201', 'Dry Van · 53 ft · Full · max 45,000 lb', 'PU 8:00a', 'MC 274623 · DOT 547328',
+    ].join('\n'))
+    expect(text).not.toMatch(/2\.75|Dennis|d1/)
+    expect(capacityPostingText({ ...card, destination: '', destinationZip: undefined }, {})).toContain('To: anywhere')
   })
 })

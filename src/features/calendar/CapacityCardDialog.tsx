@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { TmsDialog } from '@/features/tms/kit/TmsDialog'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CityInput } from '@/features/tms/kit/CityInput'
-import { parseCapacityFields, canonicalEquipment, noGoStateOf, CAPACITY_EQUIPMENT, CAPACITY_MAX_SPAN_DAYS, type CapacityCard } from '@/lib/capacityBoard'
+import { parseCapacityFields, canonicalEquipment, noGoStateOf, isValidZip, CAPACITY_EQUIPMENT, CAPACITY_MAX_SPAN_DAYS, type CapacityCard } from '@/lib/capacityBoard'
 import type { Driver } from '@/types'
 
 /** The card's fields as the form holds them: everything text, so a half-typed number never fights the person. */
@@ -11,6 +11,8 @@ interface FormValues {
   availableTo: string
   origin: string
   destination: string
+  originZip: string
+  destinationZip: string
   originRadiusMi: string
   destinationRadiusMi: string
   pickupTimeFrom: string
@@ -30,7 +32,7 @@ function initialValues(card: CapacityCard | null, day: string): FormValues {
   if (card) {
     return {
       availableFrom: card.availableFrom, availableTo: card.availableTo,
-      origin: card.origin, destination: card.destination,
+      origin: card.origin, destination: card.destination, originZip: card.originZip ?? '', destinationZip: card.destinationZip ?? '',
       originRadiusMi: card.originRadiusMi != null ? String(card.originRadiusMi) : '', destinationRadiusMi: card.destinationRadiusMi != null ? String(card.destinationRadiusMi) : '',
       pickupTimeFrom: card.pickupTimeFrom ?? '', pickupTimeTo: card.pickupTimeTo ?? '', deliveryTimeFrom: card.deliveryTimeFrom ?? '', deliveryTimeTo: card.deliveryTimeTo ?? '',
       equipment: canonicalEquipment(card.equipment), loadType: card.loadType,
@@ -40,7 +42,7 @@ function initialValues(card: CapacityCard | null, day: string): FormValues {
     }
   }
   return {
-    availableFrom: day, availableTo: day, origin: '', destination: '', originRadiusMi: '', destinationRadiusMi: '',
+    availableFrom: day, availableTo: day, origin: '', destination: '', originZip: '', destinationZip: '', originRadiusMi: '', destinationRadiusMi: '',
     pickupTimeFrom: '', pickupTimeTo: '', deliveryTimeFrom: '', deliveryTimeTo: '', equipment: CAPACITY_EQUIPMENT[0].value, loadType: 'FULL', lengthFt: String(CAPACITY_EQUIPMENT[0].defaultLengthFt),
     weightLbs: '', minRatePerMile: '', comments: '', driverId: '',
   }
@@ -75,7 +77,7 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], onSave
   const [saving, setSaving] = useState(false)
   const set = (key: keyof FormValues) => (value: string) => setV((cur) => ({ ...cur, [key]: value }))
   // "Anywhere" has nothing to measure a radius from, so emptying the destination clears its radius too.
-  const setDestination = (value: string) => setV((cur) => ({ ...cur, destination: value, ...(value.trim() ? {} : { destinationRadiusMi: '' }) }))
+  const setDestination = (value: string) => setV((cur) => ({ ...cur, destination: value, ...(value.trim() ? {} : { destinationRadiusMi: '', destinationZip: '' }) }))
   const field = (key: keyof FormValues) => ({ value: v[key], onChange: (e: { target: { value: string } }) => set(key)(e.target.value) })
   const id = (name: string) => `${uid}-${name}`
   const hasDestination = v.destination.trim() !== ''
@@ -142,6 +144,19 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], onSave
           <label style={labelStyle} htmlFor={id('dest')}>Destination (city, ST or zone)</label>
           <CityInput id={id('dest')} value={v.destination} onChange={setDestination} onPick={(o) => setDestination(`${o.city}, ${o.state}`)} placeholder="Leave empty to go anywhere" />
           {destNoGo && <p className="cap-warn" role="status">We do not travel to {destNoGo}</p>}
+        </div>
+        <div>
+          <label style={labelStyle} htmlFor={id('ozip')}>Pickup ZIP (for copy and paste)</label>
+          <input id={id('ozip')} inputMode="numeric" style={inputStyle} placeholder="60601" {...field('originZip')} />
+          {!isValidZip(v.originZip) && <p className="cap-warn" role="status">A ZIP is 5 digits (or 5+4). It will still save.</p>}
+        </div>
+        <div>
+          <label style={labelStyle} htmlFor={id('dzip')}>Drop ZIP (optional)</label>
+          <input
+            id={id('dzip')} inputMode="numeric" disabled={!hasDestination}
+            style={{ ...inputStyle, ...(hasDestination ? {} : { opacity: 0.55, cursor: 'not-allowed' }) }} placeholder="75201" {...field('destinationZip')}
+          />
+          {hasDestination && !isValidZip(v.destinationZip) && <p className="cap-warn" role="status">A ZIP is 5 digits (or 5+4). It will still save.</p>}
         </div>
         <div>
           <label style={labelStyle} htmlFor={id('oradius')}>Pickup radius (miles)</label>
