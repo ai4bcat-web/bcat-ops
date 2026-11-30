@@ -120,6 +120,16 @@ describe('POD column', () => {
     await waitFor(() => expect(screen.getByTestId('preview').textContent).toBe('POD · PRO 14571'))
   })
 
+  it('shows a PTO day and an ordinary day off the same way, as OFF', () => {
+    podIndexMock.index = null
+    const avail = [
+      { id: 'a1', driverId: 'd1', type: 'PTO', startDate: '2026-08-21', endDate: '2026-08-21', status: 'APPROVED', createdBy: 'x', createdAt: '', updatedAt: '' },
+    ] as never
+    render(<PlannerView loads={[]} drivers={[{ id: 'd1', name: 'Zak Pace' }] as never} weekStart={week} days={days} availabilities={avail} />)
+    expect(screen.getByText('OFF')).toBeTruthy()
+    expect(screen.queryByText('PTO')).toBeNull()
+  })
+
   it('reads as unknown, never missing, before the stores have answered', () => {
     podIndexMock.index = null
     const loads = [batoryLoad({ id: 'l1', aljexId: '14570' })]

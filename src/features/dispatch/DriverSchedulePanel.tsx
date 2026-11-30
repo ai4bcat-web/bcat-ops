@@ -41,7 +41,7 @@ export function Progress({ done, total, color }: { done: number; total: number; 
  * The driver's schedule beside their thread: Ivan's drivers get today's stops and how far
  * through them they are; owner operators get the week's shipments and their state.
  */
-export function DriverSchedulePanel({ driver, loads, today, weekStart, truck, now, hasPod, onMarkDelivered, messages = [] }: { driver: Driver; loads: readonly Load[]; today: string; weekStart: string; truck?: LatLng | null; now: number; hasPod?: (load: Load) => boolean; /** The office's record that an owner operator delivered a shipment the POD has not come in for. */ onMarkDelivered?: (load: Load) => void; /** The driver's thread — the app's STATUS lines in it are today's update log. */ messages?: readonly DispatchMessage[] }) {
+export function DriverSchedulePanel({ driver, loads, today, weekStart, truck, now, hasPod, onMarkDelivered, messages = [], daysOff = '' }: { driver: Driver; loads: readonly Load[]; today: string; weekStart: string; truck?: LatLng | null; now: number; hasPod?: (load: Load) => boolean; /** The office's record that an owner operator delivered a shipment the POD has not come in for. */ onMarkDelivered?: (load: Load) => void; /** The driver's thread — the app's STATUS lines in it are today's update log. */ messages?: readonly DispatchMessage[]; /** Approved days off still ahead ("Dec 3, Dec 10"), blank when there are none. */ daysOff?: string }) {
   const [open, setOpen] = useState(true)
   const ivan = driverProgramOf(driver) === 'PAPERWORK'
   const dayPlan = ivan ? ivanDaySchedule(loads, driver.id, today) : null
@@ -79,6 +79,7 @@ export function DriverSchedulePanel({ driver, loads, today, weekStart, truck, no
         <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--tms-muted)' }}>{title}</span>
         <span style={{ fontSize: 12, color: 'var(--tms-text-2)' }}>{summary}</span>
       </button>
+      {daysOff ? <div data-testid="driver-days-off" style={{ padding: '0 14px 8px', fontSize: 12, color: 'var(--tms-text-2)' }}><span style={{ fontWeight: 700, color: 'var(--tms-badge-red)' }}>Approved days off</span> · {daysOff}</div> : null}
       {open ? (
         <div style={{ padding: '0 14px 10px', display: 'grid', gap: 6 }}>
           {ivan ? (

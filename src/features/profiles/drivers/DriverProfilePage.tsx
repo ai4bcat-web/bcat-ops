@@ -14,6 +14,8 @@ import { SettingsModal as OwnerOperatorPaySettings } from '@/features/owner-oper
 import { useAppStore } from '@/store/useAppStore'
 import { useAuth } from '@/hooks/useAuth'
 import { useFileHub } from '@/hooks/useFileHub'
+import { useDriverAvailability } from '@/hooks/useDriverAvailability'
+import { approvedDaysOff, daysOffText } from '@/lib/daysOff'
 import { activeUnits } from '@/lib/fleetActive'
 import { earnsPto, needsHireDate } from '@/lib/ptoAllowance'
 import { driverExpiryPatch, driverExpiry, slotsForDriver, visibleSlots, classificationForFleet } from '@/lib/fileHub'
@@ -46,6 +48,7 @@ export function DriverProfilePage() {
   const updateDriver = useAppStore((s) => s.updateDriver)
   const hub = useFileHub()
   const pay = useDriverPaySettings()
+  const { availabilities } = useDriverAvailability()
   const [editing, setEditing] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
 
@@ -88,6 +91,8 @@ export function DriverProfilePage() {
   }
 
   const today = new Date().toISOString().slice(0, 10)
+  // Approved days off still ahead, one plain list: PTO or not is not shown, and neither is any pay.
+  const daysOffRanges = approvedDaysOff(availabilities, driver.id, today)
   const cdl = driverExpiry(driver.cdlExpiration, hub.docFor('DRIVER', driver.id, 'cdl_copy'))
   const med = driverExpiry(driver.medCardExpiration, hub.docFor('DRIVER', driver.id, 'medical_card'))
   const settle = settlementLink(driver.fleetGroup)
@@ -223,6 +228,9 @@ export function DriverProfilePage() {
         <div className="pf-body">
           <div className="pf-main">
             {connections}
+            <ProfileSection title="Days off" testId="driver-days-off">
+              {daysOffRanges.length ? <div style={{ fontSize: 13 }}>{daysOffText(daysOffRanges, 12)}</div> : <span className="tms-muted" style={{ fontSize: 13 }}>No approved days off coming up.</span>}
+            </ProfileSection>
             <ProfileSection title="Contact & dispatch" action={<TmsButton size="sm" onClick={() => setEditing(true)}>Edit</TmsButton>}>
               <ProfileRows rows={[
                 { label: 'Phone', value: driver.phone },
