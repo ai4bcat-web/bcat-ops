@@ -10,6 +10,8 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { useDispatch } from '@/hooks/useDispatch'
 import { useDrivers } from '@/hooks/useDrivers'
 import { useLoads } from '@/hooks/useLoads'
+import { useDriverAvailability } from '@/hooks/useDriverAvailability'
+import { approvedDaysOff, daysOffText, offBadgeText } from '@/lib/daysOff'
 import { useAppStore } from '@/store/useAppStore'
 import { listTruckLocations, type TruckLocation } from '@/lib/apiClient'
 import { isOwnerOperator } from '@/lib/driverOwnership'
@@ -71,6 +73,7 @@ export function DispatchPage({ compact = false, onHide }: { compact?: boolean; o
     return p
   }, { replace: true })
   const { drivers, updateDriver } = useDrivers()
+  const { availabilities } = useDriverAvailability()
   const d = useDispatch()
   const [tab, setTab] = useState<Tab>('OPEN')
   const [query, setQuery] = useState('')
@@ -116,6 +119,10 @@ export function DispatchPage({ compact = false, onHide }: { compact?: boolean; o
     const driver = c.driverId ? drivers.find((x) => x.id === c.driverId) : null
     return statusLine(c, whereaboutsOf(driver, loads, equipment, locations, now.getTime()))
   }
+
+  // Approved days off only, as one plain "Off": never PTO or not, never pay.
+  const dayOffRanges = (driverId: string | null | undefined) => (driverId ? approvedDaysOff(availabilities, driverId, chicagoDateStr(now)) : [])
+  const dayOff = (c: DispatchConversation): string | null => offBadgeText(dayOffRanges(c.driverId), chicagoDateStr(now))
 
   const me = user?.email?.toLowerCase() ?? ''
   // This person's own filter (driver types, drivers), remembered per user on this device.
@@ -280,7 +287,7 @@ export function DispatchPage({ compact = false, onHide }: { compact?: boolean; o
         ) : d.error && d.conversations.length === 0 ? (
           <div style={{ padding: 16, fontSize: 13, color: 'var(--tms-badge-red)' }}>{d.error}</div>
         ) : (
-          <ConversationList rows={rows} selectedId={d.selectedId} onSelect={d.select} now={now} subline={subline} statusOf={statusOf} />
+          <ConversationList rows={rows} selectedId={d.selectedId} onSelect={d.select} now={now} subline={subline} statusOf={statusOf} dayOff={dayOff} />
         )}
       </div>
     </div>
@@ -362,7 +369,7 @@ export function DispatchPage({ compact = false, onHide }: { compact?: boolean; o
           <Button size="sm" className="h-7" onClick={() => void openSlackWizard(selected)}>Set up channel</Button>
         </div>
       ) : null}
-      {selectedDriver ? <DriverSchedulePanel driver={selectedDriver} loads={loads} today={chicagoDateStr(now)} weekStart={weekStartOfISO(chicagoDateStr(now))} truck={truckFixOf(selectedDriver)} now={now.getTime()} hasPod={hasPod} onMarkDelivered={(load) => void markDelivered(load)} messages={d.thread} /> : null}
+      {selectedDriver ? <DriverSchedulePanel driver={selectedDriver} loads={loads} today={chicagoDateStr(now)} weekStart={weekStartOfISO(chicagoDateStr(now))} truck={truckFixOf(selectedDriver)} now={now.getTime()} hasPod={hasPod} onMarkDelivered={(load) => void markDelivered(load)} messages={d.thread} daysOff={daysOffText(dayOffRanges(selectedDriver.id))} /> : null}
       {filingPod && selectedDriver ? (
         <FileAsPodDialog
           driverName={selectedDriver.name}

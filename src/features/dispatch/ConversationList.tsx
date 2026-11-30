@@ -16,6 +16,8 @@ interface Props {
   subline?: (c: DispatchConversation) => string | null
   /** The driver's last app status update, when known. */
   statusOf?: (c: DispatchConversation) => string | null
+  /** "Off today" or "Off Dec 3" when the driver has an approved day off, else null. */
+  dayOff?: (c: DispatchConversation) => string | null
 }
 
 function KindIcon({ kind }: { kind: string | null | undefined }) {
@@ -28,7 +30,7 @@ function KindIcon({ kind }: { kind: string | null | undefined }) {
   return null
 }
 
-export function ConversationList({ rows, selectedId, onSelect, now, subline, statusOf }: Props) {
+export function ConversationList({ rows, selectedId, onSelect, now, subline, statusOf, dayOff }: Props) {
   const { drivers } = useDrivers()
   if (rows.length === 0) {
     return <div style={{ padding: 24, fontSize: 13, color: 'var(--tms-muted)', textAlign: 'center' }}>No conversations here.</div>
@@ -70,6 +72,7 @@ export function ConversationList({ rows, selectedId, onSelect, now, subline, sta
                 {unread ? <span aria-label={`${c.unreadCount} unread`} style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', background: 'var(--tms-primary)', color: 'var(--tms-on-primary)', borderRadius: 4, padding: '1px 5px', flexShrink: 0 }}>NEW</span> : null}
                 {isDriver ? <span style={{ fontSize: 11, color: 'var(--tms-muted)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}>{prettyPhone(c.phone)}</span> : null}
                 {isDriver ? (() => { const k = unitTypeOf(drivers.find((d) => d.id === c.driverId)); return <span style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: k ? 'var(--tms-text-2)' : 'var(--tms-badge-orange)', background: 'var(--tms-surface)', borderRadius: 4, padding: '1px 5px', whiteSpace: 'nowrap' }}>{unitKindLabel(k)}</span> })() : null}
+                {isDriver && dayOff?.(c) ? <span data-testid="day-off-badge" style={{ flexShrink: 0, fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--tms-badge-red)', border: '1px solid var(--tms-badge-red)', borderRadius: 4, padding: '0 4px', whiteSpace: 'nowrap' }}>{dayOff(c)}</span> : null}
                 {c.status === 'ARCHIVED' ? <span style={{ fontSize: 10, color: 'var(--tms-muted)', border: '1px solid var(--tms-border)', borderRadius: 4, padding: '0 4px' }}>Archived</span> : null}
               </span>
               <span style={{ fontSize: 11, color: unread ? color.border : 'var(--tms-muted)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', alignSelf: 'center', justifySelf: 'end' }}>{listTime(c.lastMessageAt, now)}</span>

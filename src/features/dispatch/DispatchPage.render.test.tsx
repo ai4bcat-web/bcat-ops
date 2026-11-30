@@ -13,6 +13,7 @@ vi.mock('@/hooks/useAuth', () => ({
 const phone = vi.hoisted(() => ({ on: false }))
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => phone.on }))
 vi.mock('@/hooks/useDrivers', () => ({ useDrivers: () => ({ drivers: [], updateDriver: vi.fn() }) }))
+vi.mock('@/hooks/useDriverAvailability', () => ({ useDriverAvailability: () => ({ availabilities: [] }) }))
 vi.mock('@/hooks/useLoads', () => ({ useLoads: () => ({ loads: [], updateLoad: vi.fn() }) }))
 vi.mock('@/hooks/useLoadPaperwork', () => ({ useLoadPaperwork: () => ({ index: null, refresh: vi.fn() }) }))
 vi.mock('@/hooks/useTruckConfigs', () => ({ useDriverPhones: () => [] }))

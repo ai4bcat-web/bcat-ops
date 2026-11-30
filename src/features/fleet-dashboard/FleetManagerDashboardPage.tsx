@@ -26,7 +26,7 @@ import { LoadDrawer } from '@/features/loads/LoadDrawer'
 // ── Time-off labels ─────────────────────────────────────────────────────────────
 const TIME_OFF_META: Record<TimeOffType, { label: string; tone: TmsTone }> = {
   FULL_DAY_OFF: { label: 'Day Off',     tone: 'red' },
-  PTO:          { label: 'PTO',         tone: 'green' },
+  PTO:          { label: 'Day Off',     tone: 'red' },
   EARLY_START:  { label: 'In Early By', tone: 'orange' },
   LATE_START:   { label: 'Late Start',  tone: 'blue' },
 }

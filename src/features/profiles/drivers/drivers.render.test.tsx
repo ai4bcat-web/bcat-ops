@@ -43,6 +43,8 @@ vi.mock('@/store/useAppStore', () => {
   useAppStore.getState = () => state
   return { useAppStore }
 })
+const availability = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }))
+vi.mock('@/hooks/useDriverAvailability', () => ({ useDriverAvailability: () => ({ availabilities: availability.rows }) }))
 vi.mock('@/hooks/useFileHub', () => ({
   useFileHub: () => ({
     loading: false, error: null, docFor: () => undefined, docsForEntity: () => [], stateFor: () => 'MISSING',
@@ -177,6 +179,30 @@ describe('Driver profile', () => {
     await mount('/profiles/drivers/d1')
     expect(screen.queryByTestId('driver-connection-gaps')).toBeNull()
     expect(screen.queryByTestId('oo-connections')).toBeNull()
+  })
+
+  it('lists approved days off as plain days off: PTO or not is not shown, and a pending or denied request is left out', async () => {
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+    availability.rows = [
+      { id: 'a1', driverId: 'd1', type: 'PTO', startDate: day(3), endDate: day(3), status: 'APPROVED' },
+      { id: 'a2', driverId: 'd1', type: 'FULL_DAY_OFF', startDate: day(9), endDate: day(9), status: 'PENDING' },
+      { id: 'a3', driverId: 'd1', type: 'FULL_DAY_OFF', startDate: day(12), endDate: day(12), status: 'DENIED' },
+      { id: 'a4', driverId: 'd3', type: 'FULL_DAY_OFF', startDate: day(4), endDate: day(4), status: 'APPROVED' },
+    ]
+    try {
+      await mount('/profiles/drivers/d1')
+      const box = screen.getByTestId('driver-days-off')
+      const one = new Date(`${day(3)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+      expect(box.textContent).toContain(one)
+      expect(box.textContent).not.toMatch(/PTO|pay|hours/i)
+      // Only the one approved day shows: no comma-joined second entry.
+      expect(box.textContent).not.toContain(',')
+    } finally { availability.rows = [] }
+  })
+
+  it('says there are no approved days off when there are none', async () => {
+    await mount('/profiles/drivers/d1')
+    expect(screen.getByTestId('driver-days-off').textContent).toContain('No approved days off coming up.')
   })
 
   it('shows the header and the overview facts from the existing records', async () => {
