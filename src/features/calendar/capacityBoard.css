@@ -120,3 +120,39 @@
 .cap-btn--copy { padding: 0 10px; white-space: nowrap; }
 .cap-driver-link { color: var(--tms-primary); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .cap-driver-link:focus-visible { outline: 2px solid var(--cap-accent); outline-offset: 2px; }
+
+/* Screenshots of the options found for a truck. */
+.cap-shots { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.cap-shots-btn { padding: 0 10px; font-size: 12px; font-weight: 600; margin-left: auto; }
+.cap-thumb {
+  width: 38px; height: 38px; padding: 0; border-radius: 7px; overflow: hidden; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--tms-border); background: var(--tms-bg); color: var(--tms-muted);
+}
+.cap-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cap-thumb:hover { border-color: var(--cap-accent, var(--tms-primary)); }
+.cap-thumb:focus-visible, .cap-drop:focus-visible { outline: 2px solid var(--tms-primary); outline-offset: 2px; }
+.cap-thumb[aria-pressed='true'] { border-color: var(--tms-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--tms-primary) 35%, transparent); }
+.cap-shots-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cap-drop {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px; border-radius: 10px; cursor: pointer; outline: none;
+  border: 1.5px dashed var(--tms-border); background: var(--tms-bg); color: var(--tms-text-2);
+}
+.cap-drop:focus { border-color: var(--tms-primary); background: var(--tms-primary-tint); }
+.cap-drop-text { flex: 1 1 180px; font-size: 12.5px; line-height: 1.35; }
+.cap-drop-text strong { color: var(--tms-text); }
+.cap-shots-count { font-size: 11.5px; color: var(--tms-muted); }
+.cap-thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+.cap-thumbs .cap-thumb { width: 64px; height: 64px; }
+.cap-viewer { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; border: 1px solid var(--tms-border); background: var(--tms-card); }
+.cap-viewer-img { display: block; width: 100%; max-height: 52vh; object-fit: contain; border-radius: 8px; background: var(--tms-bg); }
+.cap-viewer-wait { min-height: 120px; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--tms-muted); }
+.cap-viewer-label { font-size: 11px; font-weight: 600; color: var(--tms-text-2); text-transform: uppercase; letter-spacing: 0.05em; }
+.cap-viewer-caption {
+  height: 34px; padding: 0 10px; border-radius: 7px; width: 100%; box-sizing: border-box; font: inherit; font-size: 13px;
+  border: 1px solid var(--tms-border); background: var(--tms-bg); color: var(--tms-text);
+}
+.cap-viewer-meta { font-size: 11.5px; color: var(--tms-muted); }
+.cap-viewer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cap-viewer-actions .cap-btn { padding: 0 10px; font-size: 12px; text-decoration: none; }
+.cap-viewer-ask { font-size: 12.5px; font-weight: 600; color: var(--tms-badge-red); }
+.cap-shots-dialog { max-width: min(640px, calc(100vw - 24px)); }

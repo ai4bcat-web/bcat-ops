@@ -95,5 +95,33 @@ export function useCapacityBoard(enabled: boolean, user: string) {
     return done
   }, [run, restore])
 
-  return { board, loading, error, refresh, save, move, cover, reopen, remove, restore, setNoGoStates }
+  /**
+   * Screenshots. Adding uploads the picture first and then notes it on the card; nothing is noted when the upload fails. Removing
+   * takes the note off the card first and then deletes the file, so a failure never leaves a card pointing at nothing.
+   */
+  const addShots = useCallback(async (cardId: string, files: { blob: Blob; name: string }[]): Promise<number> => {
+    let added = 0
+    for (const f of files) {
+      let key: string
+      try {
+        key = await api.uploadCapacityShot(cardId, f.blob)
+      } catch (err) {
+        console.warn('[capacity] screenshot upload failed', err)
+        toast.error('The screenshot could not be uploaded. Check your connection and try again.')
+        break
+      }
+      const done = await run({ op: 'addShot', id: cardId, key, name: f.name }, false)
+      if (!done) { void api.deleteCapacityShotFile(key).catch(() => undefined); break }
+      added += 1
+    }
+    return added
+  }, [run])
+  const captionShot = useCallback((cardId: string, key: string, caption: string) => run({ op: 'captionShot', id: cardId, key, caption }, true), [run])
+  const removeShot = useCallback(async (cardId: string, key: string) => {
+    const done = await run({ op: 'removeShot', id: cardId, key }, true)
+    if (done) void api.deleteCapacityShotFile(key).catch(() => undefined)
+    return done !== null
+  }, [run])
+
+  return { board, loading, error, refresh, save, move, cover, reopen, remove, restore, setNoGoStates, addShots, captionShot, removeShot }
 }

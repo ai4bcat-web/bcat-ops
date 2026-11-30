@@ -4,6 +4,7 @@ import {
   parseCapacityFields, canonicalEquipment, formatCapacityTimes, formatMaxWeight, CAPACITY_EQUIPMENT, capacityHeadline, pruneBoard, rangeDays, shiftCardRange, CAPACITY_MAX_CARDS, EMPTY_CAPACITY_BOARD,
   parseNoGoStates, stateOfPlace, noGoStateOf, summarizeNoGoStates, readCapacityHistory, appendCapacityEvent, CAPACITY_HISTORY_MAX, US_STATES,
   isValidZip, zipForPlace, capacityPostingText,
+  capacityShotPrefix, readCapacityShots, CAPACITY_SHOTS_MAX,
   type CapacityBoard, type CapacityOp, type CapacityEvent, type CapacityCard,
 } from './capacityBoard'
 
@@ -380,5 +381,99 @@ describe('ZIP codes and the copy-paste posting', () => {
     ].join('\n'))
     expect(text).not.toMatch(/2\.75|Dennis|d1/)
     expect(capacityPostingText({ ...card, destination: '', destinationZip: undefined }, {})).toContain('To: anywhere')
+  })
+})
+
+describe('screenshots on a card', () => {
+  function oneCard() {
+    return run(EMPTY_CAPACITY_BOARD, { op: 'save', fields }).card
+  }
+  const key = (id: string, name = 'a.png') => `${capacityShotPrefix(id)}${name}`
+
+  it('keeps pictures under the existing appt-proofs grant, in a folder for the card', () => {
+    expect(capacityShotPrefix('abc-123')).toBe('appt-proofs/capacity/abc-123/')
+    expect(capacityShotPrefix('../x y')).toBe('appt-proofs/capacity/.._x_y/')
+  })
+
+  it('adds a screenshot, stamped with the signed-in person and the time', () => {
+    const card = oneCard()
+    const out = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id), name: 'DAT load.png' })
+    expect(out.card.shots).toEqual([{ key: key(card.id), name: 'DAT load.png', by: 'dennis@bcatcorp.com', at: NOW }])
+  })
+
+  it('names a pasted picture with no name, and ignores who the page says added it', () => {
+    const card = oneCard()
+    const out = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id), by: 'someone@else.com' } as unknown as CapacityOp)
+    expect(out.card.shots?.[0]).toMatchObject({ name: 'Pasted screenshot', by: 'dennis@bcatcorp.com' })
+  })
+
+  it('refuses a key that is not in this card\'s own folder', () => {
+    const card = oneCard()
+    expect(() => run({ cards: [card] }, { op: 'addShot', id: card.id, key: key('other-card') })).toThrow(/does not belong/)
+    expect(() => run({ cards: [card] }, { op: 'addShot', id: card.id, key: 'shipment-docs/1/bol.pdf' })).toThrow(/does not belong/)
+    expect(() => run({ cards: [card] }, { op: 'addShot', id: card.id, key: `${capacityShotPrefix(card.id)}../../x.png` })).toThrow(/does not belong/)
+  })
+
+  it('adding the same picture twice changes nothing, and a full card says so', () => {
+    let board: CapacityBoard = { cards: [oneCard()] }
+    const id = board.cards[0].id
+    board = run(board, { op: 'addShot', id, key: key(id, '0.png') }).board
+    expect(run(board, { op: 'addShot', id, key: key(id, '0.png') }).card.shots).toHaveLength(1)
+    for (let i = 1; i < CAPACITY_SHOTS_MAX; i += 1) board = run(board, { op: 'addShot', id, key: key(id, `${i}.png`) }).board
+    expect(readCapacityShots(board.cards[0])).toHaveLength(CAPACITY_SHOTS_MAX)
+    expect(() => run(board, { op: 'addShot', id, key: key(id, 'extra.png') })).toThrow(/at most/)
+  })
+
+  it('sets, trims and clears a caption', () => {
+    const card = oneCard()
+    let board = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id) }).board
+    board = run(board, { op: 'captionShot', id: card.id, key: key(card.id), caption: '  DAT   $2.40/mi  ' }).board
+    expect(board.cards[0].shots?.[0].caption).toBe('DAT $2.40/mi')
+    board = run(board, { op: 'captionShot', id: card.id, key: key(card.id), caption: '' }).board
+    expect(board.cards[0].shots?.[0].caption).toBeUndefined()
+    expect(() => run(board, { op: 'captionShot', id: card.id, key: key(card.id), caption: 'x'.repeat(200) })).toThrow(/too long/)
+    expect(() => run(board, { op: 'captionShot', id: card.id, key: key(card.id, 'nope.png'), caption: 'x' })).toThrow(/gone/)
+  })
+
+  it('removes a screenshot, and drops the list when the last one goes', () => {
+    const card = oneCard()
+    let board = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id, '1.png') }).board
+    board = run(board, { op: 'addShot', id: card.id, key: key(card.id, '2.png') }).board
+    board = run(board, { op: 'removeShot', id: card.id, key: key(card.id, '1.png') }).board
+    expect(board.cards[0].shots?.map((s) => s.key)).toEqual([key(card.id, '2.png')])
+    board = run(board, { op: 'removeShot', id: card.id, key: key(card.id, '2.png') }).board
+    expect('shots' in board.cards[0]).toBe(false)
+  })
+
+  it('keeps the screenshots when the card is edited, covered, moved or restored', () => {
+    const card = oneCard()
+    let board = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id) }).board
+    board = run(board, { op: 'save', id: card.id, fields: { ...fields, origin: 'Dallas, TX' } }).board
+    board = run(board, { op: 'cover', id: card.id }).board
+    board = run(board, { op: 'move', id: card.id, fromDay: '2026-11-27', toDay: '2026-11-28' }).board
+    board = run(board, { op: 'delete', id: card.id }).board
+    board = run(board, { op: 'restore', id: card.id }).board
+    expect(board.cards[0].origin).toBe('Dallas, TX')
+    expect(readCapacityShots(board.cards[0])).toHaveLength(1)
+  })
+
+  it('refuses to add to a deleted card', () => {
+    const card = oneCard()
+    const board = run({ cards: [card] }, { op: 'delete', id: card.id }).board
+    expect(() => run(board, { op: 'addShot', id: card.id, key: key(card.id) })).toThrow(/deleted/)
+  })
+
+  it('never puts a screenshot, its note or who added it into the Copy posting text', () => {
+    const card = oneCard()
+    const withShot = run({ cards: [card] }, { op: 'addShot', id: card.id, key: key(card.id, 'secret.png'), name: 'rate sheet.png' }).board
+    const captioned = run(withShot, { op: 'captionShot', id: card.id, key: key(card.id, 'secret.png'), caption: 'broker pays $3.10' }).card
+    const text = capacityPostingText(captioned, { mc: '123', dot: '456' })
+    expect(text).not.toMatch(/secret|rate sheet|broker pays|appt-proofs|dennis/)
+  })
+
+  it('reads damaged stored screenshots as none', () => {
+    expect(readCapacityShots({})).toEqual([])
+    expect(readCapacityShots({ shots: 'x' })).toEqual([])
+    expect(readCapacityShots({ shots: [{ key: 'k', name: 'n', by: 'a', at: NOW }, { key: 1 }, null] })).toHaveLength(1)
   })
 })

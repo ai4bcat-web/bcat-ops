@@ -15,7 +15,7 @@ import type { McpReviewCard } from '@/lib/integrations/mcpReview'
 import type { Equipment, MaintenanceTask, MaintenanceInvoice } from '@/types/equipment'
 import { fuelDedupKey } from '@/lib/driverFuel'
 import { parseFactorRemitMap, type FactorRemitEntry, type FactorRemitMap } from '@/lib/factorRemit'
-import { parseCapacityBoard, type CapacityBoard, type CapacityCard, type CapacityOp } from '@/lib/capacityBoard'
+import { capacityShotPrefix, parseCapacityBoard, type CapacityBoard, type CapacityCard, type CapacityOp } from '@/lib/capacityBoard'
 import { fileContentType } from '@/lib/disputeFiles'
 import { fixOfRow, loadPingKey, type TrackingFix } from '@/lib/trackingPings'
 import type { FixedExpenseInput } from './driverPay'
@@ -6336,6 +6336,26 @@ export async function uploadApptProof(loadId: string, stopId: string, slot: Appt
   const key = `appt-proofs/${loadId}/${stopId.replace(/[^\w.-]+/g, '_')}/${slot}-${Date.now()}.${ext}`
   await uploadData({ path: key, data: file, options: { contentType: file.type || 'image/jpeg' } }).result
   return key
+}
+
+// ── Capacity board screenshots ────────────────────────────────────────────────
+// The options found for a truck, pasted or uploaded on its card. They sit under appt-proofs/capacity/{cardId}/ so they ride the
+// existing appt-proofs access grant (no new storage rule); the card keeps only the key, in TmsSettings.capacityBoard.
+
+export async function uploadCapacityShot(cardId: string, file: Blob): Promise<string> {
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'
+  const key = `${capacityShotPrefix(cardId)}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
+  await uploadData({ path: key, data: file, options: { contentType: file.type || 'image/jpeg' } }).result
+  return key
+}
+
+export async function getCapacityShotUrl(key: string): Promise<string> {
+  const result = await getUrl({ path: key, options: { expiresIn: 3600 } })
+  return result.url.toString()
+}
+
+export async function deleteCapacityShotFile(key: string): Promise<void> {
+  await remove({ path: key })
 }
 
 export async function getApptProofUrl(key: string): Promise<string> {
