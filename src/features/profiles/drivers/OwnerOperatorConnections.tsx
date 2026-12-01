@@ -31,6 +31,9 @@ export function OwnerOperatorConnections({ driver, truck, setting, todayIso, can
   const [motive, setMotive] = useState(driver.motiveDriverId != null ? String(driver.motiveDriverId) : '')
   const [card, setCard] = useState('')
   const [busy, setBusy] = useState<'motive' | 'fuel' | null>(null)
+  // A failed save is also written into the section itself, not only toasted: the toast sits low on the screen and is easy to miss.
+  const [motiveError, setMotiveError] = useState<string | null>(null)
+  const [fuelError, setFuelError] = useState<string | null>(null)
 
   const motiveWarn = motiveIdWarning(motive)
   const cardWarn = fuelCardWarning(card)
@@ -41,18 +44,28 @@ export function OwnerOperatorConnections({ driver, truck, setting, todayIso, can
 
   const saveMotive = async () => {
     setBusy('motive')
+    setMotiveError(null)
     try {
       await onSaveMotive(motive.trim() === '' ? null : Number(motive.trim()))
       toast.success(motive.trim() === '' ? 'Motive link cleared' : 'Motive connected')
-    } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not save the Motive id') } finally { setBusy(null) }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not save the Motive id'
+      setMotiveError(message)
+      toast.error(message)
+    } finally { setBusy(null) }
   }
   const saveFuel = async () => {
     setBusy('fuel')
+    setFuelError(null)
     try {
       await onSaveFuel(card.trim())
       setCard('')
       toast.success('Fuel card saved')
-    } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not save the fuel card') } finally { setBusy(null) }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not save the fuel card'
+      setFuelError(message)
+      toast.error(message)
+    } finally { setBusy(null) }
   }
 
   return (
@@ -73,6 +86,7 @@ export function OwnerOperatorConnections({ driver, truck, setting, todayIso, can
             <TmsInput inputMode="numeric" value={motive} onChange={(e) => setMotive(e.target.value)} placeholder="e.g. 3580563" data-testid="oo-motive-input" />
           </TmsField>
           {motiveWarn ? <p style={{ ...warnStyle, fontSize: 12, margin: 0 }} data-testid="oo-motive-warning">{motiveWarn} You can still save it.</p> : null}
+          {motiveError ? <TmsAlert tone="red" icon={false}><span data-testid="oo-motive-error">Not saved: {motiveError}</span></TmsAlert> : null}
           <div><TmsButton size="sm" variant="primary" disabled={!motiveChanged || !motiveStorable || busy !== null} onClick={() => void saveMotive()} data-testid="oo-motive-save">Save Motive id</TmsButton></div>
         </div>
 
@@ -101,6 +115,7 @@ export function OwnerOperatorConnections({ driver, truck, setting, todayIso, can
                 <TmsInput inputMode="numeric" value={card} onChange={(e) => setCard(e.target.value)} placeholder="00049" data-testid="oo-fuel-input" />
               </TmsField>
               {cardWarn ? <p style={{ ...warnStyle, fontSize: 12, margin: 0 }} data-testid="oo-fuel-warning">{cardWarn} You can still save it.</p> : null}
+              {fuelError ? <TmsAlert tone="red" icon={false}><span data-testid="oo-fuel-error">Not saved: {fuelError}</span></TmsAlert> : null}
               <div><TmsButton size="sm" variant="primary" disabled={!card.trim() || busy !== null} onClick={() => void saveFuel()} data-testid="oo-fuel-save">Save fuel card</TmsButton></div>
             </>
           )}

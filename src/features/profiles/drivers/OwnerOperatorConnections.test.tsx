@@ -63,4 +63,11 @@ describe('OwnerOperatorConnections', () => {
     expect(screen.queryByTestId('oo-fuel-input')).toBeNull()
     expect(screen.getByText(/office enters the fuel card/)).toBeTruthy()
   })
+
+  it('writes a failed fuel card save into the section instead of only a toast', async () => {
+    mount({ onSaveFuel: vi.fn().mockRejectedValue(new Error('These pay settings changed since you opened them.')) })
+    fireEvent.change(screen.getByTestId('oo-fuel-input'), { target: { value: '00163' } })
+    fireEvent.click(screen.getByTestId('oo-fuel-save'))
+    await waitFor(() => expect(screen.getByTestId('oo-fuel-error').textContent).toMatch(/Not saved: These pay settings changed/))
+  })
 })
