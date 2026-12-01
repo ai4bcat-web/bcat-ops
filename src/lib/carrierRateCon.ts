@@ -28,6 +28,9 @@ const BODY_TOP = 189.6
 /** Nothing but the footer may sit below this. */
 const CONTENT_BOTTOM = 715
 const ROW = 12
+/** Courier 8.5pt is 5.1pt a column: from x=376 to the 592pt margin is 42 columns. */
+const STOP_NOTE_COLS = 42
+
 /** Air between the bottom of the CHARGES / NOTES boxes and the first PICK rule. */
 const SECTION_GAP = 11.1
 /** Left margin of the appended acceptance page (`stampSignature`). */
@@ -170,6 +173,14 @@ const CHARGE_LABELS: Record<string, string> = {
 export function rateConChargeLabel(label: string): string {
   const text = foldAscii(label).replace(/\s+/g, ' ').trim().toUpperCase()
   return CHARGE_LABELS[text] ?? text
+}
+
+/**
+ * What prints under a stop as its note: the stop's carrier-visible Note (the form's Note box), then the
+ * appointment note. `stopNotes` is the internal stop note and never reaches a rate con.
+ */
+export function rateConStopNote(s: { instructions?: string | null; apptNote?: string | null }): string | null {
+  return [s.instructions, s.apptNote].map((t) => t?.trim()).filter(Boolean).join(' - ') || null
 }
 
 /** The two free-text order fields the rate con prints, blank-safe and in print order. */
@@ -499,9 +510,12 @@ function drawStop(ctx: Ctx, stop: RateConStop, ordinal: number): void {
   for (const ref of stop.references ?? []) {
     right.push({ label: `${refLabelOf(ref.label)} #`, value: foldAscii(ref.value), valueX: 456 })
   }
+  // The note is carrier-facing: its own labelled row, then the text wrapped to fit inside the page edge.
   const notes = foldAscii(stop.instructions ?? '').replace(/\s+/g, ' ').trim()
-  const noteLines = notes ? wrapMono(notes, 50) : []
-  noteLines.forEach((l, i) => right.push({ label: i === 0 ? 'Appt Notes:' : '', value: l, valueX: 456 }))
+  if (notes) {
+    right.push({ label: stop.kind === 'PICKUP' ? 'Pickup Notes:' : 'Delivery Notes:', value: '', valueX: 456 })
+    for (const l of wrapMono(notes, STOP_NOTE_COLS)) right.push({ label: '', value: l, valueX: 376 })
+  }
 
   const lines = Math.max(left.length, right.length ? right.length + 1 : 0, 1)
   const height = 18.4 + lines * ROW + 5.6

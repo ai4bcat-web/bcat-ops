@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { PDFDocument, PDFRawStream, PDFArray, PDFRef, decodePDFRawStream } from 'pdf-lib'
 import {
-  buildRateConPdf, foldAscii, joinRateConNotes, rateConChargeLabel, rateConFilename, rateConRepOf, stampSignature,
+  buildRateConPdf, foldAscii, joinRateConNotes, rateConStopNote, rateConChargeLabel, rateConFilename, rateConRepOf, stampSignature,
   RATE_CON_SIGNATURE_ANCHOR,
 } from './carrierRateCon'
 import type { RateConInput, RateConStop } from './carrierRateCon'
@@ -105,6 +105,46 @@ describe('buildRateConPdf', () => {
     expect(text.match(/^PICK$/gm)).toHaveLength(2)
     expect(text.match(/^STOP$/gm)).toHaveLength(2)
     for (const name of ['JOLIET YARD', 'SPRINGFIELD DC']) expect(text).toContain(name)
+  })
+
+  it('prints each stop\'s note under its own Pickup / Delivery Notes label', async () => {
+    const text = await allText(await buildRateConPdf(input({
+      stops: [
+        pickup({ instructions: 'driver cannot be late or $100 deduction' }),
+        pickup({ name: 'Joliet Yard', instructions: 'GATE CODE 4471' }),
+        delivery({ instructions: 'MUST DELIVER BY 2PM' }),
+        delivery({ name: 'Springfield DC', instructions: 'CALL 1 HOUR AHEAD' }),
+      ],
+    })))
+    expect(text.match(/^Pickup Notes:$/gm)).toHaveLength(2)
+    expect(text.match(/^Delivery Notes:$/gm)).toHaveLength(2)
+    for (const want of ['driver cannot be late or $100', 'deduction', 'GATE CODE 4471', 'MUST DELIVER BY 2PM', 'CALL 1 HOUR AHEAD']) {
+      expect(text, want).toContain(want)
+    }
+  })
+
+  it('adds no notes row for a stop with a blank note', async () => {
+    const text = await allText(await buildRateConPdf(input({
+      stops: [pickup({ instructions: '   ' }), delivery({ instructions: null })],
+    })))
+    expect(text).not.toContain('Pickup Notes:')
+    expect(text).not.toContain('Delivery Notes:')
+  })
+
+  it('wraps a long stop note inside the page instead of running off the edge', async () => {
+    const long = 'DRIVER MUST CHECK IN AT THE GATE HOUSE BEFORE ENTERING THE YARD AND CALL THE DOCK SUPERVISOR WHEN BACKED IN'
+    const lines = (await allText(await buildRateConPdf(input({ stops: [pickup({ instructions: long }), delivery()] })))).split('\n')
+    expect(lines.filter((l) => long.includes(l) && l.length > 3).length).toBeGreaterThan(1)
+    expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(80)
+    expect(lines.join(' ')).toContain('DOCK SUPERVISOR WHEN BACKED IN')
+  })
+
+  it('rateConStopNote prints the stop Note then the appointment note, never the internal stop notes', () => {
+    expect(rateConStopNote({ instructions: ' call ahead ', apptNote: 'confirmed with Sam' })).toBe('call ahead - confirmed with Sam')
+    expect(rateConStopNote({ instructions: 'only this' })).toBe('only this')
+    expect(rateConStopNote({ apptNote: 'appt only' })).toBe('appt only')
+    expect(rateConStopNote({ instructions: '  ', apptNote: null })).toBeNull()
+    expect(rateConStopNote({ instructions: 'x', stopNotes: 'internal only' } as never)).toBe('x')
   })
 
   it('formats appointment windows, FCFS and date-only appointments', async () => {

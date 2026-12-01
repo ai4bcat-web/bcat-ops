@@ -18,7 +18,7 @@ import { TmsAlert, TmsBadge, TmsButton, TmsDialog } from '@/features/tms/kit'
 import { getRateConRevision, listCheckCallsByLoad, listUserProfiles, saveGeneratedDocument } from '@/lib/apiClient'
 import { loadSummaryData } from '@/lib/documentData'
 import { buildLoadSummaryPdf, loadSummaryFilename } from '@/lib/loadSummaryPdf'
-import { buildRateConPdf, joinRateConNotes, rateConPdfBase64, rateConRepOf, type RateConInput, type RateConStop } from '@/lib/carrierRateCon'
+import { buildRateConPdf, joinRateConNotes, rateConStopNote, rateConPdfBase64, rateConRepOf, type RateConInput, type RateConStop } from '@/lib/carrierRateCon'
 import { readExtras } from '../form/model'
 import { rateConChargesFor } from '@/lib/carrierBill'
 import { generatedFilename, nextVersion, DOCUMENT_TYPE_LABELS } from '@/lib/shipmentDocuments'
@@ -127,7 +127,7 @@ export function GeneratedDocumentDialog({
         references: (s.refs ?? [])
           .filter((r) => r.visibility === 'CARRIER' || r.visibility === 'ALL')
           .map((r) => ({ label: r.label || r.code, value: r.value })),
-        instructions: [s.apptNote, s.stopNotes].filter(Boolean).join(' - ') || null,
+        instructions: rateConStopNote(s),
         hours: s.contact?.hours ?? null,
       })),
       charges,
