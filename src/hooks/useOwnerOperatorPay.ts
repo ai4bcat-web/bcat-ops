@@ -52,6 +52,8 @@ import { duplicateTripIds as dupIdsForWeek } from '@/lib/tripDedup'
 import type { Driver } from '@/types'
 import { classificationForFleet } from '@/lib/fileHub'
 import { errorText } from '@/lib/errorText'
+import { onePaySettingPerDriver } from '@/lib/paySettingChoice'
+export { onePaySettingPerDriver }
 
 export type { DriverPaySetting, DriverPayDeduction, DriverPayCredit, DriverPayCreditInput, FuelTransaction }
 export { ownerOpWeekAtOrAfterFirst }
@@ -98,24 +100,6 @@ function pendingSetting(driver: Driver): DriverPaySetting {
     email: null, fuelCardNumber: null, fixedExpenses: [], active: true, notes: null,
     createdAt: driver.createdAt, updatedAt: driver.createdAt,
   }
-}
-
-/**
- * One pay setting per driver on this page. A driver can end up with two pay-setting rows (a save retried while a dialog was stuck made two for
- * Daniel Palmer), and each used to produce its own chip and statement. The row carrying the dated owner-operator window (the date the
- * driver was switched) wins, because it is the one that knows which weeks belong here; otherwise the most recently saved row.
- */
-export function onePaySettingPerDriver(settings: DriverPaySetting[]): DriverPaySetting[] {
-  const hasWindow = (s: DriverPaySetting) => (s.rateHistory ?? []).some((w) => w.ownerOpFrom || w.ownerOpTo)
-  const best = new Map<string, DriverPaySetting>()
-  for (const s of settings) {
-    const cur = best.get(s.driverId)
-    if (!cur) { best.set(s.driverId, s); continue }
-    const better = hasWindow(s) !== hasWindow(cur) ? hasWindow(s) : (s.updatedAt ?? '') > (cur.updatedAt ?? '')
-    if (better) best.set(s.driverId, s)
-  }
-  const keep = new Set(best.values())
-  return settings.filter((s) => keep.has(s))
 }
 
 /** Active owner operators (by fleet or driver type) with no owner-operator pay setting yet. */

@@ -128,7 +128,7 @@ export function DriverProfilePage() {
       onSaveMotive={(motiveDriverId) => updateDriver(driver.id, { motiveDriverId })}
       onSaveFuel={async (cardNumber) => {
         if (!setting) return
-        await savePayQuiet({ payPercent: setting.payPercent, expensesBeforePercent: setting.expensesBeforePercent, fuelCardNumber: cardNumber }, setting.updatedAt)
+        await pay.saveFuelCard(driver.id, cardNumber)
       }}
       onOpenPay={() => { setParams({ tab: 'pay' }, { replace: true }); setPayOpen(true) }}
     />
