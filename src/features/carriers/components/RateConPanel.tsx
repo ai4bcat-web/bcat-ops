@@ -15,7 +15,7 @@ import { Link } from 'react-router-dom'
 import { TmsBadge, TmsButton, TmsField, TmsInput } from '@/features/tms/kit'
 import { toast } from 'sonner'
 import { getRateConRevision, getRateConfirmUrl, getTrackingMailbox, listUserProfiles } from '@/lib/apiClient'
-import { buildRateConPdf, joinRateConNotes, rateConFilename, rateConPdfBase64, rateConRepOf } from '@/lib/carrierRateCon'
+import { buildRateConPdf, joinRateConNotes, rateConStopNote, rateConFilename, rateConPdfBase64, rateConRepOf } from '@/lib/carrierRateCon'
 import { useAuthUser } from '@/hooks/useAuth'
 import { dedupeEmails } from '@/lib/emailAddress'
 import { RecipientPicker } from './RecipientPicker'
@@ -164,7 +164,7 @@ export function RateConPanel({ bundle, loadCarrier, carrier, contacts, settings,
       references: (s.refs ?? [])
         .filter((r) => r.visibility === 'CARRIER' || r.visibility === 'ALL')
         .map((r) => ({ label: r.label || r.code, value: r.value })),
-      instructions: [s.apptNote, s.stopNotes].filter(Boolean).join(' - ') || null,
+      instructions: rateConStopNote(s),
       hours: s.contact?.hours ?? null,
     })),
     charges,
