@@ -38,7 +38,7 @@ function BrokerCoveredCard({ count, countDelta, revenue, revenueDelta, sublabel,
   count: number; countDelta: number; revenue: number; revenueDelta: number; sublabel: string; trend?: TrendPoint[]
 }) {
   return (
-    <DashCard label="Broker covered" icon={<Handshake size={15} />}>
+    <DashCard label="Broker covered" icon={<Handshake size={16} />} accent="var(--tms-badge-purple)">
       <Headline value={<>{count} <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--tms-muted)' }}>loads</span></>} delta={signed(countDelta, String)} deltaDir={dirOf(countDelta)} />
       {trend && <Sparkline points={trend} label="Broker-covered loads" format={(v) => `${v} load${v === 1 ? '' : 's'}`} color="var(--tms-badge-purple)" />}
       <DashRows>
@@ -69,7 +69,7 @@ function RevenueCard({ split, delta, deltaDir, sublabel, connected, trend }: {
 }) {
   const shown = split.byBucket.filter((b) => b.revenue > 0)
   return (
-    <DashCard label="Revenue" icon={<DollarSign size={15} />}>
+    <DashCard label="Revenue" icon={<DollarSign size={16} />} accent="var(--tms-chart-5)">
       <Headline value={connected ? cents(split.total) : '$0'} delta={connected ? delta : undefined} deltaDir={deltaDir} caption={sublabel} />
       {trend && <Sparkline points={trend} label="Revenue" format={cents} color="var(--tms-chart-5)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.revenue, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${cents(b.revenue)}` }))} />
@@ -100,7 +100,7 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
 }) {
   const shown = split.byBucket.filter((b) => b.loads > 0)
   return (
-    <DashCard label="Total loads" icon={<Package size={15} />}>
+    <DashCard label="Total loads" icon={<Package size={16} />} accent="var(--tms-chart-1)">
       <Headline value={split.total} delta={delta} deltaDir={deltaDir} caption={sublabel} />
       {trend && <Sparkline points={trend} label="Total loads" format={(v) => `${v} loads`} color="var(--tms-chart-1)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.loads, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${b.loads}` }))} />
@@ -115,7 +115,7 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
 function BatoryCard({ count }: { count: number | null }) {
   if (count === null) return <KpiSkeleton label="Batory appts to book" />
   return (
-    <DashCard label="Batory appts to book" icon={<CalendarClock size={15} />}>
+    <DashCard label="Batory appts to book" icon={<CalendarClock size={16} />} accent="var(--tms-badge-orange)">
       <Headline value={count} caption={count > 0 ? 'Stops still on the Batory ladder' : 'All booked'} />
     </DashCard>
   )
@@ -192,25 +192,20 @@ export function DashboardPage() {
   return (
     <TmsScrollPage
       width="full"
-      className="tms-phone-keep"
+      className="tms-phone-keep dash-page"
       title="Operations Dashboard"
       subtitle={`Live snapshot · ${dateLabel}`}
       actions={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {/* Range chips */}
-          <div style={{ display: 'flex', gap: 4, background: 'var(--tms-bg)', border: '1px solid var(--tms-border)', borderRadius: 9, padding: 3 }}>
+          <div className="dash-range" role="group" aria-label="Period">
             {RANGES.map((r) => (
               <button
                 key={r.value}
+                type="button"
+                className="dash-range-btn"
+                aria-pressed={rangeKey === r.value}
                 onClick={() => setRangeKey(r.value)}
-                style={{
-                  padding: '4px 12px', borderRadius: 7, border: 'none', cursor: 'pointer',
-                  fontSize: 12.5, fontWeight: rangeKey === r.value ? 600 : 500,
-                  fontFamily: 'inherit',
-                  background: rangeKey === r.value ? 'var(--tms-card)' : 'transparent',
-                  color: rangeKey === r.value ? 'var(--tms-text)' : 'var(--tms-muted)',
-                  boxShadow: rangeKey === r.value ? 'var(--tms-shadow)' : 'none',
-                }}
               >
                 {r.label}
               </button>
@@ -257,7 +252,7 @@ export function DashboardPage() {
         </div>
       )}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
         {canAsk && askOpen && <AssistantChat />}
 
@@ -323,14 +318,14 @@ export function DashboardPage() {
             <div className="dash-panels">
               {/* Accounts receivable (with Factoring) and Accounts payable, each on its own accounting grant. */}
               {hasPageAccess('invoicing') && (
-                <Cell><LazyWidget enabled={kpiFinal} minHeight={248} label="accounting-ar"><ReceivablesCard /></LazyWidget></Cell>
+                <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="accounting-ar"><ReceivablesCard /></LazyWidget></Cell>
               )}
               {hasPageAccess('carrierPay') && (
-                <Cell><LazyWidget enabled={kpiFinal} minHeight={248} label="accounting-ap"><PayablesCard /></LazyWidget></Cell>
+                <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="accounting-ap"><PayablesCard /></LazyWidget></Cell>
               )}
               {/* Delivery → Load review, week over week (Ryne 2026-11-15); anyone who works loads. */}
               {(hasPageAccess('loads') || hasPageAccess('tms')) && (
-                <Cell><LazyWidget enabled={kpiFinal} minHeight={248} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget></Cell>
+                <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget></Cell>
               )}
               {/* Vendor (non-carrier) bills, next to carrier AP. */}
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>

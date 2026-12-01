@@ -3,9 +3,9 @@ import { useId } from 'react'
 export interface TrendPoint { month: string; label: string; value: number; /** The month still in progress: drawn dashed with an open dot. */ partial?: boolean }
 
 const W = 220
-const H = 40
+const H = 34
 const PAD_X = 6
-const PAD_Y = 6
+const PAD_Y = 5
 
 /**
  * A month-over-month line for a KPI card: solid through finished months, dashed into the month in progress, an open
@@ -40,12 +40,12 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, month over month: ${points.map((p) => `${p.label} ${format(p.value)}${p.partial ? ' (to date)' : ''}`).join(', ')}`} style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+            <stop offset="0%" stopColor={color} stopOpacity={0.32} />
             <stop offset="100%" stopColor={color} stopOpacity={0} />
           </linearGradient>
         </defs>
         {solidEnd >= 1 && <path d={area} fill={`url(#${gradId})`} stroke="none" />}
-        <path d={solid} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={solid} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
         {dashed && <path data-testid="kpi-sparkline-partial" d={dashed} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray="3 4" />}
         {xy.map(([px, py], i) => {
           const p = points[i]
