@@ -3,7 +3,7 @@ import { useId } from 'react'
 export interface TrendPoint { month: string; label: string; value: number; /** The month still in progress: drawn dashed with an open dot. */ partial?: boolean }
 
 const W = 220
-const H = 34
+const H = 46
 const PAD_X = 6
 const PAD_Y = 5
 

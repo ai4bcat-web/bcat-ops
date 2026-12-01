@@ -99,3 +99,128 @@
 @container (min-width: 1960px) {
   .dash-panels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+/*
+ * Round 2 (Ryne 2026-12-01, "the dashboard still looks the same"): a real restyle to the mock. Scoped to .dash-page.
+ *   - a dark navy hero band carries the title, period pills and buttons; the first cards overlap its lower edge
+ *   - bigger figures, per-card colour, chip breakdowns, thin share bars and a row of open-load tiles
+ */
+.tms-shell .tms-scroll-page.dash-page .tms-scroll-top {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 16px 22px 58px;
+  margin-bottom: -44px;
+  border-radius: 18px;
+  color: var(--tms-hero-text);
+  background:
+    radial-gradient(900px 260px at 88% -30%, var(--tms-hero-glow-1), transparent 60%),
+    radial-gradient(520px 200px at 6% 120%, var(--tms-hero-glow-2), transparent 65%),
+    linear-gradient(115deg, var(--tms-hero-1) 0%, var(--tms-hero-2) 55%, var(--tms-hero-3) 100%);
+  box-shadow: 0 18px 40px -22px var(--tms-hero-shadow);
+}
+.tms-shell .tms-scroll-page.dash-page .tms-scroll-top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.18;
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--tms-hero-text) 50%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--tms-hero-text) 50%, transparent) 1px, transparent 1px);
+  background-size: 34px 34px;
+  mask-image: linear-gradient(100deg, transparent 30%, var(--tms-hero-1) 100%);
+  -webkit-mask-image: linear-gradient(100deg, transparent 30%, var(--tms-hero-1) 100%);
+  pointer-events: none;
+}
+.tms-shell .tms-scroll-page.dash-page .tms-scroll-body { position: relative; z-index: 1; }
+.tms-shell .dash-page .tms-scroll-titles h1 { color: var(--tms-hero-text); font-size: 30px; font-weight: 800; letter-spacing: -0.03em; }
+.tms-shell .dash-page .tms-scroll-subtitle { color: var(--tms-hero-text-2); font-size: 13.5px; }
+
+/* The period pills and the buttons, restyled to sit on the navy. */
+.dash-page .dash-range { background: color-mix(in srgb, var(--tms-hero-text) 8%, transparent); border-color: color-mix(in srgb, var(--tms-hero-text) 16%, transparent); box-shadow: none; }
+.dash-page .dash-range-btn { color: var(--tms-hero-text-2); }
+.dash-page .dash-range-btn:hover { color: var(--tms-hero-text); }
+.dash-page .dash-range-btn[aria-pressed='true'] { background: var(--tms-hero-accent); color: var(--tms-hero-text); box-shadow: 0 4px 14px -3px var(--tms-hero-accent); }
+.dash-asof { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--tms-hero-text-2); }
+.dash-asof[data-stale] { color: var(--tms-hero-warn); }
+.dash-hero-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
+  font: 600 12.5px/1 inherit; font-family: inherit; color: var(--tms-hero-text);
+  background: color-mix(in srgb, var(--tms-hero-text) 10%, transparent); border: 1px solid color-mix(in srgb, var(--tms-hero-text) 22%, transparent);
+}
+.dash-hero-btn:hover { background: color-mix(in srgb, var(--tms-hero-text) 18%, transparent); }
+.dash-hero-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--tms-hero-accent) 35%, transparent); border-color: var(--tms-hero-accent); }
+.dash-hero-btn-primary { background: var(--tms-hero-accent); border-color: var(--tms-hero-accent); box-shadow: 0 4px 14px -3px var(--tms-hero-accent); }
+.dash-hero-btn-primary:hover { background: var(--tms-hero-accent-hover); }
+.dash-hero-btn:focus-visible { outline: 2px solid var(--tms-hero-text); outline-offset: 2px; }
+
+/* Tiles: bigger figures, a card colour per tile, shorter breakdowns. */
+.dash-headline { font-size: 40px; letter-spacing: -0.035em; line-height: 1; }
+@container (max-width: 519px) { .dash-headline { font-size: 36px; } }
+.dash-tiles .dash-card { border-top: 3px solid var(--dash-accent, var(--tms-primary)); }
+.dash-card-label { font-size: 14px; }
+.dash-card-icon { width: 34px; height: 34px; border-radius: 11px; }
+.dash-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; margin-top: auto; }
+.dash-chip { display: flex; flex-direction: column; gap: 1px; padding: 5px 9px; border-radius: 9px; background: color-mix(in srgb, var(--tms-text) 4.5%, transparent); }
+.dash-chip-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; color: var(--tms-muted); }
+.dash-chip-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.dash-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-chip-count { font-family: var(--font-mono); font-size: 10.5px; flex-shrink: 0; }
+.dash-chip-value { font-size: 14px; font-weight: 700; color: var(--tms-text); white-space: nowrap; }
+
+/* A big faint icon fills a tile that has only one figure (Batory). */
+.dash-card { position: relative; }
+.dash-watermark { position: absolute; right: 10px; bottom: 8px; color: var(--dash-accent, var(--tms-primary)); opacity: 0.12; pointer-events: none; }
+
+/* Panels: a thin share bar under the headline, tighter lists, folded factoring. */
+.dash-share { display: flex; flex-direction: column; gap: 3px; }
+.dash-share-track { height: 7px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--tms-primary) 16%, var(--tms-card)); }
+.dash-share-fill { height: 100%; border-radius: 999px; }
+.dash-share-label { font-size: 11px; color: var(--tms-muted); font-variant-numeric: tabular-nums; }
+.dash-panels .dash-headline { font-size: 34px; }
+.dash-fold { border-top: 1px solid var(--tms-border); padding-top: 6px; }
+.dash-fold-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--tms-text-2); }
+.dash-fold-summary::-webkit-details-marker { display: none; }
+.dash-fold-summary::before { content: '▸'; margin-right: 6px; color: var(--tms-muted); }
+.dash-fold[open] > .dash-fold-summary::before { content: '▾'; }
+.dash-fold-summary > span:first-child { margin-right: auto; }
+.dash-fold-count { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--tms-muted); font-variant-numeric: tabular-nums; }
+
+/* The open-loads strip. */
+.dash-strip { display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(5, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.dash-strip-total, .dash-strip-tile {
+  display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border-radius: 16px;
+  background: var(--tms-card); border: 1px solid var(--tms-border);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tms-text) 6%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--tms-text) 18%, transparent);
+}
+.dash-strip-tile { cursor: pointer; font-family: inherit; text-align: left; color: var(--tms-text); }
+.dash-strip-tile:hover { box-shadow: var(--tms-shadow-pop); }
+.dash-strip-tile:focus-visible { outline: 2px solid var(--tms-primary); outline-offset: 2px; }
+.dash-strip-icon, .dash-strip-total-icon {
+  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--dash-accent, var(--tms-primary));
+  background: color-mix(in srgb, var(--dash-accent, var(--tms-primary)) 13%, var(--tms-card));
+}
+.dash-strip-total { background: linear-gradient(115deg, var(--tms-hero-2), var(--tms-hero-3)); color: var(--tms-hero-text); border-color: transparent; }
+.dash-strip-total-icon { color: var(--tms-hero-text); background: color-mix(in srgb, var(--tms-hero-text) 14%, transparent); }
+.dash-strip-total > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.dash-strip-total-value { font-size: 32px; font-weight: 800; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.dash-strip-total-label { font-size: 11.5px; color: var(--tms-hero-text-2); margin-top: 3px; }
+.dash-strip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dash-strip-label { font-size: 12.5px; color: var(--tms-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-strip-value { font-size: 26px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+@container (max-width: 1039px) {
+  .dash-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dash-strip-total { grid-column: 1 / -1; }
+}
+@container (max-width: 519px) {
+  .dash-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Phone: a lighter hero, no overlap trick that could hide the first card. */
+@media (max-width: 640px) {
+  .tms-shell .tms-scroll-page.dash-page .tms-scroll-top { padding: 14px 16px 44px; margin-bottom: -30px; border-radius: 14px; }
+  .tms-shell .dash-page .tms-scroll-titles h1 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-hero-btn { transition: none; } }

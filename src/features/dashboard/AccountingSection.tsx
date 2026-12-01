@@ -92,8 +92,8 @@ export function ReceivablesCard() {
       headline={loading ? null : s.openCents}
       sublabel={`open · ${n(s.openCount, 'invoice')}`}
       rows={rows}
-      groups={[{ key: 'factoring', rows: factoring }]}
-      groupsBeside
+      share={{ part: s.lateCents, whole: s.openCents, color: 'var(--tms-badge-red)', label: 'Late of open' }}
+      groups={[{ key: 'factoring', collapsible: 'Factoring', rows: factoring }]}
       accent={s.lateCents > 0 ? 'var(--tms-badge-red)' : 'var(--tms-primary)'}
       onOpen={() => navigate(receivableLink())}
       testId="dashboard-ar-card"
@@ -118,6 +118,7 @@ export function PayablesCard() {
       icon={<Truck size={15} />}
       headline={m.open.loading ? null : s.open.cents}
       sublabel={`open · ${n(s.open.count, 'bill')}`}
+      share={{ part: s.pastDue.cents, whole: s.open.cents, color: 'var(--tms-badge-red)', label: 'Past due of open' }}
       rows={rows}
       accent={s.pastDue.cents > 0 ? 'var(--tms-badge-red)' : 'var(--tms-primary)'}
       onOpen={() => navigate(payableLink())}

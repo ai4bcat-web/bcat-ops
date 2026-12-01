@@ -137,6 +137,19 @@
   --tms-chart-10: #8fd0f7;
   --tms-chart-11: #d97706;
   --tms-chart-12: #2563eb;
+
+  /* Dashboard hero band (navy in both themes). */
+  --tms-hero-1: #071327;
+  --tms-hero-2: #0b2347;
+  --tms-hero-3: #0c3a6f;
+  --tms-hero-glow-1: rgba(34, 168, 255, 0.55);
+  --tms-hero-glow-2: rgba(56, 100, 255, 0.3);
+  --tms-hero-shadow: rgba(7, 19, 39, 0.75);
+  --tms-hero-text: #ffffff;
+  --tms-hero-text-2: rgba(226, 236, 252, 0.78);
+  --tms-hero-accent: #1ea8f3;
+  --tms-hero-accent-hover: #38b6f7;
+  --tms-hero-warn: #fbbf24;
   /* Text printed on a chart segment: near-black reads on every segment fill in both themes. */
   --tms-chart-label: #111827;
   /* The profit slice of the local-fleet pies: a clear green that the near-black label reads on in both themes. */
@@ -246,6 +259,19 @@
   --tms-chart-10: #7cc9f5;
   --tms-chart-11: #f59e0b;
   --tms-chart-12: #93c5fd;
+
+  /* Dashboard hero band (navy in both themes). */
+  --tms-hero-1: #071327;
+  --tms-hero-2: #0b2347;
+  --tms-hero-3: #0c3a6f;
+  --tms-hero-glow-1: rgba(34, 168, 255, 0.55);
+  --tms-hero-glow-2: rgba(56, 100, 255, 0.3);
+  --tms-hero-shadow: rgba(7, 19, 39, 0.75);
+  --tms-hero-text: #ffffff;
+  --tms-hero-text-2: rgba(226, 236, 252, 0.78);
+  --tms-hero-accent: #1ea8f3;
+  --tms-hero-accent-hover: #38b6f7;
+  --tms-hero-warn: #fbbf24;
   --tms-chart-label: #111827;
   /* The profit slice of the local-fleet pies: a clear green that the near-black label reads on in both themes. */
   --tms-chart-profit: #4ade80;

@@ -25,7 +25,8 @@ import { useLegacyTrend } from './useLegacyTrend'
 import { PayablesCard, ReceivablesCard } from './AccountingSection'
 import './dashboardGrid.css'
 import { DeliveryToReviewCard } from './DeliveryToReviewCard'
-import { DashCard, DashRow, DashRows, Headline, SplitBar } from './DashCard'
+import { DashCard, DashChip, DashChips, Headline, SplitBar } from './DashCard'
+import { OpenLoadsStrip } from './OpenLoadsStrip'
 import { dashCents } from './dashFormat'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
@@ -41,10 +42,10 @@ function BrokerCoveredCard({ count, countDelta, revenue, revenueDelta, sublabel,
     <DashCard label="Broker covered" icon={<Handshake size={16} />} accent="var(--tms-badge-purple)">
       <Headline value={<>{count} <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--tms-muted)' }}>loads</span></>} delta={signed(countDelta, String)} deltaDir={dirOf(countDelta)} />
       {trend && <Sparkline points={trend} label="Broker-covered loads" format={(v) => `${v} load${v === 1 ? '' : 's'}`} color="var(--tms-badge-purple)" />}
-      <DashRows>
-        <DashRow color="var(--tms-badge-purple)" label="Revenue" value={cents(revenue)} />
-        <DashRow color="var(--tms-chart-9)" label="Change" value={<span style={{ color: revenueDelta > 0 ? 'var(--tms-badge-green)' : revenueDelta < 0 ? 'var(--tms-badge-red)' : undefined }}>{signed(revenueDelta, cents)}</span>} />
-      </DashRows>
+      <DashChips>
+        <DashChip color="var(--tms-badge-purple)" label="Revenue" value={cents(revenue)} />
+        <DashChip color="var(--tms-chart-9)" label="Change" value={<span style={{ color: revenueDelta > 0 ? 'var(--tms-badge-green)' : revenueDelta < 0 ? 'var(--tms-badge-red)' : undefined }}>{signed(revenueDelta, cents)}</span>} />
+      </DashChips>
       <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{sublabel}</div>
     </DashCard>
   )
@@ -69,15 +70,15 @@ function RevenueCard({ split, delta, deltaDir, sublabel, connected, trend }: {
 }) {
   const shown = split.byBucket.filter((b) => b.revenue > 0)
   return (
-    <DashCard label="Revenue" icon={<DollarSign size={16} />} accent="var(--tms-chart-5)">
+    <DashCard label="Revenue" icon={<DollarSign size={16} />} accent="var(--tms-badge-green)">
       <Headline value={connected ? cents(split.total) : '$0'} delta={connected ? delta : undefined} deltaDir={deltaDir} caption={sublabel} />
-      {trend && <Sparkline points={trend} label="Revenue" format={cents} color="var(--tms-chart-5)" />}
+      {trend && <Sparkline points={trend} label="Revenue" format={cents} color="var(--tms-badge-green)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.revenue, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${cents(b.revenue)}` }))} />
-      <DashRows>
+      <DashChips>
         {shown.map((b) => (
-          <DashRow key={b.bucket} color={FLEET_COLORS[b.bucket]} label={b.label} count={b.loads} value={cents(b.revenue)} />
+          <DashChip key={b.bucket} color={FLEET_COLORS[b.bucket]} label={b.label} count={b.loads} value={cents(b.revenue)} />
         ))}
-      </DashRows>
+      </DashChips>
       {split.unrated > 0 && (
         <div style={{ fontSize: 11.5, color: 'var(--tms-muted)' }}>
           {split.unrated} load{split.unrated === 1 ? '' : 's'} with no rate — not counted
@@ -104,9 +105,9 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
       <Headline value={split.total} delta={delta} deltaDir={deltaDir} caption={sublabel} />
       {trend && <Sparkline points={trend} label="Total loads" format={(v) => `${v} loads`} color="var(--tms-chart-1)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.loads, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${b.loads}` }))} />
-      <DashRows>
-        {shown.map((b) => <DashRow key={b.bucket} color={FLEET_COLORS[b.bucket]} label={b.label} value={b.loads} />)}
-      </DashRows>
+      <DashChips>
+        {shown.map((b) => <DashChip key={b.bucket} color={FLEET_COLORS[b.bucket]} label={b.label} value={b.loads} />)}
+      </DashChips>
     </DashCard>
   )
 }
@@ -117,6 +118,7 @@ function BatoryCard({ count }: { count: number | null }) {
   return (
     <DashCard label="Batory appts to book" icon={<CalendarClock size={16} />} accent="var(--tms-badge-orange)">
       <Headline value={count} caption={count > 0 ? 'Stops still on the Batory ladder' : 'All booked'} />
+      <CalendarClock aria-hidden className="dash-watermark" size={120} strokeWidth={1.25} />
     </DashCard>
   )
 }
@@ -146,15 +148,7 @@ function asOfLabel(iso: string): string {
 }
 
 function IconBtn({ children, label }: { children: React.ReactNode; label?: string }) {
-  return (
-    <button title={label} style={{
-      display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px', borderRadius: 7,
-      background: 'var(--tms-bg)', border: '1px solid var(--tms-border)',
-      fontSize: 12.5, color: 'var(--tms-text-2)', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 500,
-    }}>
-      {children}
-    </button>
-  )
+  return <button type="button" title={label} className="dash-hero-btn">{children}</button>
 }
 
 // ── Range chips ───────────────────────────────────────────────────────────────
@@ -214,7 +208,8 @@ export function DashboardPage() {
           {kpi.asOf && (
             <span
               data-testid="legacy-asof"
-              style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums', color: kpi.state === 'stale' ? 'var(--tms-badge-orange)' : 'var(--tms-muted)' }}
+              className="dash-asof"
+              data-stale={kpi.state === 'stale' || undefined}
             >
               as of {asOfLabel(kpi.asOf)}
             </span>
@@ -225,13 +220,7 @@ export function DashboardPage() {
               data-testid="ask-bcat-toggle"
               aria-pressed={askOpen}
               onClick={() => setAskOpen((v) => !v)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 5, padding: '5px 12px', borderRadius: 7, cursor: 'pointer',
-                fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit',
-                border: '1px solid var(--tms-border)',
-                background: askOpen ? 'var(--tms-primary-tint)' : 'var(--tms-card)',
-                color: askOpen ? 'var(--tms-primary-ink)' : 'var(--tms-text)',
-              }}
+              className="dash-hero-btn"
             >
               <Sparkles size={13} /> Ask BCAT
             </button>
@@ -240,11 +229,7 @@ export function DashboardPage() {
           {hasPageAccess('loads') && (
             <button
               onClick={() => navigate('/tms/shipments/new')}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 5, padding: '5px 12px', borderRadius: 7,
-                background: 'var(--tms-primary)', color: 'var(--tms-on-primary)', border: 'none', cursor: 'pointer',
-                fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit',
-              }}
+              className="dash-hero-btn dash-hero-btn-primary"
             >
               <Plus size={13} /> New Load
             </button>
@@ -329,11 +314,17 @@ export function DashboardPage() {
               )}
               {/* Vendor (non-carrier) bills, next to carrier AP. */}
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
-              {/* Local drivers: revenue by month and the share spent on fuel, driver pay, insurance and maintenance (Ryne 2026-11-19). Internal money: same access as AR/AP. */}
-              {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-                <div className="dash-cell dash-cell-wide"><LazyWidget enabled={kpiFinal} minHeight={330} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
-              )}
             </div>
+
+            {/* Open loads right now, by where each one is (the board's working set). Anyone who works loads. */}
+            {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+              <LazyWidget enabled={kpiFinal} minHeight={78} label="open-loads-strip"><OpenLoadsStrip /></LazyWidget>
+            )}
+
+            {/* Local drivers: revenue by month and the share spent on fuel, driver pay, insurance and maintenance (Ryne 2026-11-19). Internal money: same access as AR/AP. */}
+            {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
+              <div className="dash-cell dash-cell-wide"><LazyWidget enabled={kpiFinal} minHeight={330} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
+            )}
           </div>
         </div>
 

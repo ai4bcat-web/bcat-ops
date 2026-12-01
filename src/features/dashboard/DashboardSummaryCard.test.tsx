@@ -18,3 +18,12 @@ describe('DashboardSummaryCard layout (Ryne 2026-11-16: fit the dashboard on one
     expect(screen.getByTestId('x')).toBeTruthy()
   })
 })
+
+describe('DashboardSummaryCard share bar and folded group', () => {
+  it('shows the share bar and folds a collapsible group under its heading with the open count', () => {
+    render(<DashboardSummaryCard title="AR" icon={null} headline={1500} sublabel="open" share={{ part: 500, whole: 1500, color: 'red', label: 'Late of open' }} rows={rows} groups={[{ key: 'g', collapsible: 'Factoring', rows: [{ key: 'b', label: 'Waiting', count: 3, cents: 500, color: 'blue' }] }]} onOpen={() => {}} testId="e" />)
+    expect(screen.getByText('Late of open · 33%')).toBeTruthy()
+    expect(screen.getByTestId('summary-fold-g').textContent).toContain('3 open')
+    expect(screen.getByTestId('summary-row-b')).toBeTruthy() // folded rows stay in the page
+  })
+})

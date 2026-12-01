@@ -30,3 +30,19 @@ describe('DashCard skin', () => {
     expect(screen.getByText('0').className).toContain('dash-delta')
   })
 })
+
+describe('ShareBar and chips', () => {
+  it('draws a part as a share of its whole, and nothing when the figures are not a share', async () => {
+    const { ShareBar, DashChip } = await import('./DashCard')
+    const { container, rerender } = render(<ShareBar part={25} whole={100} color="red" label="Late of open" />)
+    expect(screen.getByText('Late of open · 25%')).toBeTruthy()
+    expect((container.querySelector('.dash-share-fill') as HTMLElement).style.width).toBe('25%')
+    rerender(<ShareBar part={120} whole={100} color="red" label="Late of open" />)
+    expect(container.querySelector('[data-testid="dash-share-bar"]')).toBeNull()
+    rerender(<ShareBar part={5} whole={0} color="red" label="Late of open" />)
+    expect(container.querySelector('[data-testid="dash-share-bar"]')).toBeNull()
+    rerender(<DashChip color="red" label="Owner operators" count={1} value="$1,300" />)
+    expect(screen.getByText('Owner operators')).toBeTruthy()
+    expect(screen.getByText('$1,300').className).toContain('dash-chip-value')
+  })
+})
