@@ -42,13 +42,21 @@ const refOf = (c: CarrierRecord): Ref => ({
   ...(c.dotNumber ? { dotNumber: c.dotNumber } : {}),
 })
 
-export function CoverCarrierDialog({ shipmentId, shipmentNumber, initialQuery = '', initialRateCents, bundle, onClose, onCovered }: {
+const dollars = (cents: number): string => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+
+export function CoverCarrierDialog({ shipmentId, shipmentNumber, initialQuery = '', initialRateCents, ratesFromForm, bundle, onClose, onCovered }: {
   shipmentId: string
   shipmentNumber?: string
   /** Look this MC / DOT up as soon as the directory has loaded (Carrier Sales' "Cover with this carrier"). */
   initialQuery?: string
   /** The carrier rate already typed somewhere (the shipment form's Rates card); the rep can still change it. */
   initialRateCents?: number
+  /**
+   * The carrier pay the shipment form's Rates section already holds for this carrier. When set it is the single
+   * source of truth: the dialog shows it read-only (no second rate field) and assigns with its line haul; the
+   * accessorials are written onto the assignment right after (runCover).
+   */
+  ratesFromForm?: { lineHaulCents: number; accessorialCents: number }
   /** The shipment on screen: when it already has a live carrier the dialog offers the legs choice and adds another carrier. */
   bundle?: ShipmentBundle
   onClose: () => void
@@ -63,7 +71,9 @@ export function CoverCarrierDialog({ shipmentId, shipmentNumber, initialQuery = 
   const [ref, setRef] = useState<Ref | null>(null)
   const [preview, setPreview] = useState<McpLookupResult | null>(null)
   const [previewing, setPreviewing] = useState(false)
-  const [rateCents, setRateCents] = useState<number | null>(initialRateCents && initialRateCents > 0 ? initialRateCents : null)
+  const [typedRateCents, setRateCents] = useState<number | null>(initialRateCents && initialRateCents > 0 ? initialRateCents : null)
+  // From the form's Rates section there is only one rate: that section's. Typed here only when the dialog has no form behind it.
+  const rateCents = ratesFromForm ? ratesFromForm.lineHaulCents : typedRateCents
   const [acked, setAcked] = useState(false)
   // Warnings the server asks to be acknowledged (missing certificates, W-9, agreement...): shown with a checkbox, sent back by key.
   const [serverWarn, setServerWarn] = useState<{ keys: string[]; text: string } | null>(null)
@@ -278,13 +288,15 @@ export function CoverCarrierDialog({ shipmentId, shipmentNumber, initialQuery = 
 
   const [nowIso] = useState(() => new Date().toISOString())
   const standing = lookupState({ card, mode: preview?.mode ?? 'LIVE', carrier: selected, nowIso }).standing
-  const needRate = 'Enter the carrier rate first: the carrier is assigned right after the setup packet is sent.'
+  const needRate = ratesFromForm
+    ? 'Enter the carrier rate in the Rates section first, then assign. The carrier is assigned right after the setup packet is sent.'
+    : 'Enter the carrier rate first: the carrier is assigned right after the setup packet is sent.'
   const requestInvite = (emails: string[]) => {
     if (!rateOk) { setError(needRate); return }
     void inviteAndAssign(emails)
   }
   const requestAssign = async () => {
-    if (!rateOk) { setError('Enter the carrier rate first.'); return }
+    if (!rateOk) { setError(ratesFromForm ? 'Enter the carrier rate in the Rates section first.' : 'Enter the carrier rate first.'); return }
     await assign()
   }
 
@@ -509,9 +521,31 @@ export function CoverCarrierDialog({ shipmentId, shipmentNumber, initialQuery = 
                   </label>
                 </TmsAlert>
               )}
-              <div className="max-w-56">
-                <MoneyField label="Carrier rate" value={rateCents} onChange={setRateCents} />
-              </div>
+              {ratesFromForm ? (
+                <div className="flex flex-col gap-1" data-testid="cover-rate-from-rates">
+                  <p className="tms-muted" style={{ fontSize: 12, margin: 0 }}>Carrier rate from the Rates section</p>
+                  {rateOk ? (
+                    <>
+                      <p style={{ margin: 0, fontSize: 18, fontWeight: 600 }} data-testid="cover-rate-total">
+                        {dollars(ratesFromForm.lineHaulCents + ratesFromForm.accessorialCents)}
+                      </p>
+                      {ratesFromForm.accessorialCents > 0 && (
+                        <p className="tms-muted" style={{ fontSize: 12, margin: 0 }}>
+                          {dollars(ratesFromForm.lineHaulCents)} line haul + {dollars(ratesFromForm.accessorialCents)} accessorials. Change it in Rates.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <TmsAlert tone="orange" title="No carrier rate yet" role="status">
+                      <span data-testid="cover-rate-missing">Enter the carrier rate in the Rates section first, then assign the carrier.</span>
+                    </TmsAlert>
+                  )}
+                </div>
+              ) : (
+                <div className="max-w-56">
+                  <MoneyField label="Carrier rate" value={typedRateCents} onChange={setRateCents} />
+                </div>
+              )}
               {addingMore && legStops.length > 1 && (
                 <div className="flex flex-col gap-1" data-testid="cover-legs">
                   <p className="tms-muted" style={{ fontSize: 12, margin: 0 }}>Legs this carrier covers</p>
