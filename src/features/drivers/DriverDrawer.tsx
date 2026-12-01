@@ -82,6 +82,8 @@ interface DriverDrawerProps {
   open: boolean
   driver: Driver | null
   onClose: () => void
+  /** Open with the Hire date box focused (the profile banner's "Add hire date" link). */
+  focusHireDate?: boolean
 }
 
 /** A value the driver file owns — shown here with where it came from, never typed. */
@@ -95,7 +97,7 @@ function ReadOnly({ label, value, from }: { label: string; value: string; from: 
   )
 }
 
-export function DriverDrawer({ open, driver: driverProp, onClose }: DriverDrawerProps) {
+export function DriverDrawer({ open, driver: driverProp, onClose, focusHireDate }: DriverDrawerProps) {
   const { optionsFor } = useDriverTypes()
   // The prop is a snapshot from when Edit was clicked; anything uploaded or changed
   // since would be invisible. Prefer the live record.
@@ -113,7 +115,7 @@ export function DriverDrawer({ open, driver: driverProp, onClose }: DriverDrawer
   const [shouldDeletePhoto, setShouldDeletePhoto] = useState(false)
 
   const {
-    register, handleSubmit, reset, control, setValue,
+    register, handleSubmit, reset, control, setValue, setFocus,
     formState: { errors, isSubmitting },
   } = useForm<DriverFormValues>({
     resolver: zodResolver(driverSchema),
@@ -199,6 +201,16 @@ export function DriverDrawer({ open, driver: driverProp, onClose }: DriverDrawer
         : { name: '', phone: '', active: true, type: 'driver', colorKey: undefined, notes: '', email: '', cdl: '', cdlExpiration: '', medCardExpiration: '', drugTestDate: '', hireDate: '', assignedTruckId: null, assignedTrailerId: null, fleetGroup: null, motiveDriverId: null, dispatcherPrimary: '', dispatcherBackup: '', ivanApp: null, timeClock: null, unitType: null, bobtail: null, ptoEligible: null })
     }
   }, [open, driver?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Add hire date" on the profile opens the drawer on that box.
+  useEffect(() => {
+    if (!open || !focusHireDate) return
+    const t = window.setTimeout(() => {
+      document.getElementById('driver-hire-date')?.scrollIntoView?.({ block: 'center' })
+      try { setFocus('hireDate') } catch { /* box not mounted yet */ }
+    }, 50)
+    return () => window.clearTimeout(t)
+  }, [open, focusHireDate, setFocus])
 
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -397,6 +409,9 @@ export function DriverDrawer({ open, driver: driverProp, onClose }: DriverDrawer
                       <Input {...register('email')} placeholder="driver@example.com" className="h-9" type="email" />
                       {warningFor('email') && <p className="text-xs mt-1" style={{ color: 'var(--tms-badge-orange)' }}>{warningFor('email')!.message} You can still save.</p>}
                     </Field>
+                    <Field label="Hire date (first day of work)" hint="owner operator settlements and PTO start from it">
+                      <Input id="driver-hire-date" {...register('hireDate')} placeholder="YYYY-MM-DD" className="h-9" type="date" data-testid="driver-hire-date" />
+                    </Field>
                   </div>
                 </div>
 
@@ -563,7 +578,6 @@ export function DriverDrawer({ open, driver: driverProp, onClose }: DriverDrawer
               <FormSection icon={<ShieldCheck size={15} />} title="Compliance" subtitle="Most of this comes from the driver's file" collapsible defaultOpen={false}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
                   <Field label="CDL Number"><Input {...register('cdl')} placeholder="CDL-A IL-8823901" className="h-9" /></Field>
-                  <Field label="Hire Date (first day of work; Ivan drivers earn PTO from it)"><Input {...register('hireDate')} placeholder="YYYY-MM-DD" className="h-9" type="date" /></Field>
                 </div>
 
                 {/* Derived, not entered. These used to be typed here AND set by uploading

@@ -58,7 +58,7 @@ vi.mock('./useDriverPaySettings', () => ({
   }),
 }))
 vi.mock('@/lib/apiClient', () => ({ driverTrailerFieldDeployed: () => true, createDriverPaySetting: (...a: unknown[]) => createDriverPaySetting(...(a as [])) }))
-vi.mock('@/features/drivers/DriverDrawer', () => ({ DriverDrawer: () => <div data-testid="drawer-stub" /> }))
+vi.mock('@/features/drivers/DriverDrawer', () => ({ DriverDrawer: ({ focusHireDate }: { focusHireDate?: boolean }) => <div data-testid="drawer-stub" data-focus-hire={focusHireDate ? 'yes' : 'no'} /> }))
 vi.mock('@/features/driver-pay/DriverPayForms', () => ({ SettingsModal: () => <div data-testid="amazon-pay-stub" /> }))
 vi.mock('@/features/driver-pay-box-trucks/BoxTruckPayForms', () => ({ SettingsModal: () => <div data-testid="box-pay-stub" /> }))
 vi.mock('@/features/owner-operator-pay/OwnerOperatorPayForms', () => ({ SettingsModal: () => <div data-testid="oo-pay-stub" /> }))
@@ -145,7 +145,7 @@ describe('Hire date (needed for every driver; PTO for Ivan drivers)', () => {
     await mount('/profiles/drivers/d3')
     expect(screen.getByText('Hire date needed for PTO')).toBeTruthy()
     fireEvent.click(screen.getByTestId('driver-add-hire-date'))
-    expect(screen.getByTestId('drawer-stub')).toBeTruthy()
+    expect(screen.getByTestId('drawer-stub').getAttribute('data-focus-hire')).toBe('yes')
   })
 
   it('a contractor with no hire date is flagged without the PTO wording', async () => {

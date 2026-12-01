@@ -50,6 +50,7 @@ export function DriverProfilePage() {
   const pay = useDriverPaySettings()
   const { availabilities } = useDriverAvailability()
   const [editing, setEditing] = useState(false)
+  const [focusHire, setFocusHire] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
 
   const rawTab = params.get('tab') as TabKey | null
@@ -205,7 +206,7 @@ export function DriverProfilePage() {
           {earnsPto(driver)
             ? <>PTO is counted from the hire date, so {driver.name.split(' ')[0]} has no PTO balance and no PTO in the driver app until it is filled in.</>
             : <>{driver.name.split(' ')[0]}'s file has no hire date (first day of work).</>}{' '}
-          <button type="button" className="pf-link" onClick={() => setEditing(true)} data-testid="driver-add-hire-date">Add hire date</button>
+          <button type="button" className="pf-link" onClick={() => { setFocusHire(true); setEditing(true) }} data-testid="driver-add-hire-date">Add hire date</button>
         </TmsAlert>
       ) : null}
 
@@ -392,7 +393,7 @@ export function DriverProfilePage() {
         </ProfileSection>
       )}
 
-      {editing ? <DriverDrawer open driver={driver} onClose={() => setEditing(false)} /> : null}
+      {editing ? <DriverDrawer open driver={driver} focusHireDate={focusHire} onClose={() => { setEditing(false); setFocusHire(false) }} /> : null}
       {payModal}
     </TmsScrollPage>
   )
