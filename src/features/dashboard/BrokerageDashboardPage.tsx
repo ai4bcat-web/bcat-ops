@@ -74,7 +74,7 @@ export function BrokerageSection() {
             </span>
           </div>
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <div role="group" aria-label="Range" style={{ display: 'flex', gap: 4, background: 'var(--tms-bg)', border: '1px solid var(--tms-border)', borderRadius: 9, padding: 3 }}>
+            <div role="group" aria-label="Range" className="dash-seg" style={{ display: 'flex', gap: 4, background: 'var(--tms-bg)', border: '1px solid var(--tms-border)', borderRadius: 9, padding: 3 }}>
               {PRESETS.map((p) => {
                 const on = p.key === presetKey
                 return (

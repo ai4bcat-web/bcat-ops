@@ -29,8 +29,6 @@ import { DeliveryToReviewCard } from './DeliveryToReviewCard'
 import { DashCard, DashChip, DashChips, Headline, SplitBar } from './DashCard'
 import { OpenLoadsStrip } from './OpenLoadsStrip'
 import { LaneMapCard } from './LaneMapCard'
-import { LoadStatusCard } from './LoadStatusCard'
-import { WeeklyVolumeCard } from './WeeklyVolumeCard'
 import { dashCents } from './dashFormat'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
@@ -327,12 +325,15 @@ export function DashboardPage() {
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
 
-            {/* Where loads went (map), where the work stands (status ring) and how busy each week was (bars). Counts only: no money. */}
-            {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+            {/* Where loads went (map) next to the local drivers revenue and cost share (Ryne 2026-12-01 replaced the status ring and weekly bars with it). The map is counts only; the cost share is internal money, same access as AR/AP. */}
+            {(hasPageAccess('loads') || hasPageAccess('tms') || isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
               <div className="dash-charts">
-                <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="lane-map"><LaneMapCard from={days.from} to={days.to} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
-                <div className="dash-cell"><LazyWidget enabled={kpiFinal} minHeight={250} label="load-status"><LoadStatusCard delivered={metrics ? metrics.totalLoads : null} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
-                <div className="dash-cell"><LazyWidget enabled={kpiFinal} minHeight={250} label="weekly-volume"><WeeklyVolumeCard /></LazyWidget></div>
+                {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+                  <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="lane-map"><LaneMapCard from={days.from} to={days.to} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
+                )}
+                {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
+                  <div className="dash-cell dash-cell-local"><LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
+                )}
               </div>
             )}
 
@@ -341,10 +342,6 @@ export function DashboardPage() {
               <LazyWidget enabled={kpiFinal} minHeight={78} label="open-loads-strip"><OpenLoadsStrip /></LazyWidget>
             )}
 
-            {/* Local drivers: revenue by month and the share spent on fuel, driver pay, insurance and maintenance (Ryne 2026-11-19). Internal money: same access as AR/AP. */}
-            {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-              <div className="dash-cell dash-cell-wide"><LazyWidget enabled={kpiFinal} minHeight={330} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
-            )}
           </div>
         </div>
 

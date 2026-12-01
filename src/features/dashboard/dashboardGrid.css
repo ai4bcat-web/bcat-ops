@@ -232,11 +232,13 @@
 .dash-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
 @container (min-width: 700px) and (max-width: 1039px) {
   .dash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-charts > .dash-cell-map { grid-column: 1 / -1; }
+  .dash-charts > .dash-cell-map, .dash-charts > .dash-cell-local { grid-column: 1 / -1; }
 }
 @container (min-width: 1040px) {
-  .dash-charts { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+  .dash-charts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .dash-charts > .dash-cell-local:first-child { grid-column: 1 / -1; }
 }
+.dash-pies { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 6px; }
 
 .dash-map { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .dash-map svg { max-height: 196px; }
@@ -348,3 +350,48 @@
 .dash-tiles .dash-card [data-testid='kpi-sparkline'] { position: absolute; right: 12px; top: 34px; width: 37%; }
 .dash-tiles .dash-card [data-testid='kpi-sparkline'] svg { max-height: 36px; }
 @container (max-width: 519px) { .dash-tiles .dash-card [data-testid='kpi-sparkline'] { width: 42%; } }
+
+/*
+ * Round 4 (Ryne 2026-12-01, "make sure all of these parts match the UI also"): the sections under the top block
+ * (Brokerage, Combined profit, Driver leaderboard, Per mile, Diesel, Compliance, Repairs) take the same card edge,
+ * small bold title, compact padding, segmented controls and table rows as the cards above. Those widgets size
+ * themselves inline, so these rules match the inline values and are scoped to .dash-page; content and behaviour are untouched.
+ */
+.dash-page .tms-card:not(.dash-card) { border: 1px solid var(--tms-border); border-radius: 14px; box-shadow: var(--tms-shadow); overflow: hidden; }
+.dash-page .tms-card.dash-card:not(:has(> .dash-card-body)) { padding: 10px 12px !important; gap: 5px; }
+.dash-page .tms-card.dash-card[data-testid='brokerage-month-chart'] { padding: 10px 8px 4px !important; }
+
+/* Titles: the bold 12.5px card title, 11px sub-lines. */
+.dash-page .tms-card:not(.dash-card) [style*='font-size: 14.5px'],
+.dash-page .tms-card.dash-card:not(:has(> .dash-card-body)) [style*='font-size: 14.5px'],
+.dash-page .tms-card.dash-card:not(:has(> .dash-card-body)) [style*='font-size: 14px'] { font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: -0.005em; }
+.dash-page [data-testid='brokerage-section'] > div { gap: 8px !important; }
+.dash-page [data-testid='brokerage-section'] h2 { font-size: 15px !important; font-weight: 800 !important; letter-spacing: -0.02em; }
+.dash-page [data-testid='brokerage-section'] [style*='font-size: 12.5px'],
+.dash-page .tms-card:not(.dash-card) [style*='font-size: 12.5px'] { font-size: 11.5px !important; }
+.dash-page .tms-card:not(.dash-card) [style*='font-size: 12px'] { font-size: 11px !important; }
+
+/* Headline figures in the lower cards: the same 26-28px as the tiles above. */
+.dash-page .tms-card:not(.dash-card) [style*='font-size: 30px'],
+.dash-page .tms-card:not(.dash-card) [style*='font-size: 28px'],
+.dash-page .tms-card.dash-card:not(:has(> .dash-card-body)) [style*='font-size: 26px'],
+.dash-page .tms-card.dash-card:not(:has(> .dash-card-body)) [style*='font-size: 24px'] { font-size: 24px !important; letter-spacing: -0.03em; }
+
+/* Padding on the pieces inside the wide cards (header rows, columns, bodies). */
+.dash-page .tms-card:not(.dash-card) > [style*='padding: 14px 20px'],
+.dash-page .tms-card:not(.dash-card) [style*='padding: 14px 20px'] { padding: 9px 12px !important; }
+.dash-page .tms-card:not(.dash-card)[style*='padding: 20px 20px 16px'] { padding: 10px 12px !important; gap: 6px !important; }
+.dash-page .tms-card:not(.dash-card) [style*='padding: 14px 12px 6px'] { padding: 8px 8px 4px !important; }
+
+/* Segmented controls (3/6/12 months, Profit/Revenue/Loads, Brokerage/Assets, week arrows): the same small rounded track as the band. */
+.dash-page [role='group'][aria-label]:not(.dash-range) { background: var(--tms-card) !important; border: 1px solid var(--tms-border) !important; border-radius: 999px !important; padding: 2px !important; gap: 2px !important; box-shadow: var(--tms-shadow); max-width: 100%; overflow-x: auto; }
+.dash-page [role='group'][aria-label]:not(.dash-range) button { padding: 3px 11px !important; border-radius: 999px !important; font-size: 11.5px !important; font-weight: 500; color: var(--tms-text-2) !important; background: transparent !important; box-shadow: none !important; white-space: nowrap; }
+.dash-page [role='group'][aria-label]:not(.dash-range) button[aria-pressed='true'],
+.dash-page [role='group'][aria-label]:not(.dash-range) button[aria-selected='true'] { background: var(--tms-primary) !important; color: var(--tms-on-primary) !important; font-weight: 600 !important; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--tms-primary) 60%, transparent) !important; }
+.dash-page [role='tablist'] { background: var(--tms-card) !important; border: 1px solid var(--tms-border) !important; border-radius: 999px !important; padding: 2px !important; gap: 2px !important; }
+.dash-page [role='tablist'] [role='tab'] { padding: 3px 11px !important; border-radius: 999px !important; font-size: 11.5px !important; }
+.dash-page [role='tablist'] [role='tab'][aria-selected='true'] { background: var(--tms-primary) !important; color: var(--tms-on-primary) !important; font-weight: 600; }
+
+/* Tables: small uppercase-free headers and tighter rows. */
+.dash-page .tms-card:not(.dash-card) table th { padding: 5px 10px !important; font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: 0.03em; color: var(--tms-muted) !important; background: color-mix(in srgb, var(--tms-text) 3%, var(--tms-card)) !important; }
+.dash-page .tms-card:not(.dash-card) table td { padding: 5px 10px !important; font-size: 12px !important; }
