@@ -4,20 +4,12 @@ import { Truck } from 'lucide-react'
 import { useProfitReview } from '@/hooks/useProfitReview'
 import { buildCostShare, pieSlices, SHARE_KEYS, type CostShareRow, type ShareKey } from '@/lib/localFleetCostShare'
 import { DashCard } from './DashCard'
+import { Donut } from './Donut'
 
 const MONTHS_BACK = 6
 const LABELS: Record<ShareKey, string> = { fuel: 'Fuel', driverPay: 'Driver pay', maintenance: 'Maintenance' }
 const COLORS: Record<ShareKey | 'leftover', string> = { fuel: 'var(--tms-chart-4)', driverPay: 'var(--tms-chart-6)', maintenance: 'var(--tms-chart-7)', leftover: 'var(--tms-chart-profit)' }
 const NO_COSTS_RING = 'var(--tms-chart-9)'
-const SLICE_TEXT = 'var(--tms-chart-label)'
-
-/** Pie geometry in a 120 x 120 box: one filled circle, so it scales with its cell. */
-const CX = 60
-const RADIUS = 56
-/** Where a slice's percent sits, as a share of the radius from the centre. */
-const LABEL_RADIUS = 0.64
-/** A slice must take at least this share of the pie to carry its percent. */
-const MIN_LABEL_FRACTION = 0.09
 
 const money0 = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
 const pctText = (n: number | null) => (n == null ? '—' : `${n.toFixed(1)}%`)
@@ -29,51 +21,21 @@ function describe(r: CostShareRow): string {
   return `${r.month}${r.partial ? ' to date' : ''}: ${money0(r.revenue)} revenue. ${parts}. ${r.overRevenue ? 'Costs are over revenue' : `Profit ${pctText(r.leftoverPct)}`}.`
 }
 
-/** SVG path for one pie slice from angle a0 to a1 (turns, 0 at 12 o'clock, clockwise). */
-function slicePath(a0: number, a1: number): string {
-  const pt = (t: number) => [CX + RADIUS * Math.sin(t * 2 * Math.PI), CX - RADIUS * Math.cos(t * 2 * Math.PI)]
-  const [x0, y0] = pt(a0)
-  const [x1, y1] = pt(a1)
-  return `M ${CX} ${CX} L ${x0.toFixed(3)} ${y0.toFixed(3)} A ${RADIUS} ${RADIUS} 0 ${a1 - a0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(3)} ${y1.toFixed(3)} Z`
-}
-
-/** One month's pie: the three controllable costs and the profit left, drawn to scale. */
+/** One month's ring: the three controllable costs and the profit left, drawn to scale, with the profit share at the centre. */
 function MonthPie({ row }: { row: CostShareRow }) {
-  const slices = pieSlices(row)
-  const opacity = row.partial ? 0.78 : 1
-  let start = 0
-  const arcs = slices.map((s) => {
-    const arc = { ...s, start }
-    start += s.fraction
-    return arc
-  })
+  const slices = pieSlices(row).map((s) => ({ key: s.key, value: s.fraction, color: COLORS[s.key] }))
+  const center = row.noCosts
+    ? { big: '—', sub: 'no costs' }
+    : row.overRevenue
+      ? { big: pctWhole(row.controllablePct), sub: 'costs' }
+      : { big: pctWhole(row.leftoverPct), sub: 'profit' }
   return (
-    <svg viewBox="0 0 120 120" role="img" aria-label={describe(row)} style={{ width: '100%', maxWidth: 150, height: 'auto', display: 'block', margin: '0 auto' }}>
-      {slices.length === 0 ? (
-        <circle cx={CX} cy={CX} r={RADIUS} fill={NO_COSTS_RING} fillOpacity={0.45} />
-      ) : (
-        arcs.map((a) => {
-          const mid = (a.start + a.fraction / 2) * 2 * Math.PI
-          const showLabel = a.fraction >= MIN_LABEL_FRACTION
-          const pct = a.key === 'leftover' ? row.leftoverPct : row.pct[a.key]
-          const fillOpacity = opacity
-          return (
-            <g key={a.key}>
-              {a.fraction >= 0.9999 ? (
-                <circle cx={CX} cy={CX} r={RADIUS} fill={COLORS[a.key]} fillOpacity={fillOpacity} stroke="var(--tms-card)" strokeWidth={1.5} />
-              ) : (
-                <path d={slicePath(a.start, a.start + a.fraction)} fill={COLORS[a.key]} fillOpacity={fillOpacity} stroke="var(--tms-card)" strokeWidth={1.5} strokeLinejoin="round" />
-              )}
-              {showLabel && (
-                <text x={CX + RADIUS * LABEL_RADIUS * Math.sin(mid)} y={CX - RADIUS * LABEL_RADIUS * Math.cos(mid)} textAnchor="middle" dominantBaseline="central" fontSize={10.5} fontWeight={700} fill={SLICE_TEXT} style={{ fontVariantNumeric: 'tabular-nums', pointerEvents: 'none' }}>
-                  {row.overRevenue ? `${Math.round(a.fraction * 100)}%` : pctWhole(pct)}
-                </text>
-              )}
-            </g>
-          )
-        })
-      )}
-    </svg>
+    <div style={{ display: 'flex', justifyContent: 'center' }}>
+      <Donut size={100} slices={slices} label={describe(row)} track={NO_COSTS_RING} opacity={row.partial ? 0.78 : 1}>
+        <span className="dash-donut-big dash-donut-big-sm">{center.big}</span>
+        <span className="dash-donut-sub">{center.sub}</span>
+      </Donut>
+    </div>
   )
 }
 
@@ -179,7 +141,7 @@ export function LocalFleetCostShareCard() {
       {loading && !hasData ? (
         <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5, color: 'var(--tms-muted)' }}>Loading…</div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(128px, 1fr))', gap: '14px 10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: '10px 8px' }}>
           {rows.map((r) => (
             <div
               key={r.key} data-testid={`fleet-pie-${r.key}`} tabIndex={0}

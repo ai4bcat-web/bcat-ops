@@ -177,7 +177,7 @@ export function DriverLeaderboardWidget() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Trophy size={16} style={{ color: 'var(--tms-primary)' }} />
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--tms-text)' }}>Driver leaderboard</div>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Driver leaderboard</div>
             <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>
               {offset === 0 ? 'This week' : offset === 1 ? 'Last week' : `${offset} weeks ago`} · hours for Ivan local, gross booked (every load delivering in the period, POD or not) for owner-operators and box truck
             </div>

@@ -50,10 +50,10 @@ export function DeliveryToReviewCard() {
   const maxDays = Math.max(1, ...shown.map((w) => w.avgDays ?? 0))
   const bars = shown.length < 2 ? null : (
     <div data-testid="review-lag-weeks" style={{ marginTop: 'auto' }}>
-      <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--tms-muted)', marginBottom: 6 }}>
+      <div style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--tms-muted)', marginBottom: 3 }}>
         Weekly average · days
       </div>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: 76 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 5, height: 46 }}>
         {shown.map((w, i) => {
           const last = i === shown.length - 1
           return (
@@ -68,7 +68,7 @@ export function DeliveryToReviewCard() {
               <div
                 style={{
                   borderRadius: 3,
-                  height: `${Math.max(6, Math.round(((w.avgDays ?? 0) / maxDays) * 48))}px`,
+                  height: `${Math.max(5, Math.round(((w.avgDays ?? 0) / maxDays) * 26))}px`,
                   background: last ? 'var(--tms-primary)' : 'var(--tms-muted)',
                   opacity: last ? 1 : 0.55,
                 }}

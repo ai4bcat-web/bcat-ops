@@ -164,7 +164,7 @@ export function DieselPriceWidget({ perTruck = false }: { perTruck?: boolean } =
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <Fuel size={16} style={{ color: 'var(--tms-primary)' }} />
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--tms-text)' }}>Diesel price{perTruck && truckId !== 'all' ? ` · #${equipment.find((e) => e.id === truckId)?.unitNumber ?? ''}` : ''}</div>
+            <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Diesel price{perTruck && truckId !== 'all' ? ` · #${equipment.find((e) => e.id === truckId)?.unitNumber ?? ''}` : ''}</div>
             <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>
               {truckId === 'all' ? 'Fleet average' : 'Truck average'} $/gal · last {view === 'week' ? WEEKS : MONTHS} {view}s{offset > 0 ? ' (history)' : ''}
             </div>
