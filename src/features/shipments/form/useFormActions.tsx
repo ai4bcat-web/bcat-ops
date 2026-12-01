@@ -18,7 +18,7 @@ import {
 } from '@/lib/apiClient'
 import { uploadShipmentDocument } from '@/lib/shipmentDocumentUpload'
 import type { CarrierRecord, ShipmentBundle, ShipmentDocumentType, TmsSettings } from '@/types/tms'
-import { financialPreview } from './mapping'
+import { financialPreview, toBookCarrierDraft } from './mapping'
 import { carrierSlotsOf, coveredCarrierBlock, emptyCarrierBlock, emptyCarrierRate, liveCarriers, type ShipmentFormValues } from './model'
 import { RateConDialog } from './RateConDialog'
 import { AddressDetailsDialog } from './AddressDetailsDialog'
@@ -151,6 +151,13 @@ export function useFormActions(o: {
     query: picked?.mcNumber ? picked.mcNumber.replace(/^MC/i, '') : (picked?.dotNumber ?? ''),
     rateCents: dialog === 'book' ? financialPreview(values, null, null).carrierTotalLhCents : 0,
   }
+  // The Rates section is the only place the carrier rate is typed: Cover reads the first carrier's pay from it.
+  // The line haul is what BOOK_CARRIER takes (runCover writes the accessorials after); the total is what the rep sees.
+  const preview = dialog === 'book' ? financialPreview(values, null, null) : null
+  const lineHaulCents = dialog === 'book' ? toBookCarrierDraft(values, 0).carrierRateCents ?? 0 : 0
+  const ratesFromForm = preview
+    ? { lineHaulCents, accessorialCents: Math.max(0, (preview.carriers[0]?.totalCents ?? lineHaulCents) - lineHaulCents) }
+    : undefined
   let node: ReactNode = null
   if (dialog === 'book' && bundle) {
     // Step AM ladder: directory carrier assigned straight away, otherwise an MCP lookup and invite.
@@ -160,6 +167,7 @@ export function useFormActions(o: {
         shipmentNumber={bundle.shipment.number}
         initialQuery={coverSeed.query}
         initialRateCents={coverSeed.rateCents}
+        ratesFromForm={ratesFromForm}
         onClose={close}
         onCovered={async (covered) => {
           track(covered)

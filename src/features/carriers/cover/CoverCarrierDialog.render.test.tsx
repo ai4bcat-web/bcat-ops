@@ -252,6 +252,27 @@ describe('CoverCarrierDialog', () => {
     await waitFor(() => expect(mocks.cover).toHaveBeenCalledWith(expect.objectContaining({ carrierId: 'car-1', carrierRateCents: 190_000 })))
   })
 
+  it('from the shipment form the carrier pay is read from the Rates section: shown read-only, no second rate field, assigned with its line haul', async () => {
+    mocks.carriers = [carrierRow({ status: 'ACTIVE', mcpStatus: 'ACCEPTABLE' })]
+    render(<MemoryRouter><CoverCarrierDialog shipmentId="shp-1" initialQuery="900001" ratesFromForm={{ lineHaulCents: 120_000, accessorialCents: 10_000 }} onClose={onClose} onCovered={onCovered} /></MemoryRouter>)
+    expect(await screen.findByTestId('cover-directory')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /carrier rate/i })).toBeNull()
+    expect(screen.getByTestId('cover-rate-total').textContent).toBe('$1,300.00')
+    expect(screen.getByTestId('cover-rate-from-rates').textContent).toMatch(/\$1,200\.00 line haul \+ \$100\.00 accessorials/)
+    fireEvent.click(screen.getByTestId('cover-assign'))
+    await waitFor(() => expect(mocks.cover).toHaveBeenCalledWith(expect.objectContaining({ carrierId: 'car-1', carrierRateCents: 120_000 })))
+  })
+
+  it('from the shipment form with no carrier rate in Rates it says to enter it there, offers no rate field, and will not assign', async () => {
+    mocks.carriers = [carrierRow({ status: 'ACTIVE', mcpStatus: 'ACCEPTABLE' })]
+    render(<MemoryRouter><CoverCarrierDialog shipmentId="shp-1" initialQuery="900001" ratesFromForm={{ lineHaulCents: 0, accessorialCents: 0 }} onClose={onClose} onCovered={onCovered} /></MemoryRouter>)
+    expect(await screen.findByTestId('cover-directory')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /carrier rate/i })).toBeNull()
+    expect(screen.getByTestId('cover-rate-missing').textContent).toMatch(/Rates section/)
+    expect((screen.getByTestId('cover-assign') as HTMLButtonElement).disabled).toBe(true)
+    expect(mocks.cover).not.toHaveBeenCalled()
+  })
+
   it('will not assign until a rate is entered', async () => {
     mocks.carriers = [carrierRow({ status: 'ACTIVE', mcpStatus: 'ACCEPTABLE' })]
     renderDialog()
