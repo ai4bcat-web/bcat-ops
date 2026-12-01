@@ -7,10 +7,12 @@ import type { CSSProperties, ReactNode } from 'react'
 
 const NUM: CSSProperties = { fontVariantNumeric: 'tabular-nums' }
 
-export function DashCard({ label, icon, hint, onOpen, testId, ariaBusy, children }: {
+export function DashCard({ label, icon, hint, accent, onOpen, testId, ariaBusy, children }: {
   label: string
   icon: ReactNode
   hint?: string
+  /** Colour of the icon tile (a CSS colour or token); the tile is tinted from it. Defaults to the primary blue. */
+  accent?: string
   onOpen?: () => void
   testId?: string
   ariaBusy?: boolean
@@ -28,16 +30,12 @@ export function DashCard({ label, icon, hint, onOpen, testId, ariaBusy, children
       data-testid={testId}
       aria-busy={ariaBusy || undefined}
       {...interactive}
-      style={{ minWidth: 0, height: '100%', boxSizing: 'border-box', overflow: 'hidden', cursor: onOpen ? 'pointer' : undefined }}
+      style={{ minWidth: 0, height: '100%', boxSizing: 'border-box', overflow: 'hidden', cursor: onOpen ? 'pointer' : undefined, ['--dash-accent' as string]: accent }}
     >
-      <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 10, height: '100%', boxSizing: 'border-box' }}>
+      <div className="dash-card-body" style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div title={hint} style={{ fontSize: 11.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--tms-muted)', lineHeight: 1.25 }}>
-            {label}
-          </div>
-          <div style={{ width: 28, height: 28, borderRadius: 8, flexShrink: 0, background: 'var(--tms-bg)', border: '1px solid var(--tms-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tms-text-2)' }}>
-            {icon}
-          </div>
+          <div className="dash-card-label" title={hint}>{label}</div>
+          <div className="dash-card-icon">{icon}</div>
         </div>
         {children}
       </div>
@@ -55,7 +53,7 @@ export function Headline({ value, delta, deltaDir = 'neutral', caption }: {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.1, color: 'var(--tms-text)', whiteSpace: 'nowrap', ...NUM }}>{value}</span>
+        <span className="dash-headline" style={{ whiteSpace: 'nowrap', ...NUM }}>{value}</span>
         {delta && <DeltaChip delta={delta} dir={deltaDir} />}
       </div>
       {caption && <div style={{ fontSize: 12.5, color: 'var(--tms-muted)', marginTop: 3 }}>{caption}</div>}
@@ -66,7 +64,7 @@ export function Headline({ value, delta, deltaDir = 'neutral', caption }: {
 export function DeltaChip({ delta, dir }: { delta: string; dir: 'up' | 'down' | 'neutral' }) {
   const color = dir === 'up' ? 'var(--tms-badge-green)' : dir === 'down' ? 'var(--tms-badge-red)' : 'var(--tms-text-2)'
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12, fontWeight: 600, color, whiteSpace: 'nowrap', padding: '1px 7px', borderRadius: 999, background: 'var(--tms-bg)', ...NUM }}>
+    <span className="dash-delta" style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 12.5, fontWeight: 700, color, whiteSpace: 'nowrap', padding: '2px 8px', borderRadius: 999, background: dir === 'neutral' ? 'var(--tms-bg)' : `color-mix(in srgb, ${color} 13%, transparent)`, ...NUM }}>
       {dir === 'up' ? '▲' : dir === 'down' ? '▼' : ''} {delta}
     </span>
   )
@@ -87,7 +85,7 @@ export function DashRow({ color, label, count, value }: { color: string; label: 
 }
 
 export function DashRows({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 'auto' }}>{children}</div>
+  return <div className="dash-rows" style={{ display: 'flex', flexDirection: 'column', marginTop: 'auto' }}>{children}</div>
 }
 
 /** The shape of a split at a glance. */
@@ -95,7 +93,7 @@ export function SplitBar({ parts }: { parts: { key: string; value: number; color
   const total = parts.reduce((s, p) => s + p.value, 0)
   if (total <= 0) return null
   return (
-    <div style={{ display: 'flex', height: 6, borderRadius: 999, overflow: 'hidden', background: 'var(--tms-bg)' }}>
+    <div style={{ display: 'flex', height: 8, borderRadius: 999, overflow: 'hidden', background: 'var(--tms-bg)' }}>
       {parts.filter((p) => p.value > 0).map((p) => (
         <div key={p.key} title={p.title} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />
       ))}

@@ -48,3 +48,54 @@
 .dash-card { border-radius: 14px; transition: box-shadow 0.15s ease, transform 0.15s ease; }
 .dash-card:hover { box-shadow: var(--tms-shadow-pop); }
 @media (prefers-reduced-motion: reduce) { .dash-card { transition: none; } }
+
+/*
+ * Dashboard skin (Ryne's mock, 2026-12-01): bold card titles, a tinted icon tile per card, big figures with a tinted
+ * delta chip, round white cards with a soft shadow, and a pill period switcher with a bright active pill.
+ * Everything is scoped to the dashboard's own classes; the shell, sidebar and other pages are untouched.
+ */
+.dash-card {
+  border-radius: 16px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tms-text) 6%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--tms-text) 18%, transparent);
+}
+.dash-card-label { font-size: 14.5px; font-weight: 700; line-height: 1.25; color: var(--tms-text); letter-spacing: -0.005em; }
+.dash-card-icon {
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--dash-accent, var(--tms-primary));
+  background: color-mix(in srgb, var(--dash-accent, var(--tms-primary)) 12%, var(--tms-card));
+  border: 1px solid color-mix(in srgb, var(--dash-accent, var(--tms-primary)) 22%, transparent);
+}
+.dash-headline { font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.08; color: var(--tms-text); }
+@container (max-width: 519px) { .dash-headline { font-size: 30px; } }
+
+/* Period switcher: a rounded track with one bright pill. */
+.dash-range { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--tms-card); border: 1px solid var(--tms-border); box-shadow: var(--tms-shadow); max-width: 100%; overflow-x: auto; }
+.dash-range-btn { padding: 6px 15px; border-radius: 999px; border: none; cursor: pointer; font-size: 13px; font-weight: 500; font-family: inherit; background: transparent; color: var(--tms-text-2); white-space: nowrap; }
+.dash-range-btn:hover { color: var(--tms-text); }
+.dash-range-btn[aria-pressed='true'] { background: var(--tms-primary); color: var(--tms-on-primary); font-weight: 600; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--tms-primary) 60%, transparent); }
+.dash-range-btn:focus-visible { outline: 2px solid var(--tms-primary); outline-offset: 2px; }
+.dash-page .tms-scroll-titles h1 { font-weight: 700; letter-spacing: -0.02em; }
+
+/*
+ * One-screen density (Ryne 2026-12-01: fit as much as possible on one screen, like the mock, ~1440x900): tight card
+ * padding, small sparklines, four tiles then four panels across on a desktop-width dashboard. Phones still stack.
+ */
+.dash-card-body { padding: 12px 14px; gap: 8px; }
+.dash-rows { gap: 4px; }
+.dash-card-icon { width: 28px; height: 28px; border-radius: 9px; }
+.dash-card-label { font-size: 13.5px; }
+.dash-stack, .dash-tiles, .dash-panels { gap: 12px; }
+.dash-tiles { grid-auto-rows: minmax(0, auto); }
+.dash-panels { grid-auto-rows: minmax(0, auto); }
+@container (min-width: 1040px) {
+  .dash-panels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .dash-panels > .dash-cell:last-child:nth-child(odd):not(.dash-cell-wide) { grid-column: auto; }
+  .dash-panels > .dash-cell-wide { grid-column: 1 / -1; }
+}
+@container (min-width: 700px) and (max-width: 1039px) {
+  .dash-panels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 1960px) {
+  .dash-panels { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
