@@ -31,7 +31,7 @@ function MonthPie({ row }: { row: CostShareRow }) {
       : { big: pctWhole(row.leftoverPct), sub: 'profit' }
   return (
     <div style={{ display: 'flex', justifyContent: 'center' }}>
-      <Donut size={100} slices={slices} label={describe(row)} track={NO_COSTS_RING} opacity={row.partial ? 0.78 : 1}>
+      <Donut size={88} slices={slices} label={describe(row)} track={NO_COSTS_RING} opacity={row.partial ? 0.78 : 1}>
         <span className="dash-donut-big dash-donut-big-sm">{center.big}</span>
         <span className="dash-donut-sub">{center.sub}</span>
       </Donut>
@@ -125,7 +125,7 @@ export function LocalFleetCostShareCard() {
 
   return (
     <DashCard label="Local drivers · revenue and cost share" icon={<Truck size={15} />} hint="One pie per month of local fleet revenue: fuel, driver pay and maintenance, and the profit left" testId="local-fleet-cost-share" ariaBusy={loading && !hasData}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', fontSize: 11.5, color: 'var(--tms-muted)', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '3px 12px', fontSize: 11, color: 'var(--tms-muted)', alignItems: 'center' }}>
         {SHARE_KEYS.map((k) => (
           <span key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
             <span style={{ width: 10, height: 10, borderRadius: 2, background: COLORS[k] }} />
@@ -141,7 +141,7 @@ export function LocalFleetCostShareCard() {
       {loading && !hasData ? (
         <div style={{ height: 180, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12.5, color: 'var(--tms-muted)' }}>Loading…</div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))', gap: '10px 8px' }}>
+        <div className="dash-pies">
           {rows.map((r) => (
             <div
               key={r.key} data-testid={`fleet-pie-${r.key}`} tabIndex={0}
