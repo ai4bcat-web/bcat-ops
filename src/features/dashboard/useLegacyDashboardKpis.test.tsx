@@ -22,6 +22,7 @@ vi.mock('@/hooks/useOpenInvoices', () => ({ useOpenInvoices: () => ({ invoices: 
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPageAccess: () => true }) }))
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
 vi.mock('./VendorApCard', () => ({ VendorApCard: () => null }))
+vi.mock('./OpenLoadsStrip', () => ({ OpenLoadsStrip: () => <div data-testid="widget-OpenLoadsStrip" /> }))
 vi.mock('./DeliveryToReviewCard', () => ({ DeliveryToReviewCard: () => <div data-testid="widget-DeliveryToReviewCard" /> }))
 vi.mock('./LocalFleetCostShareCard', () => ({ LocalFleetCostShareCard: () => <div data-testid="widget-LocalFleetCostShareCard" /> }))
 vi.mock('./YearProfitWidget', () => { return { YearProfitWidget: () => <div data-testid="widget-YearProfitWidget" /> } })

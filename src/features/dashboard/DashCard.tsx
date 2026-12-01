@@ -100,3 +100,38 @@ export function SplitBar({ parts }: { parts: { key: string; value: number; color
     </div>
   )
 }
+
+/** A compact breakdown cell for the top tiles: coloured dot and label over a bold figure, two to a row. */
+export function DashChip({ color, label, count, value }: { color: string; label: string; count?: number | null; value: ReactNode }) {
+  return (
+    <div className="dash-chip" style={{ minWidth: 0 }}>
+      <span className="dash-chip-label">
+        <span aria-hidden className="dash-chip-dot" style={{ background: color }} />
+        <span className="dash-chip-text">{label}</span>
+        {count != null && <span className="dash-chip-count">{count}</span>}
+      </span>
+      <span className="dash-chip-value" style={NUM}>{value}</span>
+    </div>
+  )
+}
+
+export function DashChips({ children }: { children: ReactNode }) {
+  return <div className="dash-chips">{children}</div>
+}
+
+/**
+ * One thin bar for "this much of that": a part drawn over its whole. Draws nothing when the whole is unknown or
+ * empty, or when the part is bigger than the whole (the figures would not be a share).
+ */
+export function ShareBar({ part, whole, color, label }: { part: number; whole: number; color: string; label: string }) {
+  if (!(whole > 0) || part < 0 || part > whole) return null
+  const pct = (part / whole) * 100
+  return (
+    <div className="dash-share" data-testid="dash-share-bar">
+      <div className="dash-share-track" role="img" aria-label={`${label}: ${pct.toFixed(0)}%`}>
+        <div className="dash-share-fill" style={{ width: `${Math.max(pct, part > 0 ? 2 : 0)}%`, background: color }} />
+      </div>
+      <div className="dash-share-label">{label} · {pct.toFixed(0)}%</div>
+    </div>
+  )
+}
