@@ -3,9 +3,9 @@ import { useId } from 'react'
 export interface TrendPoint { month: string; label: string; value: number; /** The month still in progress: drawn dashed with an open dot. */ partial?: boolean }
 
 const W = 220
-const H = 46
+const H = 30
 const PAD_X = 6
-const PAD_Y = 5
+const PAD_Y = 4
 
 /**
  * A month-over-month line for a KPI card: solid through finished months, dashed into the month in progress, an open
@@ -45,13 +45,13 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
           </linearGradient>
         </defs>
         {solidEnd >= 1 && <path d={area} fill={`url(#${gradId})`} stroke="none" />}
-        <path d={solid} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={solid} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
         {dashed && <path data-testid="kpi-sparkline-partial" d={dashed} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeDasharray="3 4" />}
         {xy.map(([px, py], i) => {
           const p = points[i]
           const isLast = i === last
           return (
-            <circle key={p.month} cx={px} cy={py} r={isLast ? 4 : 2.5} fill={isLast && p.partial ? 'var(--tms-card)' : color} stroke={color} strokeWidth={isLast ? 2 : 0}>
+            <circle key={p.month} cx={px} cy={py} r={isLast ? 3.2 : 2} fill={isLast && p.partial ? 'var(--tms-card)' : color} stroke={color} strokeWidth={isLast ? 2 : 0}>
               <title>{`${p.label}: ${format(p.value)}${p.partial ? ' so far (month in progress)' : ''}`}</title>
             </circle>
           )

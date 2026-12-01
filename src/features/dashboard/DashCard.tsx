@@ -56,7 +56,7 @@ export function Headline({ value, delta, deltaDir = 'neutral', caption }: {
         <span className="dash-headline" style={{ whiteSpace: 'nowrap', ...NUM }}>{value}</span>
         {delta && <DeltaChip delta={delta} dir={deltaDir} />}
       </div>
-      {caption && <div style={{ fontSize: 12.5, color: 'var(--tms-muted)', marginTop: 3 }}>{caption}</div>}
+      {caption && <div style={{ fontSize: 11.5, color: 'var(--tms-muted)', marginTop: 2 }}>{caption}</div>}
     </div>
   )
 }
@@ -74,12 +74,12 @@ export function DeltaChip({ delta, dir }: { delta: string; dir: 'up' | 'down' | 
 export function DashRow({ color, label, count, value }: { color: string; label: string; count?: number | null; value: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, minWidth: 0 }}>
-      <span style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 7, fontSize: 12.5, lineHeight: 1.35, color: 'var(--tms-text-2)', minWidth: 0 }}>
-        <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0, marginTop: 6 }} />
+      <span style={{ display: 'inline-flex', alignItems: 'flex-start', gap: 7, fontSize: 11.5, lineHeight: 1.3, color: 'var(--tms-text-2)', minWidth: 0 }}>
+        <span aria-hidden style={{ width: 7, height: 7, borderRadius: '50%', background: color, flexShrink: 0, marginTop: 5 }} />
         <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{label}</span>
-        {count != null && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--tms-muted)', flexShrink: 0 }}>{count}</span>}
+        {count != null && <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--tms-muted)', flexShrink: 0 }}>{count}</span>}
       </span>
-      <span style={{ fontSize: 13, lineHeight: 1.3, fontWeight: 600, color: 'var(--tms-text)', flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap', ...NUM }}>{value}</span>
+      <span style={{ fontSize: 12, lineHeight: 1.3, fontWeight: 600, color: 'var(--tms-text)', flexShrink: 0, textAlign: 'right', whiteSpace: 'nowrap', ...NUM }}>{value}</span>
     </div>
   )
 }
@@ -93,7 +93,7 @@ export function SplitBar({ parts }: { parts: { key: string; value: number; color
   const total = parts.reduce((s, p) => s + p.value, 0)
   if (total <= 0) return null
   return (
-    <div style={{ display: 'flex', height: 8, borderRadius: 999, overflow: 'hidden', background: 'var(--tms-bg)' }}>
+    <div style={{ display: 'flex', height: 5, borderRadius: 999, overflow: 'hidden', background: 'var(--tms-bg)' }}>
       {parts.filter((p) => p.value > 0).map((p) => (
         <div key={p.key} title={p.title} style={{ width: `${(p.value / total) * 100}%`, background: p.color }} />
       ))}

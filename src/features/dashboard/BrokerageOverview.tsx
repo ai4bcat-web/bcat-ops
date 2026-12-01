@@ -61,7 +61,7 @@ export function BrokerageOverview({ rows, current, loading, insights, same }: {
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)', gap: 14, alignItems: 'stretch' }}>
         <div className="tms-card dash-card" data-testid="brokerage-month-chart" style={{ padding: '14px 12px 6px', minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--tms-text)', padding: '0 8px 6px' }}>Revenue, expenses and profit by month</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tms-text)', padding: '0 8px 6px' }}>Revenue, expenses and profit by month</div>
           <ResponsiveContainer width="100%" height={isMobile ? 210 : 230}>
             <BarChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }} barGap={3} barCategoryGap="30%">
               <CartesianGrid stroke="var(--tms-chart-grid)" strokeDasharray="3 4" vertical={false} />
@@ -82,7 +82,7 @@ export function BrokerageOverview({ rows, current, loading, insights, same }: {
         </div>
 
         <div className="tms-card dash-card" data-testid="brokerage-insights" style={{ padding: '14px 18px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 13, fontWeight: 600, color: 'var(--tms-text)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 14, fontWeight: 700, color: 'var(--tms-text)' }}>
             <Lightbulb size={14} style={{ color: 'var(--tms-text-2)' }} /> What stands out
           </div>
           {insights.length === 0 ? (

@@ -57,9 +57,9 @@
   --tms-gutter: 24px;
   --tms-pad: 20px;
   --tms-shell-gap: 16px;
-  --tms-sidebar-w: 248px;
-  --tms-sidebar-collapsed-w: 76px;
-  --tms-topbar-h: 56px;
+  --tms-sidebar-w: 216px;
+  --tms-sidebar-collapsed-w: 64px;
+  --tms-topbar-h: 48px;
   --tms-row-h: 44px;
   --tms-control-h: 40px;
 
@@ -156,6 +156,32 @@
   --tms-chart-profit: #4ade80;
   --tms-chart-axis: var(--tms-muted);
   --tms-chart-grid: var(--tms-border);
+
+  /* Dashboard lane map: navy land, light-blue lanes and glowing dots. */
+  --tms-map-land: #0c3a6f;
+  --tms-map-edge: rgba(130, 190, 255, 0.4);
+  --tms-map-arc: #7dd3fc;
+  --tms-map-dot: #38bdf8;
+  --tms-map-core: #e0f2fe;
+
+  /* Sidebar and top bar: the dashboard's navy in both themes, with light text and a bright blue active pill. */
+  --tms-nav-1: #021326;
+  --tms-nav-2: #08264e;
+  --tms-nav-text: #ffffff;
+  --tms-nav-text-2: #ffffff;
+  --tms-nav-muted: rgba(255, 255, 255, 0.66);
+  --tms-nav-border: rgba(148, 178, 220, 0.22);
+  --tms-nav-hover: rgba(148, 178, 220, 0.15);
+  --tms-nav-card: rgba(148, 178, 220, 0.1);
+  --tms-nav-surface: #0b2a52;
+  --tms-nav-field: rgba(4, 12, 28, 0.55);
+  --tms-nav-accent: #017de9;
+  --tms-nav-accent-2: #016cdc;
+  --tms-nav-accent-hover: #0a8bf5;
+  --tms-nav-on-accent: #ffffff;
+  --tms-nav-tint: rgba(30, 168, 243, 0.22);
+  --tms-nav-ink: #86d3fb;
+  --tms-nav-shadow: rgba(7, 19, 39, 0.55);
 }
 
 :root[data-tms-theme='dark'],
@@ -275,6 +301,30 @@
   --tms-chart-label: #111827;
   /* The profit slice of the local-fleet pies: a clear green that the near-black label reads on in both themes. */
   --tms-chart-profit: #4ade80;
+
+  --tms-map-land: #1b4f94;
+  --tms-map-edge: rgba(130, 190, 255, 0.3);
+  --tms-map-arc: #7dd3fc;
+  --tms-map-dot: #38bdf8;
+  --tms-map-core: #e0f2fe;
+
+  --tms-nav-1: #021326;
+  --tms-nav-2: #08264e;
+  --tms-nav-text: #ffffff;
+  --tms-nav-text-2: #ffffff;
+  --tms-nav-muted: rgba(255, 255, 255, 0.66);
+  --tms-nav-border: rgba(148, 178, 220, 0.2);
+  --tms-nav-hover: rgba(148, 178, 220, 0.15);
+  --tms-nav-card: rgba(148, 178, 220, 0.09);
+  --tms-nav-surface: #0b2a52;
+  --tms-nav-field: rgba(2, 8, 20, 0.6);
+  --tms-nav-accent: #017de9;
+  --tms-nav-accent-2: #016cdc;
+  --tms-nav-accent-hover: #0a8bf5;
+  --tms-nav-on-accent: #ffffff;
+  --tms-nav-tint: rgba(30, 168, 243, 0.22);
+  --tms-nav-ink: #86d3fb;
+  --tms-nav-shadow: rgba(0, 0, 0, 0.6);
 }
 
 /* ── shadcn bridge: ui/* utilities (bg-popover, text-muted-foreground, …) follow the TMS tokens ── */

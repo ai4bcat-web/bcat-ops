@@ -51,7 +51,7 @@ export function YearProfitWidget() {
         <div style={{ padding: '14px 20px', minWidth: isMobile ? undefined : 300, borderRight: isMobile ? 'none' : '1px solid var(--tms-border)', borderBottom: isMobile ? '1px solid var(--tms-border)' : 'none' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Wallet size={15} style={{ color: 'var(--tms-primary)' }} />
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--tms-text)' }}>Combined profit · {thisMonth ? `${thisMonth.month} ${now.getFullYear()}${thisMonth.partial ? ' to date' : ''}` : 'this month'}</span>
+            <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Combined profit · {thisMonth ? `${thisMonth.month} ${now.getFullYear()}${thisMonth.partial ? ' to date' : ''}` : 'this month'}</span>
           </div>
           <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.1, marginTop: 6, color: netColor(thisMonth?.total ?? 0), fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>{loading || !thisMonth ? '…' : money0(thisMonth.total)}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: '6px 16px', marginTop: 10, fontSize: 11.5 }}>

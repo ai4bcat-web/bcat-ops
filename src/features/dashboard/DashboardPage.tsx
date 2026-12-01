@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Package, DollarSign, CalendarClock,
@@ -17,6 +17,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { useAuth } from '@/hooks/useAuth'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useLegacyDashboardKpis, type DateRangeKey } from './useLegacyDashboardKpis'
+import { legacyWindow } from './legacyKpiMath'
 import { useBatoryApptCount } from './useBatoryApptCount'
 import { BrokerageSection } from './BrokerageDashboardPage'
 import { LazyWidget } from './LazyWidget'
@@ -27,6 +28,9 @@ import './dashboardGrid.css'
 import { DeliveryToReviewCard } from './DeliveryToReviewCard'
 import { DashCard, DashChip, DashChips, Headline, SplitBar } from './DashCard'
 import { OpenLoadsStrip } from './OpenLoadsStrip'
+import { LaneMapCard } from './LaneMapCard'
+import { LoadStatusCard } from './LoadStatusCard'
+import { WeeklyVolumeCard } from './WeeklyVolumeCard'
 import { dashCents } from './dashFormat'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
@@ -160,6 +164,11 @@ const RANGES: { value: DateRangeKey; label: string }[] = [
   { value: 'this-quarter', label: 'Quarter'    },
 ]
 
+/** How each period reads in a sentence: "Delivered this month", "picked up today". */
+const PERIOD_NAME: Record<DateRangeKey, string> = {
+  'today': 'Today', 'this-week': 'This week', 'this-month': 'This month', 'this-quarter': 'This quarter', 'this-year': 'This year',
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export function DashboardPage() {
@@ -171,6 +180,8 @@ export function DashboardPage() {
   const trend = useLegacyTrend()
   // Loads, Revenue and Broker covered count a load on the day it was delivered (the Finances rule); say so on each card.
   const compare = `${kpi.compareLabel} · by delivery date`
+  // The chart panels read the same days as the cards above them.
+  const days = useMemo(() => legacyWindow(rangeKey, new Date()), [rangeKey])
 
   const navigate = useNavigate()
   const { hasPageAccess, isAdmin } = useAuth()
@@ -237,7 +248,7 @@ export function DashboardPage() {
         </div>
       )}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
         {canAsk && askOpen && <AssistantChat />}
 
@@ -315,6 +326,15 @@ export function DashboardPage() {
               {/* Vendor (non-carrier) bills, next to carrier AP. */}
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
+
+            {/* Where loads went (map), where the work stands (status ring) and how busy each week was (bars). Counts only: no money. */}
+            {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+              <div className="dash-charts">
+                <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="lane-map"><LaneMapCard from={days.from} to={days.to} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
+                <div className="dash-cell"><LazyWidget enabled={kpiFinal} minHeight={250} label="load-status"><LoadStatusCard delivered={metrics ? metrics.totalLoads : null} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
+                <div className="dash-cell"><LazyWidget enabled={kpiFinal} minHeight={250} label="weekly-volume"><WeeklyVolumeCard /></LazyWidget></div>
+              </div>
+            )}
 
             {/* Open loads right now, by where each one is (the board's working set). Anyone who works loads. */}
             {(hasPageAccess('loads') || hasPageAccess('tms')) && (

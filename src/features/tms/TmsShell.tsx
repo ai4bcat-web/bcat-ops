@@ -20,6 +20,7 @@ import type { LucideIcon } from 'lucide-react'
 // Kit files are imported directly, never through `./kit`: the barrel re-exports TmsShell.
 import { TmsCountBadge } from './kit/TmsCountBadge'
 import { LifecycleTabs } from './LifecycleTabs'
+import { BcatTmsLogo } from './BcatTmsLogo'
 import { isPathActive } from './navActive'
 import { personName } from '@/lib/roles'
 import { SWITCHES_ON_HINT, pathIsDormant } from '@/lib/dormantPages'
@@ -569,6 +570,9 @@ export function TmsShell({
           }
         }}
       >
+        <Link to="/dashboard" className="tms-brand" aria-label="BCAT TMS home">
+          <BcatTmsLogo />
+        </Link>
         <div className="tms-sidebar-head">
           <CompanySwitcher companies={companies} company={company} collapsed={collapsed} onSelect={setCompany} />
           <button

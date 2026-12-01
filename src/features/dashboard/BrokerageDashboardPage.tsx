@@ -131,7 +131,7 @@ export function BrokerageSection() {
             <BrokerageOverview rows={byMonth} current={current} loading={data.state === 'loading'} insights={insights} same={same} />
 
             <section aria-label="By sales rep" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--tms-text)' }}>Who earns what</h3>
+              <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Who earns what</h3>
               {data.state === 'loading'
                 ? <div className="tms-card" aria-busy="true" style={{ minHeight: 160 }} />
                 : <BrokerageRepChart repMonths={data.repMonths} divisions={data.divisions} names={data.names} months={months} current={current} ready={repReady} own={own} />}

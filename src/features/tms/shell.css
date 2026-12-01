@@ -828,3 +828,127 @@
     padding: var(--tms-shell-gap);
   }
 }
+
+
+/* ── Navy shell (Ryne 2026-12-01: "make sure the nav bar matches the same colors") ─────────────────────────────
+ * The sidebar and the top bar are navy in both themes, like the dashboard's hero band. Everything inside them is
+ * already written against the --tms-* tokens, so this block re-points those tokens to light-on-navy values for
+ * the two surfaces only; the page content between them keeps the normal theme. Colour literals stay in theme.css.
+ */
+.tms-shell .tms-sidebar,
+.tms-shell .tms-topbar {
+  --tms-text: var(--tms-nav-text);
+  --tms-text-2: var(--tms-nav-text-2);
+  --tms-muted: var(--tms-nav-muted);
+  --tms-disabled: var(--tms-nav-muted);
+  --tms-border: var(--tms-nav-border);
+  --tms-surface: var(--tms-nav-card);
+  --tms-surface-hover: var(--tms-nav-hover);
+  --tms-card: var(--tms-nav-surface);
+  --tms-card-body: var(--tms-nav-surface);
+  --tms-bg-elevated: var(--tms-nav-surface);
+  --tms-input: var(--tms-nav-field);
+  --tms-field: var(--tms-nav-field);
+  --tms-input-border: var(--tms-nav-border);
+  --tms-primary: var(--tms-nav-accent);
+  --tms-primary-hover: var(--tms-nav-accent-hover);
+  --tms-on-primary: var(--tms-nav-on-accent);
+  --tms-primary-tint: var(--tms-nav-tint);
+  --tms-primary-ink: var(--tms-nav-ink);
+  --tms-shadow: 0 14px 34px -18px var(--tms-nav-shadow);
+  color: var(--tms-nav-text);
+}
+
+.tms-shell .tms-sidebar {
+  background: linear-gradient(180deg, var(--tms-nav-1) 0%, var(--tms-nav-2) 100%);
+  border-color: var(--tms-nav-border);
+}
+
+.tms-shell .tms-topbar {
+  background: linear-gradient(100deg, var(--tms-nav-1) 0%, var(--tms-nav-2) 100%);
+  border-color: var(--tms-nav-border);
+}
+
+/* The search box is a dark rounded pill, as in the mock. */
+.tms-shell .tms-search input {
+  border-radius: var(--tms-radius-pill);
+  padding-left: 38px;
+}
+.tms-shell .tms-search-icon { left: 14px; }
+
+/* Round icon buttons on the navy. */
+.tms-shell .tms-topbar .tms-icon-btn {
+  color: var(--tms-nav-text-2);
+  background: var(--tms-nav-card);
+  border-color: var(--tms-nav-border);
+}
+.tms-shell .tms-topbar .tms-icon-btn:hover {
+  color: var(--tms-nav-text);
+  background: var(--tms-nav-hover);
+}
+
+/* The nav rows: rounder, with the bright blue active pill. */
+.tms-shell .tms-nav-row { border-radius: 12px; }
+.tms-shell .tms-nav-row.tms-active {
+  background: linear-gradient(90deg, var(--tms-nav-accent), var(--tms-nav-accent-2));
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--tms-nav-accent) 70%, transparent);
+}
+
+/* Brand: the BCAT mark with TMS beside it, top of the sidebar. */
+.tms-shell .tms-brand {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 16px 16px 4px;
+  text-decoration: none;
+}
+.tms-shell .tms-brand-logo {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.tms-shell .tms-brand-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: 112px;
+  aspect-ratio: 1500 / 345;
+  overflow: hidden;
+}
+.tms-shell .tms-brand-mark img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  /* the mock's blue is a touch more vivid than the PNG's */
+  filter: saturate(1.45) brightness(1.04);
+}
+.tms-shell .tms-brand-tms {
+  color: var(--tms-nav-on-accent);
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 0.82;
+  letter-spacing: -0.01em;
+}
+
+@media (min-width: 901px) {
+  .tms-shell.tms-is-collapsed .tms-brand { justify-content: center; padding: 14px 6px 2px; }
+  .tms-shell.tms-is-collapsed .tms-brand-mark { width: 52px; }
+  .tms-shell.tms-is-collapsed .tms-brand-tms { display: none; }
+}
+
+/* ── Density: a narrower rail and lower rows (Ryne 2026-12-01: "make the cards smaller so we can fit more on the pages") ── */
+.tms-shell .tms-nav-row { min-height: 34px; padding: 0 9px; font-size: 13.5px; gap: 9px; }
+.tms-shell .tms-nav-caret { height: 34px; }
+.tms-shell .tms-nav-child { min-height: 28px; font-size: 12.5px; }
+.tms-shell .tms-section-head { margin: 4px 0 1px; padding: 4px 9px; font-size: 10.5px; }
+.tms-shell .tms-sidebar-head { padding: 8px 10px; }
+.tms-shell .tms-sidebar-scroll { padding: 2px 10px 8px; }
+.tms-shell .tms-brand { padding: 12px 14px 2px; }
+.tms-shell .tms-brand-mark { width: 92px; }
+.tms-shell .tms-brand-tms { font-size: 22px; }
+.tms-shell .tms-sidebar-foot { margin: 0 10px 10px; padding: 6px; gap: 4px; }
+.tms-shell .tms-logout { height: 28px; font-size: 12.5px; }
+@media (min-width: 901px) {
+  .tms-shell.tms-is-collapsed .tms-brand-mark { width: 50px; }
+}

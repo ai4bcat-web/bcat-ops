@@ -224,3 +224,127 @@
   .tms-shell .dash-page .tms-scroll-titles h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { .dash-hero-btn { transition: none; } }
+
+/*
+ * Round 3 (Ryne 2026-12-01): the mock's middle row (lane map, load status ring, weekly volume bars), donuts for the
+ * local-fleet cost share, and the same card shell on every section below the top block.
+ */
+.dash-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
+@container (min-width: 700px) and (max-width: 1039px) {
+  .dash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-charts > .dash-cell-map { grid-column: 1 / -1; }
+}
+@container (min-width: 1040px) {
+  .dash-charts { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+}
+
+.dash-map { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.dash-map svg { max-height: 196px; }
+.dash-map-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12.5px; color: var(--tms-muted); text-align: center; padding: 0 16px; }
+.dash-panel-note { margin-top: auto; font-size: 11.5px; line-height: 1.35; color: var(--tms-muted); }
+.dash-panel-wait { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 120px; font-size: 12.5px; color: var(--tms-muted); }
+
+.dash-donut { position: relative; flex: 0 0 auto; }
+.dash-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; line-height: 1.1; }
+.dash-donut-big { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; color: var(--tms-text); font-variant-numeric: tabular-nums; }
+.dash-donut-big-sm { font-size: 20px; }
+.dash-donut-sub { font-size: 10.5px; color: var(--tms-muted); margin-top: 1px; }
+
+.dash-status { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.dash-legend { list-style: none; margin: 0; padding: 0; flex: 1 1 150px; min-width: 150px; display: flex; flex-direction: column; gap: 5px; }
+.dash-legend-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 48px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tms-text-2); }
+.dash-legend-row[data-zero] { opacity: 0.55; }
+.dash-legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+.dash-legend-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-legend-n { font-weight: 700; color: var(--tms-text); font-variant-numeric: tabular-nums; text-align: right; }
+.dash-legend-pct { color: var(--tms-muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 11.5px; }
+
+.dash-bars { display: block; width: 100%; height: auto; max-height: 170px; }
+
+/* Every card below the top block takes the dashboard's shell: round, soft shadow, a hairline edge. */
+.dash-page .tms-card:not(.dash-card) {
+  border-radius: 16px;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--tms-text) 6%, transparent), 0 8px 24px -12px color-mix(in srgb, var(--tms-text) 18%, transparent);
+}
+.dash-page .tms-scroll-body h2 { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+
+/*
+ * Density (Ryne 2026-12-01, "this also looks really big. Make the cards smaller so we can fit more on the pages"):
+ * the mock's cards are ~90-110px tall. Smaller figures and padding, a short navy band, inline breakdown chips,
+ * low sparklines and tighter gaps, so the band, both KPI rows, the chart row and the open-loads strip share one screen.
+ * This block comes last on purpose: it overrides the sizes above and nothing else.
+ */
+.tms-shell .tms-scroll-page.dash-page .tms-scroll-top { padding: 10px 16px 32px; margin-bottom: -26px; border-radius: 14px; }
+.tms-shell .dash-page .tms-scroll-titles h1 { font-size: 21px; letter-spacing: -0.025em; }
+.tms-shell .dash-page .tms-scroll-subtitle { font-size: 12px; margin-top: 1px; }
+.dash-page .dash-range-btn { padding: 4px 12px; font-size: 12px; }
+.dash-page .dash-range { padding: 2px; }
+.dash-hero-btn { padding: 4px 11px; font-size: 11.5px; }
+.dash-asof { font-size: 11px; }
+
+.dash-stack, .dash-tiles, .dash-panels, .dash-charts { gap: 10px; }
+.dash-card { border-radius: 14px; }
+.dash-card-body { padding: 9px 12px; gap: 5px; }
+.dash-card-label { font-size: 12.5px; }
+.dash-card-icon { width: 26px; height: 26px; border-radius: 8px; }
+.dash-card-icon svg { width: 14px; height: 14px; }
+.dash-headline { font-size: 28px; letter-spacing: -0.03em; }
+.dash-panels .dash-headline { font-size: 26px; }
+@container (max-width: 519px) { .dash-headline { font-size: 28px; } }
+.dash-delta { font-size: 11px !important; padding: 1px 7px !important; }
+.dash-tiles .dash-card { border-top-width: 2px; }
+
+/* Breakdowns: small inline chips instead of boxes. */
+.dash-chips { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 0; }
+.dash-chip { flex-direction: row; align-items: baseline; gap: 5px; padding: 0; background: none; border-radius: 0; }
+.dash-chip-label { font-size: 11px; }
+.dash-chip-dot { width: 6px; height: 6px; }
+.dash-chip-value { font-size: 12px; }
+.dash-watermark { display: none; }
+
+/* Sparklines: low, and no month captions (the dots keep their hover text). */
+.dash-tiles [data-testid='kpi-sparkline'] > div:last-child { display: none !important; }
+.dash-tiles [data-testid='kpi-sparkline'] svg { max-height: 30px; }
+
+/* Panels: tighter rows and sub-lines. */
+.dash-rows { gap: 2px; }
+.dash-share-track { height: 5px; }
+.dash-share-label { font-size: 10.5px; }
+.dash-fold { padding-top: 4px; }
+.dash-fold-summary { font-size: 11px; }
+
+/* The open-loads strip. */
+.dash-strip { gap: 10px; }
+.dash-strip-total, .dash-strip-tile { padding: 7px 12px; gap: 10px; border-radius: 14px; }
+.dash-strip-icon, .dash-strip-total-icon { width: 32px; height: 32px; border-radius: 10px; }
+.dash-strip-icon svg, .dash-strip-total-icon svg { width: 17px; height: 17px; }
+.dash-strip-total-value { font-size: 24px; }
+.dash-strip-total-label { font-size: 11px; margin-top: 1px; }
+.dash-strip-label { font-size: 11.5px; }
+.dash-strip-value { font-size: 20px; }
+
+/* The chart row. */
+.dash-map svg { max-height: 150px; }
+.dash-status { gap: 10px; }
+.dash-donut-big { font-size: 22px; }
+.dash-donut-big-sm { font-size: 17px; }
+.dash-donut-sub { font-size: 9.5px; }
+.dash-legend { gap: 2px; flex-basis: 130px; min-width: 130px; }
+.dash-legend-row { font-size: 11.5px; gap: 6px; grid-template-columns: 8px minmax(0, 1fr) auto 42px; }
+.dash-legend-dot { width: 8px; height: 8px; }
+.dash-legend-pct { font-size: 10.5px; }
+.dash-panel-note { font-size: 10.5px; }
+.dash-bars { max-height: 128px; }
+.dash-panel-wait { min-height: 90px; }
+
+@media (max-width: 640px) {
+  .tms-shell .tms-scroll-page.dash-page .tms-scroll-top { padding: 10px 14px 28px; margin-bottom: -22px; }
+  .tms-shell .dash-page .tms-scroll-titles h1 { font-size: 20px; }
+}
+.dash-panels .dash-summary-rows { gap: 2px !important; }
+.dash-panels .dash-card [data-testid$='-body'] { gap: 6px !important; }
+
+/* Tiles: the trend line sits beside the headline, not under it. */
+.dash-tiles .dash-card [data-testid='kpi-sparkline'] { position: absolute; right: 12px; top: 34px; width: 37%; }
+.dash-tiles .dash-card [data-testid='kpi-sparkline'] svg { max-height: 36px; }
+@container (max-width: 519px) { .dash-tiles .dash-card [data-testid='kpi-sparkline'] { width: 42%; } }

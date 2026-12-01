@@ -70,7 +70,7 @@ export function RepairInvoicesWidget() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Wrench size={16} style={{ color: 'var(--tms-muted)' }} />
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--tms-text)' }}>Recent Repair Invoices</div>
+          <div style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Recent Repair Invoices</div>
         </div>
         {canMaintenance && (
           <button onClick={() => navigate('/maintenance')} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--tms-primary)', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontWeight: 500 }}>
