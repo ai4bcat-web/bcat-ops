@@ -425,6 +425,11 @@ describe('Overview division card', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Set tag…' }))
     fireEvent.change(await screen.findByLabelText('Division'), { target: { value: 'ASSETS' } })
     fireEvent.change(screen.getByLabelText('Subdivision'), { target: { value: 'BOX_TRUCK' } })
+    // The change waits on the typed word, whatever the shipment's status.
+    expect((screen.getByRole('button', { name: 'Set tag' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Type update to confirm'), { target: { value: 'updat' } })
+    expect((screen.getByRole('button', { name: 'Set tag' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Type update to confirm'), { target: { value: 'Update' } })
     fireEvent.click(screen.getByRole('button', { name: 'Set tag' }))
 
     await waitFor(() => expect(actions.onSetRevTag).toHaveBeenCalledWith({
