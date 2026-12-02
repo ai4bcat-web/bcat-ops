@@ -20,6 +20,7 @@ import { ctl, digitsOnly, disabledState, dollarText, issueFor, signedDigits } fr
 import { ColGroup, ColGroups, FieldGrid } from '../fieldGrid'
 import { LField } from '../sections/formControls'
 import { type CardProps, sliceOf } from './cardRegistry'
+import { ChangeDivision } from './ChangeDivision'
 import './cards.css'
 
 type Ship = ShipmentFormValues['ship']
@@ -127,6 +128,8 @@ export function FreightCard({ values, update, ctx, form }: CardProps) {
               <option key={r.division.id} value={r.division.code}>{`${'\u00a0\u00a0'.repeat(r.depth)}${r.division.name}`}</option>
             ))}
           </TmsSelect>
+          {/* A locked shipment (delivered, invoiced, closed…) can still be re-tagged after the fact, behind a typed confirmation. */}
+          {base.disabled && ctx.mode === 'edit' && ctx.bundle?.shipment && !ctx.locked.voided && <ChangeDivision ctx={ctx} />}
         </LField>
         <LField span={12} def={LABEL.shipping.shipmentType} error={err(LABEL.shipping.shipmentType.testId)} hint={typeLocked ? lockReason(ctx.locked, 'mode') : undefined}>
           <TmsSelect

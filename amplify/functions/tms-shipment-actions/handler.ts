@@ -3741,6 +3741,17 @@ async function pushReadyToReview(caller: Caller): Promise<Row> {
   return { checked, pushed }
 }
 
+/**
+ * Hand back the bundle after a division tag change, with every delivered load's lane sample re-stamped to the new division.
+ * Samples keep their own copy of the division (the dashboards read it first), so without this a re-tag after delivery
+ * left the old division in the rollups until some unrelated action touched the shipment.
+ */
+async function bundleAfterTag(shipmentId: string): Promise<Row> {
+  const bundle = (await readBundle(shipmentId)) as unknown as Row
+  await ensureDeliveredLaneSamples(quoteDeps, bundle as { loads?: Row[]; shipment?: Row | null; financials?: Row[] })
+  return bundle
+}
+
 /** SET_REV_TAG — a person says who earned this load, and the rules stop arguing. */
 async function setRevTag(input: Row, caller: Caller): Promise<Row> {
   const shipmentId = assertString(input.shipmentId, 'shipmentId')
@@ -3792,7 +3803,7 @@ async function setRevTag(input: Row, caller: Caller): Promise<Row> {
     to: tag,
     ...(newRep ? { salesRep: { from: currentRep, to: newRep } } : {}),
   })
-  return readBundle(shipmentId) as unknown as Row
+  return bundleAfterTag(shipmentId)
 }
 
 /** CLEAR_REV_TAG — back to whatever the rules say, as of right now. */
@@ -3806,7 +3817,7 @@ async function clearRevTag(input: Row, caller: Caller): Promise<Row> {
     from: { revDivision: shipment.revDivision ?? null, revSubdivision: shipment.revSubdivision ?? null },
     to: { revDivision: patch.revDivision ?? null, revSubdivision: patch.revSubdivision ?? null },
   })
-  return readBundle(shipmentId) as unknown as Row
+  return bundleAfterTag(shipmentId)
 }
 
 /**
@@ -3827,7 +3838,7 @@ async function resolveRevTag(input: Row, caller: Caller): Promise<Row> {
     from: { revDivision: shipment.revDivision ?? null, revSubdivision: shipment.revSubdivision ?? null },
     to: { revDivision: patch.revDivision ?? null, revSubdivision: patch.revSubdivision ?? null },
   })
-  return readBundle(shipmentId) as unknown as Row
+  return bundleAfterTag(shipmentId)
 }
 
 /**

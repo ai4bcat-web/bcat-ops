@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { RepPicker } from '@/components/RepPicker'
 import { listOwnershipDivisions, listOwnershipRules } from '@/lib/apiClient'
-import { TmsButton, TmsCard, TmsDialog, TmsField, TmsSelect } from '@/features/tms/kit'
+import { TmsButton, TmsCard, TmsDialog, TmsField, TmsInput, TmsSelect } from '@/features/tms/kit'
 import type { OwnershipDivisionRecord, OwnershipRuleRecord, ShipmentRecord } from '@/types/tms'
 
 export interface DivisionCardProps {
@@ -120,7 +120,10 @@ export function DivisionCard({ shipment, canTag, busy, onSetRevTag, onClearRevTa
   )
 }
 
-function SetTagDialog({ divisions, currentDivision, currentSubdivision, busy, onClose, onConfirm }: {
+/** The word that must be typed before a division change goes through (Ryne 2026-12-02). */
+export const DIVISION_CONFIRM_WORD = 'update'
+
+export function SetTagDialog({ divisions, currentDivision, currentSubdivision, busy, onClose, onConfirm }: {
   divisions: OwnershipDivisionRecord[]
   currentDivision: string
   currentSubdivision: string
@@ -130,6 +133,8 @@ function SetTagDialog({ divisions, currentDivision, currentSubdivision, busy, on
 }) {
   const [divisionCode, setDivisionCode] = useState(currentDivision)
   const [subdivisionCode, setSubdivisionCode] = useState(currentSubdivision)
+  const [typed, setTyped] = useState('')
+  const confirmed = typed.trim().toLowerCase() === DIVISION_CONFIRM_WORD
 
   const active = divisions.filter((d) => d.active)
   const top = active.filter((d) => !d.parentId).sort((a, b) => a.sortOrder - b.sortOrder)
@@ -143,13 +148,13 @@ function SetTagDialog({ divisions, currentDivision, currentSubdivision, busy, on
       open
       onOpenChange={(open) => { if (!open) onClose() }}
       title="Set the division tag"
-      description="A hand tag beats the ownership rules and survives a carrier or driver change."
+      description="A hand tag beats the ownership rules and survives a carrier or driver change. It applies at any status, and the shipment, its loads, the rep and the dashboards follow it."
       footer={
         <>
           <TmsButton variant="ghost" onClick={onClose} disabled={busy}>Cancel</TmsButton>
           <TmsButton
             variant="primary"
-            disabled={busy || !divisionCode}
+            disabled={busy || !divisionCode || !confirmed}
             onClick={() => {
               if (!divisionCode) { toast.error('Pick a division.'); return }
               void onConfirm({ divisionCode, subdivisionCode: subdivisionCode || undefined })
@@ -181,6 +186,15 @@ function SetTagDialog({ divisions, currentDivision, currentSubdivision, busy, on
             <option value="">{children.length === 0 ? '— none —' : '— whole division —'}</option>
             {children.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
           </TmsSelect>
+        </TmsField>
+        <TmsField label={`Type ${DIVISION_CONFIRM_WORD} to confirm`}>
+          <TmsInput
+            aria-label="Type update to confirm"
+            value={typed}
+            autoComplete="off"
+            placeholder={DIVISION_CONFIRM_WORD}
+            onChange={(e) => setTyped(e.target.value)}
+          />
         </TmsField>
       </div>
     </TmsDialog>
