@@ -225,6 +225,59 @@ describe('uploadDocument', () => {
       }),
     ).rejects.toMatchObject({ status: 500, body: 'Invalid or corrupt pdf format' })
   })
+
+  describe('OTR "Index and length" 500 (PRO 20198 rate con from Trans-Soft)', () => {
+    const SUBSTRING_500 = "Index and length must refer to a location within the string. (Parameter 'length')"
+
+    async function realPdf(): Promise<Uint8Array> {
+      const { PDFDocument } = await import('pdf-lib')
+      const doc = await PDFDocument.create()
+      doc.addPage([612, 792])
+      return doc.save()
+    }
+
+    function clientReplying(replies: Response[], sent: Uint8Array[]): OtrClient {
+      return new OtrClient({
+        baseUrl: 'https://otr.test/CarrierTmsV3',
+        subscriptionKey: 'k', username: 'u', password: 'p',
+        fetchImpl: (async (url: unknown, init?: RequestInit) => {
+          if (String(url).endsWith('/auth/token')) {
+            return new Response(JSON.stringify({ access_token: 't', expires_in: 7200 }), { status: 200 })
+          }
+          sent.push(new Uint8Array(init?.body as Uint8Array))
+          return replies.shift() ?? new Response('{}', { status: 200 })
+        }) as unknown as typeof fetch,
+      })
+    }
+
+    it('retries once with a rebuilt PDF and succeeds', async () => {
+      const sent: Uint8Array[] = []
+      const client = clientReplying([new Response(SUBSTRING_500, { status: 500 }), new Response('{"message":"ok"}', { status: 200 })], sent)
+      const file = await realPdf()
+      await expect(
+        client.uploadDocument({ invoiceId: '1', docType: OTR_DOC_TYPE.RATE_CONFIRMATION, fileName: 'RateCon-1.pdf', contentType: 'application/pdf', file }),
+      ).resolves.toBeTruthy()
+      expect(sent).toHaveLength(2)
+    })
+
+    it('gives up after one retry and reports OTR\u2019s words', async () => {
+      const sent: Uint8Array[] = []
+      const client = clientReplying([new Response(SUBSTRING_500, { status: 500 }), new Response(SUBSTRING_500, { status: 500 })], sent)
+      await expect(
+        client.uploadDocument({ invoiceId: '1', docType: OTR_DOC_TYPE.RATE_CONFIRMATION, fileName: 'RateCon-1.pdf', contentType: 'application/pdf', file: await realPdf() }),
+      ).rejects.toMatchObject({ status: 500, body: SUBSTRING_500 })
+      expect(sent).toHaveLength(2)
+    })
+
+    it('reports the original failure when the PDF cannot be rebuilt', async () => {
+      const sent: Uint8Array[] = []
+      const client = clientReplying([new Response(SUBSTRING_500, { status: 500 })], sent)
+      await expect(
+        client.uploadDocument({ invoiceId: '1', docType: OTR_DOC_TYPE.POD, fileName: 'pod.pdf', contentType: 'application/pdf', file: PDF_BYTES }),
+      ).rejects.toMatchObject({ status: 500 })
+      expect(sent).toHaveLength(1)
+    })
+  })
 })
 
 /*
