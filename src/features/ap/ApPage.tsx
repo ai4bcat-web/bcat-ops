@@ -646,6 +646,7 @@ export function ApPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
       infos: payInfos,
       lines: apPaymentLines,
       onAddRemit: addRemitFor,
+      onResendRemit: (payment) => setDialog({ kind: 'remittance', payment }),
       verifyOnly: verifyOnlyPaid,
       verifyCount: settled.filter(isVerifyPaymentBill).length,
       onVerifyOnly: setVerifyOnlyPaid,
@@ -2002,7 +2003,7 @@ function paidProText(bill: CarrierBillRecord): string {
   return pro ? `${pro}${bill.legSuffix ?? ''}` : '—'
 }
 
-function paidView({ banner, bills, facts, shared, months, range, counts, loading, onRange, verifyOnly, verifyCount, onVerifyOnly, infos, lines, onAddRemit, canSeeArchived, archivedCount, includeArchived, onIncludeArchived }: {
+function paidView({ banner, bills, facts, shared, months, range, counts, loading, onRange, verifyOnly, verifyCount, onVerifyOnly, infos, lines, onAddRemit, onResendRemit, canSeeArchived, archivedCount, includeArchived, onIncludeArchived }: {
   banner: ReactNode
   bills: CarrierBillRecord[]
   facts: BillFactsIndex
@@ -2021,6 +2022,8 @@ function paidView({ banner, bills, facts, shared, months, range, counts, loading
   /** The payment behind each paid bill, with how its remittance went. */
   lines: ReadonlyMap<string, BillPaymentLine>
   onAddRemit: (bill: CarrierBillRecord) => void
+  /** Resend (or send) the remittance for the payment that settled a bill: opens the remittance dialog. */
+  onResendRemit: (payment: ApPaymentRecord) => void
   /** Admins can bring back the bills paid outside BCAT Ops (archived) to look at them. */
   canSeeArchived: boolean
   archivedCount: number
@@ -2051,10 +2054,25 @@ function paidView({ banner, bills, facts, shared, months, range, counts, loading
     facetCol<CarrierBillRecord>('remittance', 'REMITTANCE', (bill) => (lines.has(bill.id) ? statusOf(bill).label : '—'), (bill) => {
       if (!lines.has(bill.id)) return <span className="tms-muted">—</span>
       const status = statusOf(bill)
-      return status.needsEmail
-        ? <button type="button" className="tms-link whitespace-nowrap" onClick={() => onAddRemit(bill)}>No remit e-mail – add one</button>
-        : <TmsBadge tone={status.tone} title={status.title}>{status.label}</TmsBadge>
-    }, { extraPx: 40 }),
+      if (status.needsEmail) return <button type="button" className="tms-link whitespace-nowrap" onClick={() => onAddRemit(bill)}>No remit e-mail – add one</button>
+      const payment = lines.get(bill.id)?.payment
+      // Resend (or send, when it never went): opens the same remittance dialog as Payments & credits, for the payment that settled this bill.
+      return (
+        <span className="flex items-center gap-1.5 whitespace-nowrap">
+          <TmsBadge tone={status.tone} title={status.title}>{status.label}</TmsBadge>
+          {payment && (
+            <button
+              type="button"
+              className="tms-link text-xs"
+              aria-label={`${status.tone === 'green' || status.label.startsWith('Marked') ? 'Resend' : 'Send'} remittance for ${paidBillLabel(bill)}`}
+              onClick={() => onResendRemit(payment)}
+            >
+              {status.tone === 'green' || status.label.startsWith('Marked') ? 'Resend' : 'Send'}
+            </button>
+          )}
+        </span>
+      )
+    }, { extraPx: 90 }),
     moneyCol<CarrierBillRecord>('net', 'NET', (bill) => bill.netCents),
     moneyCol<CarrierBillRecord>('credits', 'CREDITS', (bill) => bill.creditedCents ?? 0, undefined, (bill) => !bill.creditedCents),
   ]

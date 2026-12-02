@@ -365,6 +365,8 @@ export interface BillPaymentLine {
   remittanceSentTo?: string | null
   remittanceSentCc?: string | null
   markedSentAt?: string | null
+  /** The payment itself, so the Paid tab can open the remittance dialog to resend it. */
+  payment?: ApPaymentRecord
 }
 
 /** The latest live payment applied to each bill: its method and check/ref #. */
@@ -384,6 +386,7 @@ export function billPaymentLines(payments: readonly ApPaymentRecord[]): Map<stri
         remittanceSentTo: p.remittanceSentTo ?? null,
         remittanceSentCc: p.remittanceSentCc ?? null,
         markedSentAt: p.markedSentAt ?? null,
+        payment: p,
       })
     }
   }

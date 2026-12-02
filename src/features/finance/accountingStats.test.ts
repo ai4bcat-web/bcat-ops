@@ -147,6 +147,8 @@ describe('AP payment method', () => {
       { id: 'c', kind: 'PAYMENT', paidAt: '2026-11-04T12:00:00Z', method: 'ACH', reversedByPaymentId: 'r', applications: [{ billId: 'y', amountCents: 5 }] },
     ] as never)
     expect(lines.get('x')).toMatchObject({ method: 'CHECK', reference: '77' })
+    // The payment itself rides along so the Paid tab can open the remittance dialog to resend it.
+    expect(lines.get('x')?.payment?.id).toBe('b')
     expect(lines.has('y')).toBe(false)
     const s = apPaidStats([bill({ id: 'x', paidCents: 15 }), bill({ id: 'z', paidCents: 4 })], new Map() as never, lines)
     expect([s.ach, s.check, s.other]).toEqual([{ count: 0, cents: 0 }, { count: 1, cents: 15 }, { count: 1, cents: 4 }])
