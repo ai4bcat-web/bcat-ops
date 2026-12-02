@@ -224,53 +224,36 @@ describe('TmsShell', () => {
     expect(onSearch).toHaveBeenCalledWith('BCAT1042')
   })
 
-  it('opens every page except Active shipments with the sidebar expanded; Active shipments is an icon rail that opens on hover', () => {
-    for (const path of ['/dashboard', '/tms/customers', '/tms/shipments/new']) {
+  it('opens every page with the sidebar expanded, hover does nothing, and only the toggle minimizes it (remembered)', () => {
+    window.localStorage.removeItem('tms:sidebar:minimized')
+    for (const path of ['/dashboard', '/tms/customers', '/tms/shipments', '/tms/shipments/new']) {
       const { unmount, container } = renderShell(path)
       expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
       expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-is-collapsed')
       expect(container.querySelector('.tms-shell')).toHaveClass('tms-rail-wide')
       unmount()
     }
-    const { container } = renderShell('/tms/shipments')
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-    expect(container.querySelector('.tms-shell')).toHaveClass('tms-is-collapsed')
-    expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-rail-wide')
-    fireEvent.mouseEnter(container.querySelector('.tms-sidebar') as Element)
-    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    const { container, unmount } = renderShell('/tms/shipments')
     fireEvent.mouseLeave(container.querySelector('.tms-sidebar') as Element)
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-  })
-
-  it('the toggle collapses an expanded page and pins open Active shipments', () => {
-    const { unmount } = renderShell('/tms/customers')
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-    unmount()
-    renderShell('/tms/shipments')
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
-    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
-  })
-
-  it('dense pages show the sidebar as an icon rail that opens on hover and closes on leave', () => {
-    const { container } = renderShell('/tms/shipments', undefined, { dense: true })
-    const shell = container.querySelector('.tms-shell') as HTMLElement
-    const sidebar = container.querySelector('.tms-sidebar') as HTMLElement
-    expect(shell).toHaveClass('tms-dense', 'tms-is-collapsed')
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-
-    fireEvent.mouseEnter(sidebar)
-    expect(shell).not.toHaveClass('tms-is-collapsed')
-    fireEvent.mouseLeave(sidebar)
-    expect(shell).toHaveClass('tms-is-collapsed')
-  })
-
-  it('a click on the rail button pins the full sidebar open on a dense page', () => {
-    const { container } = renderShell('/tms/shipments', undefined, { dense: true })
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-is-collapsed')
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
     expect(container.querySelector('.tms-shell')).toHaveClass('tms-is-collapsed')
+    fireEvent.mouseEnter(container.querySelector('.tms-sidebar') as Element)
+    expect(container.querySelector('.tms-shell')).toHaveClass('tms-is-collapsed')
+    unmount()
+    // Remembered on the next page.
+    const next = renderShell('/tms/customers')
+    expect(next.container.querySelector('.tms-shell')).toHaveClass('tms-is-collapsed')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(next.container.querySelector('.tms-shell')).not.toHaveClass('tms-is-collapsed')
+    window.localStorage.removeItem('tms:sidebar:minimized')
+  })
+
+  it('dense pages keep the full sidebar too', () => {
+    window.localStorage.removeItem('tms:sidebar:minimized')
+    const { container } = renderShell('/tms/shipments', undefined, { dense: true })
+    expect(container.querySelector('.tms-shell')).toHaveClass('tms-dense', 'tms-rail-wide')
+    expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-is-collapsed')
   })
 
   it('flips the page theme from the toggle and remembers it across a remount', () => {
