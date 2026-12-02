@@ -42,6 +42,7 @@ import { threadKeyFor } from '../../../src/lib/shipmentThread'
 import { stopForDriverStatus, type DriverStatusKey } from '../../../src/lib/driverStatusStop'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { etaToStop } from '../../../src/lib/trackingEta'
+import { TRACKING_CALL_LINE } from '../../../src/lib/trackingPhone'
 import { buildTimeline, lastKnownPosition, thinPositions, trackingWindow, type TrackPosition } from '../../../src/lib/trackingTimeline'
 import { carrierUploadView, portalUploadAllowed, uploadLinkUsable } from '../../../src/lib/uploadPortal'
 import { liveLinkStatuses, planResponse } from './quotes'
@@ -708,7 +709,7 @@ async function pingRoute(token: string, event: FnUrlEvent) {
     return reply(429, { error: 'Thanks — your location is already in. Tap again in a minute.' })
   }
   if ((link.pingCount ?? 0) >= MAX_LINK_PINGS) {
-    return reply(429, { error: 'This link has sent all the updates it can. Call dispatch.' })
+    return reply(429, { error: `This link has sent all the updates it can. ${TRACKING_CALL_LINE}` })
   }
 
   const nowIso = new Date(now).toISOString()

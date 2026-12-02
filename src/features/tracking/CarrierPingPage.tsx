@@ -1,3 +1,4 @@
+import { TRACKING_PHONE_DISPLAY, TRACKING_PHONE_TEL } from '@/lib/trackingPhone'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Navigation, Phone, Square } from 'lucide-react'
@@ -199,13 +200,13 @@ export function CarrierPingPage() {
       footer={
         <span className="tms-public-footer-line">
           <Phone size={14} />
-          {view?.contactPhone ? <a href={`tel:${view.contactPhone}`}>{view.contactPhone}</a> : 'Call BCAT dispatch at (224) 875-6477.'}
+          <span>Call BCAT tracking at <a href={`tel:${TRACKING_PHONE_TEL}`}>{TRACKING_PHONE_DISPLAY}</a>.</span>
         </span>
       }
     >
       {error ? (
         <TmsAlert tone="red">
-          {error.status === 404 ? 'This tracking link is no longer active. Call BCAT dispatch for a current one.' : error.message}
+          {error.status === 404 ? <>This tracking link is no longer active. Call BCAT tracking at {TRACKING_PHONE_DISPLAY} for a current one.</> : error.message}
         </TmsAlert>
       ) : view ? (
         <div className="tms-public-stack">
