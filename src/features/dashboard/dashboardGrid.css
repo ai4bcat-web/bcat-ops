@@ -232,15 +232,11 @@
 .dash-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: stretch; }
 @container (min-width: 700px) and (max-width: 1039px) {
   .dash-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .dash-charts > .dash-cell-map, .dash-charts > .dash-cell-local, .dash-charts > .dash-cell-board { grid-column: 1 / -1; }
+  .dash-charts > .dash-cell-map, .dash-charts > .dash-cell-local { grid-column: 1 / -1; }
 }
 @container (min-width: 1040px) {
   .dash-charts { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   .dash-charts > .dash-cell-local:first-child { grid-column: 1 / -1; }
-  /* Map beside the leaderboard (Ryne 2026-12-01); the local cost share is its own full-width row. */
-  .dash-charts-map-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .dash-charts-map-board > .dash-cell-board:first-child { grid-column: 1 / -1; }
-  .dash-charts-local { grid-template-columns: minmax(0, 1fr); }
 }
 .dash-pies { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 6px; }
 
