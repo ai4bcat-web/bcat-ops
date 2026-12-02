@@ -325,15 +325,16 @@ export function DashboardPage() {
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
 
-            {/* Where loads went (map) next to the local drivers revenue and cost share (Ryne 2026-12-01 replaced the status ring and weekly bars with it). The map is counts only; the cost share is internal money, same access as AR/AP. */}
-            {(hasPageAccess('loads') || hasPageAccess('tms') || isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-              <div className="dash-charts">
-                {(hasPageAccess('loads') || hasPageAccess('tms')) && (
-                  <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="lane-map"><LaneMapCard from={days.from} to={days.to} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
-                )}
-                {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-                  <div className="dash-cell dash-cell-local"><LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
-                )}
+            {/* Load activity by region (map) next to the driver leaderboard (Ryne 2026-12-01); the local drivers revenue and cost share sits on its own row below. The map is counts only; the cost share is internal money, same access as AR/AP. */}
+            <div className="dash-charts dash-charts-map-board">
+              {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+                <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="lane-map"><LaneMapCard from={days.from} to={days.to} periodName={PERIOD_NAME[rangeKey]} /></LazyWidget></div>
+              )}
+              <div className="dash-cell dash-cell-board"><LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget></div>
+            </div>
+            {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
+              <div className="dash-charts dash-charts-local">
+                <div className="dash-cell dash-cell-local"><LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
               </div>
             )}
 
@@ -350,9 +351,6 @@ export function DashboardPage() {
 
         {/* ── The year so far: combined profit, month over month by source ─── */}
         <LazyWidget enabled={kpiFinal} minHeight={320} label="year-profit"><YearProfitWidget /></LazyWidget>
-
-        {/* ── Driver leaderboard: hours (Ivan local), gross (owner-operators, box truck) ─ */}
-        <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
 
         {/* ── Current diesel price (fleet average, week-over-week) ──────────── */}
         <LazyWidget enabled={kpiFinal} minHeight={160} label="diesel-price"><DieselPriceWidget /></LazyWidget>
