@@ -1,3 +1,4 @@
+import { TRACKING_PHONE_DISPLAY, TRACKING_PHONE_TEL } from '@/lib/trackingPhone'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Truck, MapPin, Clock, Route } from 'lucide-react'
@@ -41,7 +42,7 @@ export function TrackPage() {
       subtitle="Live tracking"
       title={view ? `Truck ${view.unit}` : error ? 'Tracking' : 'Loading…'}
       width="md"
-      footer={<span>Questions? Call BCAT dispatch at (224) 875-6477.</span>}
+      footer={<span>Questions? Call BCAT tracking at <a href={`tel:${TRACKING_PHONE_TEL}`}>{TRACKING_PHONE_DISPLAY}</a>.</span>}
     >
       {error ? (
         <TmsAlert tone="red">

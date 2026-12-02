@@ -114,6 +114,15 @@ describe('CarrierPingPage', () => {
     expect(watchPosition).toHaveBeenCalledTimes(1)
   })
 
+  it('tells the driver to call BCAT tracking, whatever contact phone the link carries', async () => {
+    renderPage()
+    await loaded()
+    expect(screen.getByText(/Call BCAT tracking at/)).toBeTruthy()
+    const link = screen.getByRole('link', { name: '(847) 450-0899' })
+    expect(link.getAttribute('href')).toBe('tel:+18474500899')
+    expect(screen.queryByText(/875-6477/)).toBeNull()
+  })
+
   it('posts the first fix at once with consent, then no more often than the cadence', async () => {
     await startSharing()
     await emit(38.4, -92.1)
