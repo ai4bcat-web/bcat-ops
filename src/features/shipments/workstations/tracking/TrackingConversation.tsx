@@ -70,6 +70,10 @@ export interface TrackingConversationProps {
   lockChannel?: ComposerChannel
   /** SMS pane: where a text will land, resolved with the same rule the server uses. */
   smsTarget?: SmsTarget | null
+  /** E-mail pane: the ACTIVE carrier tracking link's URL, when one exists, so it can be pasted for the dispatcher to forward to their driver. */
+  trackingLinkUrl?: string | null
+  /** E-mail pane: makes a link when none exists yet (a copy link: nothing is texted). Reusing the live link matters: a new one cancels the old. */
+  onGetTrackingLink?: () => Promise<string>
   onSendMessage: (input: {
     channel: ComposerChannel
     to: string | null
@@ -429,10 +433,13 @@ export function TrackingConversation({
   filtersOff = false,
   lockChannel,
   smsTarget,
+  trackingLinkUrl,
+  onGetTrackingLink,
   onSendMessage,
   onRefresh,
 }: TrackingConversationProps) {
   const [busy, setBusy] = useState(false)
+  const [linkBusy, setLinkBusy] = useState(false)
   const [recipient, setRecipient] = useState<RecipientKey>('driver')
   const [channel, setChannel] = useState<ComposerChannel>('SMS')
   const [subject, setSubject] = useState('')
@@ -444,6 +451,22 @@ export function TrackingConversation({
   const mentionRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<HTMLDivElement>(null)
   const locked = lockChannel != null
+
+  // Paste the carrier tracking link into the e-mail for the dispatcher to forward to their driver. The live link is reused; one is made only when none exists.
+  const insertTrackingLink = async () => {
+    if (!onGetTrackingLink && !trackingLinkUrl) return
+    setLinkBusy(true)
+    try {
+      const url = trackingLinkUrl ?? (onGetTrackingLink ? await onGetTrackingLink() : '')
+      if (!url) return
+      const line = `Here is the tracking link for this load. Please forward it to your driver: they tap it once to share their location.\n${url}`
+      setBody((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n\n${line}` : line))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The tracking link could not be made')
+    } finally {
+      setLinkBusy(false)
+    }
+  }
 
   // Staff list for @mentions (polls every 5 min).
   const staff = useStaff(userName)
@@ -779,6 +802,17 @@ export function TrackingConversation({
               onClick={() => fileInputRef.current?.click()}
             >
               <Paperclip size={14} />
+            </TmsButton>
+            )}
+            {lockChannel === 'EMAIL' && (trackingLinkUrl || onGetTrackingLink) && (
+            <TmsButton
+              size="sm"
+              variant="ghost"
+              disabled={linkBusy}
+              title={trackingLinkUrl ? 'Paste the live tracking link so the dispatcher can send it to their driver' : 'Make a tracking link and paste it so the dispatcher can send it to their driver'}
+              onClick={() => { void insertTrackingLink() }}
+            >
+              <Link2 size={14} /> Tracking link
             </TmsButton>
             )}
             <input

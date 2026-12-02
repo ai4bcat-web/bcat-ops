@@ -14,7 +14,7 @@ import { useDriverPhones } from '@/hooks/useTruckConfigs'
 import { useLoadTracking } from '@/hooks/useLoadTracking'
 import { useAppStore } from '@/store/useAppStore'
 import {
-  getTmsSettings, listDivisions, listShipmentMessages, sendShipmentMessage, textDriver,
+  getTmsSettings, listDivisions, listShipmentMessages, sendShipmentMessage, sendTrackingLink, textDriver,
 } from '@/lib/apiClient'
 import { effectiveTrackingPrefs } from '@/lib/trackingPrefs'
 import { driverSmsTarget } from '@/lib/workPhone'
@@ -172,6 +172,12 @@ export function ShipmentTrackingView({ bundle, customer, catalog = [], actions, 
           <TrackingConversation
             lockChannel="EMAIL" conversationKey={shipment.id} messages={messages} userName={userName} bundle={bundle}
             driver={driverRecipient} dispatcher={dispatcherRecipient}
+            trackingLinkUrl={carrierLink ? `${window.location.origin}/track/l/${carrierLink.id}` : null}
+            onGetTrackingLink={loadCarrier ? async () => {
+              const r = await sendTrackingLink({ loadCarrierId: loadCarrier.id, via: 'COPY' })
+              void tracking.refresh()
+              return r.url
+            } : undefined}
             onSendMessage={send} onRefresh={refresh}
           />
         </div>
