@@ -14,6 +14,8 @@ import { ShipmentTrackingView } from './ShipmentTrackingView'
 const listShipmentMessages = vi.hoisted(() => vi.fn(async () => [] as ShipmentMessageRecord[]))
 const sendShipmentMessage = vi.hoisted(() => vi.fn(async () => ({ message: {} })))
 const listTruckConfigs = vi.hoisted(() => vi.fn(async () => [] as unknown[]))
+const listTrackingLinksByShipment = vi.hoisted(() => vi.fn(async () => [] as unknown[]))
+const sendTrackingLink = vi.hoisted(() => vi.fn(async () => ({ url: 'https://ops.test/track/l/NEWTOKEN' })))
 
 // The real apiClient builds its Amplify client on import; stub the client so nothing needs Amplify.configure().
 vi.mock('aws-amplify/data', () => ({ generateClient: () => ({ graphql: vi.fn(), models: {}, queries: {}, mutations: {} }) }))
@@ -25,7 +27,8 @@ vi.mock('@/lib/apiClient', async () => {
     getTmsSettings: vi.fn(async () => null),
     listDivisions: vi.fn(async () => []),
     listCheckCallsByLoad: vi.fn(async () => []),
-    listTrackingLinksByShipment: vi.fn(async () => []),
+    listTrackingLinksByShipment,
+    sendTrackingLink,
     listTruckPositions: vi.fn(async () => []),
     listLoadBreadcrumbs: vi.fn(async () => []),
     getLoadRoute: vi.fn(async () => ({ encoded: null, meters: null, seconds: null, source: 'NONE', cached: false, fetchedAt: null, waypoints: [], reason: null })),
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   invalidateLists()
   listShipmentMessages.mockResolvedValue([])
+  listTrackingLinksByShipment.mockResolvedValue([])
   listTruckConfigs.mockResolvedValue([{ truckId: 'T1', unitNumber: '12', phone: '+13125550100', phoneLabel: 'Cab phone', createdAt: '', updatedAt: '' }])
   useAppStore.setState({ drivers: [{ id: 'D1', name: 'John', phone: '+13125550199', assignedTruckId: 'T1' } as Driver] })
 })
@@ -118,6 +122,28 @@ describe('ShipmentTrackingView', () => {
     expect(sendShipmentMessage).toHaveBeenCalledWith(expect.objectContaining({
       channel: 'EMAIL', to: 'dee@carrier.test', subject: null, party: 'DISPATCHER',
     }))
+  })
+
+  it('pastes the link already sent to the driver into the e-mail, without making a new one', async () => {
+    listTrackingLinksByShipment.mockResolvedValue([
+      { id: 'LIVETOKEN', kind: 'CARRIER_PING', status: 'ACTIVE', shipmentId: 'S1', loadId: 'L1', loadCarrierId: 'C1' },
+    ])
+    renderView()
+    const pane = screen.getByTestId('pane-email')
+    fireEvent.click(await within(pane).findByRole('button', { name: /Tracking link/ }))
+    await waitFor(() => expect((within(pane).getByLabelText('E-mail body') as HTMLTextAreaElement).value).toContain('/track/l/LIVETOKEN'))
+    expect((within(pane).getByLabelText('E-mail body') as HTMLTextAreaElement).value).toMatch(/forward it to your driver/)
+    expect(sendTrackingLink).not.toHaveBeenCalled()
+  })
+
+  it('makes a copy link only when none exists yet, and pastes that', async () => {
+    renderView()
+    const pane = screen.getByTestId('pane-email')
+    fireEvent.change(within(pane).getByLabelText('E-mail body'), { target: { value: 'Hi' } })
+    fireEvent.click(await within(pane).findByRole('button', { name: /Tracking link/ }))
+    await waitFor(() => expect(sendTrackingLink).toHaveBeenCalledWith({ loadCarrierId: 'C1', via: 'COPY' }))
+    await waitFor(() => expect((within(pane).getByLabelText('E-mail body') as HTMLTextAreaElement).value).toContain('https://ops.test/track/l/NEWTOKEN'))
+    expect((within(pane).getByLabelText('E-mail body') as HTMLTextAreaElement).value.startsWith('Hi')).toBe(true)
   })
 
   it('shows both phones in the strip', async () => {
