@@ -325,7 +325,7 @@ export function DashboardPage() {
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
 
-            {/* Where loads went (map) next to the local drivers revenue and cost share (Ryne 2026-12-01 replaced the status ring and weekly bars with it). The map is counts only; the cost share is internal money, same access as AR/AP. */}
+            {/* Load activity by region (map) next to the local drivers revenue and cost share. The map is counts only; the cost share is internal money, same access as AR/AP. */}
             {(hasPageAccess('loads') || hasPageAccess('tms') || isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
               <div className="dash-charts">
                 {(hasPageAccess('loads') || hasPageAccess('tms')) && (
@@ -336,6 +336,9 @@ export function DashboardPage() {
                 )}
               </div>
             )}
+
+            {/* Driver leaderboard, full width, right under the map and cost share row (Ryne 2026-12-01): hours (Ivan local), gross (owner-operators, box truck). */}
+            <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
 
             {/* Open loads right now, by where each one is (the board's working set). Anyone who works loads. */}
             {(hasPageAccess('loads') || hasPageAccess('tms')) && (
@@ -350,9 +353,6 @@ export function DashboardPage() {
 
         {/* ── The year so far: combined profit, month over month by source ─── */}
         <LazyWidget enabled={kpiFinal} minHeight={320} label="year-profit"><YearProfitWidget /></LazyWidget>
-
-        {/* ── Driver leaderboard: hours (Ivan local), gross (owner-operators, box truck) ─ */}
-        <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
 
         {/* ── Current diesel price (fleet average, week-over-week) ──────────── */}
         <LazyWidget enabled={kpiFinal} minHeight={160} label="diesel-price"><DieselPriceWidget /></LazyWidget>

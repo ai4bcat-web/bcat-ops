@@ -473,11 +473,13 @@ export function TmsShell({
   aside,
   children,
 }: TmsShellProps) {
-  // Every page: the sidebar is an icon rail until the pointer or keyboard focus reaches it (it then opens over the page with full
-  // labels), or a click on the toggle pins it open. The page's left margin stays the rail's width either way.
+  // Every page except Active shipments: the sidebar is fully expanded and the page sits beside it (Ryne 2026-12-01). On Active shipments
+  // (the dense freight list) it is an icon rail until the pointer or keyboard focus reaches it (it then opens over the page with full
+  // labels). The toggle flips whichever state the page starts in; the page's left margin follows the expanded sidebar, or stays the rail's width.
+  const railDefaultOpen = activePath !== SHIPMENTS_PATH
   const [railHover, setRailHover] = useState(false)
-  const [railPinned, setRailPinned] = useState(false)
-  const railOpen = railHover || railPinned
+  const [railToggled, setRailToggled] = useState(false)
+  const railOpen = railHover || (railDefaultOpen !== railToggled)
   const collapsed = !railOpen
   // The phone drawer is open for one path only: navigating anywhere closes it without an effect.
   const [navOpenFor, setNavOpenFor] = useState<string | null>(null)
@@ -553,7 +555,7 @@ export function TmsShell({
 
   return (
     <div
-      className={`tms-shell${collapsed ? ' tms-is-collapsed' : ''}${fill ? ' tms-fill' : ''}${dense ? ' tms-dense' : ''}${dense && scrollMain ? ' tms-scroll-main' : ''} tms-hover-rail${navOpen ? ' tms-nav-open' : ''}`}
+      className={`tms-shell${collapsed ? ' tms-is-collapsed' : ''}${fill ? ' tms-fill' : ''}${dense ? ' tms-dense' : ''}${dense && scrollMain ? ' tms-scroll-main' : ''} tms-hover-rail${railDefaultOpen !== railToggled ? ' tms-rail-wide' : ''}${navOpen ? ' tms-nav-open' : ''}`}
     >
       <aside
         className="tms-sidebar"
@@ -565,7 +567,7 @@ export function TmsShell({
           if ((e.target as HTMLElement).closest('a')) {
             setNavOpen(false)
             setRailHover(false)
-            setRailPinned(false)
+            setRailToggled(false)
             menuBtnRef.current?.focus()
           }
         }}
@@ -580,7 +582,7 @@ export function TmsShell({
             className="tms-collapse-btn"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-expanded={!collapsed}
-            onClick={() => setRailPinned((v) => !v)}
+            onClick={() => setRailToggled((v) => !v)}
           >
             {collapsed ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
           </button>

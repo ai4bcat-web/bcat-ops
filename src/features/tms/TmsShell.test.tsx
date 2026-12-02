@@ -224,22 +224,30 @@ describe('TmsShell', () => {
     expect(onSearch).toHaveBeenCalledWith('BCAT1042')
   })
 
-  it('opens every page with the sidebar collapsed, and opens it on hover', () => {
-    for (const path of ['/tms/customers', '/tms/shipments', '/tms/shipments/new']) {
+  it('opens every page except Active shipments with the sidebar expanded; Active shipments is an icon rail that opens on hover', () => {
+    for (const path of ['/dashboard', '/tms/customers', '/tms/shipments/new']) {
       const { unmount, container } = renderShell(path)
-      expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-      expect(container.querySelector('.tms-shell')?.className).toContain('tms-is-collapsed')
-      // Hover (or keyboard focus) opens it over the page with full labels.
-      fireEvent.mouseEnter(container.querySelector('.tms-sidebar') as Element)
       expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
-      fireEvent.mouseLeave(container.querySelector('.tms-sidebar') as Element)
-      expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+      expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-is-collapsed')
+      expect(container.querySelector('.tms-shell')).toHaveClass('tms-rail-wide')
       unmount()
     }
+    const { container } = renderShell('/tms/shipments')
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    expect(container.querySelector('.tms-shell')).toHaveClass('tms-is-collapsed')
+    expect(container.querySelector('.tms-shell')).not.toHaveClass('tms-rail-wide')
+    fireEvent.mouseEnter(container.querySelector('.tms-sidebar') as Element)
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    fireEvent.mouseLeave(container.querySelector('.tms-sidebar') as Element)
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
   })
 
-  it('pins the sidebar open when the toggle is clicked', () => {
-    renderShell('/tms/customers')
+  it('the toggle collapses an expanded page and pins open Active shipments', () => {
+    const { unmount } = renderShell('/tms/customers')
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }))
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+    unmount()
+    renderShell('/tms/shipments')
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
   })
