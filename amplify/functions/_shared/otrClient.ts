@@ -15,6 +15,7 @@
  * happen — never inline at a call site.
  */
 
+import { rebuildPdf } from './rebuildPdf'
 import { buildMultipart } from './multipart'
 import { sniffDoc, withExt } from './sniffDoc'
 import { toAsciiSafePdf, wrapImageInPdf } from './asciiSafePdf'
@@ -774,6 +775,8 @@ export class OtrClient {
     sendEmail?: boolean
     /** Force the ASCII-safe rewrite on or off; defaults to the OTR_ASCII_SAFE_PDF env. */
     asciiSafe?: boolean
+    /** Set by the retry below: this file is already the rebuilt copy, so do not retry again. */
+    rebuilt?: boolean
   }): Promise<{ message: string; invoiceId: string }> {
     /*
      * A fresh, exactly-sized copy of the bytes.
@@ -934,6 +937,35 @@ export class OtrClient {
       body: body as unknown as BodyInit,
     })
     const text = await res.text()
+    /*
+     * OTR's PDF reader throws this .NET substring error on some PDFs that parse everywhere else (old PDF 1.3 files
+     * from TMS software such as Trans-Soft: PRO 20198's rate confirmation, 2026-12-02). A POD from the same load went
+     * through, so it is the file, not the request. Rebuild the PDF cleanly and send it once more.
+     */
+    if (
+      !res.ok &&
+      res.status === 500 &&
+      /Index and length must refer to a location within the string/i.test(text) &&
+      effective?.ext === 'pdf' &&
+      !opts.rebuilt
+    ) {
+      let rebuiltBytes: Uint8Array | null = null
+      try {
+        rebuiltBytes = await rebuildPdf(bytes)
+      } catch (e) {
+        console.warn('[otr] could not rebuild the PDF for a retry; reporting the original failure', {
+          message: e instanceof Error ? e.message : String(e),
+        })
+      }
+      if (rebuiltBytes) {
+        console.warn('[otr] OTR could not read the PDF; retrying with a rebuilt copy', {
+          fileName,
+          sourceBytes: bytes.byteLength,
+          rebuiltBytes: rebuiltBytes.byteLength,
+        })
+        return this.uploadDocument({ ...opts, file: rebuiltBytes, rebuilt: true })
+      }
+    }
     if (!res.ok) {
       throw new OtrError(
         res.status === 413
