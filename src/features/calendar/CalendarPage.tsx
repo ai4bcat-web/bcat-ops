@@ -205,12 +205,14 @@ export function CalendarPage() {
   })
 
   // ── Render ────────────────────────────────────────────────────────────────
+  const compactPhone = phone && view !== 'capacity'
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
 
       {/* ── Page header ────────────────────────────────────────────────────── */}
-      <div style={{
+      {/* A phone's Day drops it: the app bar already says Calendar, and the height belongs to the drivers. */}
+      {!compactPhone && <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: phone ? '10px 12px' : '14px 24px', borderBottom: '1px solid var(--tms-border)',
         background: 'var(--tms-card)', flexShrink: 0, gap: phone ? 8 : 16, flexWrap: 'wrap',
@@ -239,7 +241,7 @@ export function CalendarPage() {
             Driver Availability
           </button>
         </div>
-      </div>
+      </div>}
 
       {/* ── Toolbar ─────────────────────────────────────────────────────────── */}
       <CalendarToolbar
@@ -254,6 +256,14 @@ export function CalendarPage() {
         onVisibleDriversChange={setVisibleDrivers}
         phone={phone}
         capacityEnabled={capacityAllowed}
+        extra={compactPhone ? (
+          <button
+            onClick={() => setShowAvailModal(true)}
+            style={{ height: 40, padding: '0 12px', borderRadius: 6, border: '1px solid var(--tms-border)', background: 'var(--tms-bg)', color: 'var(--tms-text-2)', fontSize: 12, fontWeight: 500, cursor: 'pointer', flexShrink: 0, order: 7 }}
+          >
+            Availability
+          </button>
+        ) : null}
       />
 
       {/* ── Planner ─────────────────────────────────────────────────────────── */}

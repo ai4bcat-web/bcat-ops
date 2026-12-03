@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MobileLoadAgenda } from './MobileLoadAgenda'
-import type { Load } from '@/types'
+import type { Driver, Load } from '@/types'
 
 const load = (over: Partial<Load>): Load => ({ id: 'x', aljexId: '1', tmsId: '', pickupDriverId: null, deliveryDriverId: null, ...over }) as Load
 // Noon local, so the Chicago date is the date written.
@@ -26,5 +26,48 @@ describe('MobileLoadAgenda', () => {
   it('skips empty days for a month', () => {
     render(<MobileLoadAgenda loads={loads} drivers={[]} days={[day(16), day(17), day(18)]} skipEmptyDays />)
     expect(screen.getAllByTestId('calendar-list-day')).toHaveLength(2)
+  })
+})
+
+describe('MobileLoadAgenda grouped by driver', () => {
+  const drivers = [
+    { id: 'john', name: 'John Brittich', type: 'LOCAL', fleetGroup: 'IVAN' },
+    { id: 'jason', name: 'Jason Smith', type: 'LOCAL', fleetGroup: 'IVAN' },
+  ] as unknown as Driver[]
+  const on = (id: string, pro: string, hour: number, pickup: string | null, over: Partial<Load> = {}) => load({
+    id, aljexId: pro, pickupDriverId: pickup, deliveryDriverId: pickup,
+    pickupAppt: `2026-11-16T${hour}:00:00Z`, deliveryAppt: `2026-11-16T${hour + 2}:00:00Z`, ...over,
+  })
+  const blocks = () => screen.getAllByTestId('calendar-list-driver').map((b) => ({
+    driver: b.getAttribute('aria-label'),
+    rows: within(b).getAllByTestId('calendar-list-card').map((r) => r.textContent ?? ''),
+  }))
+
+  it('gives each driver one block with their loads numbered in the order worked', () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[
+      on('a', '20146', 12, 'john'), on('b', '20220', 13, 'jason'), on('c', '20300', 18, 'john'), on('d', '20400', 19, null),
+    ]} />)
+    const [john, jason] = blocks()
+    expect(blocks()).toHaveLength(2)
+    expect(john.driver).toBe('John Brittich')
+    expect(john.rows).toEqual([expect.stringMatching(/^1.*20146/), expect.stringMatching(/^2.*20300/)])
+    expect(jason.rows).toEqual([expect.stringMatching(/^1.*20220/)])
+    // Nobody on it: listed under Unassigned, outside any driver's block.
+    expect(screen.getByText(/Unassigned \/ need to cover · 1/)).toBeTruthy()
+    expect(screen.getAllByTestId('calendar-list-card')).toHaveLength(4)
+  })
+
+  it('follows the slot numbers the office set, as the Day board does', () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[
+      on('a', '20146', 12, 'john', { daySlot: 2 }), on('c', '20300', 18, 'john', { daySlot: 1 }),
+    ]} />)
+    expect(blocks()[0].rows).toEqual([expect.stringContaining('20300'), expect.stringContaining('20146')])
+  })
+
+  it('puts a handed-off load on both drivers, each naming the other', () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[on('a', '20146', 12, 'john', { deliveryDriverId: 'jason' })]} />)
+    const [john, jason] = blocks()
+    expect(john.rows[0]).toContain('to Jason Smith')
+    expect(jason.rows[0]).toContain('from John Brittich')
   })
 })
