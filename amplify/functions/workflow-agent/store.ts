@@ -288,6 +288,9 @@ async function queryRuns(
         ...(statusFilter ? { FilterExpression: statusFilter } : {}),
         ScanIndexForward: opts.ascending ?? false,
         ...(opts.limit ? { Limit: opts.limit } : {}),
+        // Without this every turn re-reads page one: with a status filter that never fills `limit`,
+        // the sweep spun until the Lambda timed out (about 100M read units a day).
+        ...(startKey ? { ExclusiveStartKey: startKey } : {}),
       }))
     for (const item of page.Items ?? []) out.push(unmarshall(item))
     startKey = page.LastEvaluatedKey
