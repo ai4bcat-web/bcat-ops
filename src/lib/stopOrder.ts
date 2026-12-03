@@ -1,8 +1,11 @@
 /**
  * Stop appointments run forwards: a later stop may not be booked before the stop ahead
- * of it. One exception (Ryne, 2026-11-13): when either stop is first-come-first-served,
- * the two windows can overlap on the same day (a 6am–3pm FCFS delivery after a 7am
- * pickup). An earlier *day* is still refused — that is a typo, not a window.
+ * of it. On the same day the clock times are not compared when:
+ *   - either stop is first-come-first-served, so the two windows can overlap (a 6am–3pm
+ *     FCFS delivery after a 7am pickup; Ryne, 2026-11-13);
+ *   - either stop has no time yet (Pending is stored as midnight, which is not a time);
+ *   - either stop is NEED (TBD): its time is only the one asked for, nothing is booked.
+ * An earlier *day* is still refused — that is a typo.
  *
  * Shared by the shipment form (local `YYYY-MM-DDTHH:mm` input values) and
  * tms-shipment-actions (ISO UTC instants).
@@ -43,6 +46,25 @@ export function apptDay(value: string): string | null {
   return /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null
 }
 
+const CHICAGO_HM = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/Chicago', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+/** A booked-able clock time: not date-only, and not the midnight a date-only appointment is stored as. */
+function hasClockTime(value: string): boolean {
+  const v = value.trim()
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(v)) {
+    const t = Date.parse(v)
+    return Number.isFinite(t) && CHICAGO_HM.format(new Date(t)) !== '00:00'
+  }
+  return v.length > 10 && v.slice(11, 16) !== '00:00'
+}
+
+/** True when this stop's clock time says nothing about the order of the two stops. */
+function dayOnly(s: StopOrderInput & { appt: string }): boolean {
+  return isFcfsStop(s) || (s.apptType ?? '').toLowerCase() === 'tbd' || !hasClockTime(s.appt)
+}
+
 function instant(value: string): number {
   const v = value.trim()
   // Zone-less wall-clock values compare as strings of the same shape; parse them as UTC
@@ -56,7 +78,7 @@ export function stopsOutOfOrder(prev: StopOrderInput, next: StopOrderInput): boo
   const a = instant(prev.appt)
   const b = instant(next.appt)
   if (!Number.isFinite(a) || !Number.isFinite(b) || b >= a) return false
-  if (isFcfsStop(prev) || isFcfsStop(next)) {
+  if (dayOnly(prev as StopOrderInput & { appt: string }) || dayOnly(next as StopOrderInput & { appt: string })) {
     const da = apptDay(prev.appt)
     const db = apptDay(next.appt)
     if (da && db && db >= da) return false

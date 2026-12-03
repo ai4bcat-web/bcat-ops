@@ -42,3 +42,20 @@ describe('apptDay / isFcfsStop', () => {
     expect(isFcfsStop({ hours: '7am - 6pm' })).toBe(false)
   })
 })
+
+describe('same-day stops without a booked time (PRO 20104)', () => {
+  // 10:00 Chicago pickup; a Pending delivery is stored as Chicago midnight of its day.
+  const pickup = { appt: '2026-12-08T16:00:00.000Z', apptType: 'exact' }
+  it('accepts a Pending delivery on the pickup day', () => {
+    expect(stopsOutOfOrder(pickup, { appt: '2026-12-08T06:00:00.000Z', apptType: 'exact' })).toBe(false)
+    expect(stopsOutOfOrder({ appt: '2026-12-08T09:00' }, { appt: '2026-12-08' })).toBe(false)
+  })
+  it('accepts a pickup booked after the time only asked for on a NEED delivery that day', () => {
+    expect(stopsOutOfOrder({ appt: '2026-12-08T19:00:00.000Z', apptType: 'exact' }, { appt: '2026-12-08T18:00:00.000Z', apptType: 'tbd' })).toBe(false)
+  })
+  it('still refuses an earlier day, and two booked times in the wrong order', () => {
+    expect(stopsOutOfOrder(pickup, { appt: '2026-12-07T06:00:00.000Z', apptType: 'exact' })).toBe(true)
+    expect(stopsOutOfOrder(pickup, { appt: '2026-12-07T18:00:00.000Z', apptType: 'tbd' })).toBe(true)
+    expect(stopsOutOfOrder(pickup, { appt: '2026-12-08T14:00:00.000Z', apptType: 'exact' })).toBe(true)
+  })
+})
