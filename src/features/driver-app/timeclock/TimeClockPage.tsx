@@ -9,17 +9,19 @@
  *
  * Corrections are deliberately NOT possible here. A driver editing their own card after the
  * fact is the one thing that would make these numbers arguable, so a mistake goes to staff
- * on the hours page, who correct it on the record with their name against it.
+ * on the hours page, who correct it on the record with their name against it. The one thing
+ * a driver adds to a day themselves is a PTO day they have the balance for (PtoCard).
  */
 import { useCallback, useEffect, useState } from 'react'
-import { Clock, Loader2, Moon, Plane, PartyPopper, RefreshCcw } from 'lucide-react'
+import { Clock, Loader2, Moon, PartyPopper, RefreshCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
-import { fetchTimeClock, punchTimeClock, requestTimeOff, type TimeClockResponse } from '../driverApi'
+import { fetchTimeClock, punchTimeClock, type TimeClockResponse } from '../driverApi'
 import { TimeOffSection } from './TimeOffSection'
+import { PtoCard } from './PtoCard'
 import { minutesLabel, PAID_HOLIDAYS } from '@/lib/timeClock'
 import { errorText } from '@/lib/errorText'
 import { fetchPaperwork } from '../driverApi'
@@ -121,20 +123,6 @@ export function TimeClockPage() {
       await punchTimeClock(action, opts)
       toast.success(action === 'IN' ? 'Clocked in' : action === 'OUT' ? 'Clocked out' : 'Holiday added')
       load(selected ?? undefined)
-    } catch (e) {
-      toast.error(errorText(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // PTO is a request now: it is Pending until the office approves it, then becomes the day.
-  const requestPtoToday = async (today: string) => {
-    setBusy(true)
-    try {
-      await requestTimeOff({ type: 'PTO', startDate: today, endDate: today, hours: 8 })
-      toast.success('PTO requested \u2014 the office will approve it')
-      setTimeOffKey((k) => k + 1)
     } catch (e) {
       toast.error(errorText(e))
     } finally {
@@ -354,23 +342,19 @@ export function TimeClockPage() {
             <PartyPopper className="mr-2 h-4 w-4" aria-hidden="true" />
             Add a paid holiday for today
           </Button>
-          {/* Only PTO-eligible drivers with an allowance this year see this; everyone else sees nothing about PTO. */}
-          {data.ptoEligible && data.ptoRemaining && (
-            <Button
-              variant="outline"
-              className="h-12"
-              disabled={busy || readOnly}
-              onClick={() => void requestPtoToday(data.today)}
-            >
-              <Plane className="mr-2 h-4 w-4" aria-hidden="true" />
-              Use PTO for today
-            </Button>
-          )}
           <p className="text-xs text-muted-foreground">
             Paid holidays: {PAID_HOLIDAYS.map((h) => h.label).join(', ')}. Something wrong on
             your card? The office can correct it.
           </p>
         </div>
+      )}
+
+      {/* Only PTO-eligible drivers with an allowance this year see this; everyone else sees nothing about PTO. */}
+      {data.ptoEligible && data.ptoRemaining && (
+        <PtoCard
+          today={data.today} remaining={data.ptoRemaining} disabled={busy || readOnly}
+          onAdded={() => { load(selected ?? undefined); setTimeOffKey((k) => k + 1) }}
+        />
       )}
 
       <TimeOffSection today={data.today} readOnly={readOnly} refreshKey={timeOffKey} />

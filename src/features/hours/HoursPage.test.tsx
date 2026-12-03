@@ -162,4 +162,16 @@ describe('HoursPage', () => {
     await waitFor(() => expect(api.deleteTimeClockEntry).toHaveBeenCalledWith('1'))
     await waitFor(() => expect(api.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'delete', changes: expect.objectContaining({ 'timeClock.minutes': { from: 480, to: null } }) })))
   })
+
+  it('adds holiday pay for the ticked drivers, skipping one who already has that day', async () => {
+    api.createTimeClockEntry.mockResolvedValue({ id: 'h' })
+    render(<HoursPage />)
+    await screen.findByRole('region', { name: 'Ann Lee' })
+    fireEvent.click(screen.getByRole('button', { name: 'Add holiday pay' }))
+    fireEvent.change(screen.getByLabelText('Holiday date'), { target: { value: '2026-10-15' } })
+    api.listTimeClockEntries.mockResolvedValueOnce([entry('h0', 'b', '2026-10-15', 'HOLIDAY', 480)])
+    fireEvent.click(screen.getByRole('button', { name: 'Add for 2 drivers' }))
+    await waitFor(() => expect(api.createTimeClockEntry).toHaveBeenCalledTimes(1))
+    expect(api.createTimeClockEntry.mock.calls[0][0]).toMatchObject({ driverId: 'a', workDate: '2026-10-15', kind: 'HOLIDAY', minutes: 480, source: 'STAFF' })
+  })
 })

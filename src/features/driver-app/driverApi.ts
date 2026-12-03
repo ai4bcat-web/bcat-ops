@@ -527,6 +527,11 @@ export function punchTimeClock(
   return request('/timeclock/punch', { method: 'POST', body: JSON.stringify({ action, ...opts }) })
 }
 
+/** Put an 8 hour PTO day straight on your own card. The server refuses a day you cannot take. */
+export function addPtoDay(date: string): Promise<{ ok: boolean }> {
+  return request('/timeclock/pto', { method: 'POST', body: JSON.stringify({ date }) })
+}
+
 /* ── Time off ─────────────────────────────────────────────────────────────────
  * Requests in hours that the office approves (src/lib/timeOff.ts has the rules).
  * PTO is a request of type PTO: nothing reaches the clock until it is approved.

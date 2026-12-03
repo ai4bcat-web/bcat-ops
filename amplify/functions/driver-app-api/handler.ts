@@ -87,7 +87,7 @@ import { parseDriverNotes, ownNoteIndex, withNoteText, withoutNote } from './loc
 import { matchLocation, newLocationItem, type LocationLike } from './locationFromStop'
 import { chicagoDateStr } from '../../../src/lib/date'
 import { reorderedSortValues } from '../../../src/lib/loadReorder'
-import {
+import { selfPtoProblem, PTO_HOURS,
   validateTimeOffRequest, overlappingRequest, addDaysISO, describeRange, ptoDaysUsed, ptoRowFor, statusOf, yearOf, timeOffSlackText,
   type TimeOffType, type TimeOffStatus,
 } from '../../../src/lib/timeOff'
@@ -224,12 +224,17 @@ async function rubenMention(): Promise<string> {
 
 /** A driver's time-off request, in #bcat-global with Ruben tagged. Never throws: a failed ping must not fail the request. */
 async function pingTimeOffRequest(req: { driverName: string; type: TimeOffType; startDate: string; endDate: string; hours: number; note?: string | null }): Promise<void> {
+  await postGlobal(async () => timeOffSlackText({ ...req, mention: await rubenMention() }))
+}
+
+/** A line in the office channel. Best effort: what it reports is already saved. */
+async function postGlobal(text: string | (() => Promise<string>)): Promise<void> {
   const channel = (process.env.SLACK_GLOBAL_CHANNEL_ID ?? '').trim()
   if (!channel || !SLACK_BOT_TOKEN_FOR_DISPATCH) return
   try {
-    await slackClient(SLACK_BOT_TOKEN_FOR_DISPATCH).call('chat.postMessage', { channel, text: timeOffSlackText({ ...req, mention: await rubenMention() }) })
+    await slackClient(SLACK_BOT_TOKEN_FOR_DISPATCH).call('chat.postMessage', { channel, text: typeof text === 'string' ? text : await text() })
   } catch (err) {
-    console.warn('[driver-app-api] time-off Slack ping failed', err instanceof Error ? err.message : String(err))
+    console.warn('[driver-app-api] office Slack post failed', err instanceof Error ? err.message : String(err))
   }
 }
 
@@ -1178,6 +1183,9 @@ function parsePath(rawPath: string): { path: string; id?: string; docId?: string
   }
   if (segments[0] === 'staff' && segments[1] === 'time-off' && (segments[2] === 'review' || segments[2] === 'pto')) {
     return { path: `/staff/time-off/${segments[2]}` }
+  }
+  if (segments[0] === 'timeclock' && segments[1] === 'pto') {
+    return { path: '/timeclock/pto' }
   }
   if (segments[0] === 'timeclock' && segments[1] === 'punch') {
     return { path: '/timeclock/punch' }
@@ -3151,7 +3159,7 @@ export const handler = async (event: FnUrlEvent) => {
      * The employee time clock. Ivan drivers only — owner operators are settled a percentage
      * and do not clock, so the gate is driverProgramOf again rather than a second rule.
      */
-    if (path === '/timeclock' || path === '/timeclock/punch' || path === '/time-off') {
+    if (path === '/timeclock' || path === '/timeclock/punch' || path === '/timeclock/pto' || path === '/time-off') {
       if (driverProgramOf({ ...driver, payGroup: setting.payGroup }) !== 'PAPERWORK') {
         return reply(409, { error: 'The time clock is an Ivan driver feature.' })
       }
@@ -3236,6 +3244,50 @@ export const handler = async (event: FnUrlEvent) => {
         })
       }
 
+      /*
+       * A driver puts a PTO day on their own card. No approval step, so every rule that stops a day being paid
+       * twice or beyond the balance is applied here. Writes the same pair as an approval: calendar row and clock row.
+       */
+      if (method === 'POST' && path === '/timeclock/pto') {
+        if (impersonatedBy) return reply(403, { error: 'Read-only while viewing as a driver.' })
+        if (!DRIVER_AVAILABILITY_TABLE) return reply(503, { error: 'Time off is not configured' })
+        const date = String((parseBody(event) as { date?: unknown }).date ?? '').trim()
+        const year = yearOf(date)
+        const problem = selfPtoProblem({
+          date, today: chicagoToday(), ptoEligible: driver.ptoEligible === true,
+          daysLeft: ptoRemainingFor(driver, year, ptoDaysUsed(rows, year)).ptoRemaining?.days ?? null,
+          clock: rows, requests: await availabilityRowsFor(driverId),
+        })
+        if (problem) return reply(409, { error: problem })
+        const now = new Date().toISOString()
+        const clockId = `pto-${driverId}-${date}`
+        try {
+          // One id per driver and day, so a double tap cannot pay the day twice.
+          await ddb.send(new PutCommand({
+            TableName: TIME_CLOCK_TABLE,
+            Item: { ...ptoRowFor(driverId, date, driver.name, clockId, now), note: 'PTO added by driver', source: 'DRIVER' },
+            ConditionExpression: 'attribute_not_exists(id)',
+          }))
+        } catch (err) {
+          if ((err as { name?: string }).name === 'ConditionalCheckFailedException') return reply(409, { error: `You already have a PTO day on ${describeRange(date, date)}.` })
+          throw err
+        }
+        try {
+          await ddb.send(new PutCommand({ TableName: DRIVER_AVAILABILITY_TABLE, Item: {
+            id: randomUUID(), __typename: 'DriverAvailability', driverId, type: 'PTO', startDate: date, endDate: date, hours: PTO_HOURS,
+            status: 'APPROVED', source: 'DRIVER', createdBy: driver.name, createdAt: now, updatedAt: now,
+          } }))
+        } catch (err) {
+          await ddb.send(new DeleteCommand({ TableName: TIME_CLOCK_TABLE, Key: { id: clockId } }))
+            .catch((e2) => console.error('[driver-app-api] could not remove the orphan PTO clock row', { id: clockId, error: String(e2) }))
+          throw err
+        }
+        await postDriverStatus(driver, `Added PTO ${describeRange(date, date)} · ${PTO_HOURS}h`, now)
+        await postGlobal(`${driver.name} added PTO to their time card: ${describeRange(date, date)} · ${PTO_HOURS}h.`)
+        console.log('[driver-app-api] driver PTO day', { driverId, date })
+        return reply(200, { ok: true })
+      }
+
       if (method === 'POST' && path === '/timeclock/punch') {
         if (impersonatedBy) {
           // An admin looking at a driver's app must never punch their clock for them.
@@ -3298,6 +3350,9 @@ export const handler = async (event: FnUrlEvent) => {
           const workDate = String(body.date ?? '').trim()
           if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
             return reply(400, { error: 'date must be YYYY-MM-DD' })
+          }
+          if (rows.some((r) => r.kind === 'HOLIDAY' && r.workDate === workDate)) {
+            return reply(409, { error: `${describeRange(workDate, workDate)} is already a paid holiday on your card.` })
           }
           const item: TimeClockRow = {
             id: randomUUID(),

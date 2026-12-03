@@ -1440,6 +1440,30 @@ describe('driver-app-api handler', () => {
       expect((await post('/time-off', { type: 'FULL_DAY_OFF', startDate: '2026-11-12', hours: 8 })).statusCode).toBe(200)
     })
 
+    it('a driver adds a PTO day to their own card when they have one, and only then', async () => {
+      tables['Driver-test'][DRIVER_A_ID].hireDate = '2024-06-10'
+      expect((await post('/timeclock/pto', { date: '2026-11-09' })).statusCode).toBe(200)
+      expect(clock()).toEqual([expect.objectContaining({ driverId: DRIVER_A_ID, workDate: '2026-11-09', kind: 'PTO', minutes: 480, source: 'DRIVER' })])
+      expect(Object.values(rows())).toEqual([expect.objectContaining({ type: 'PTO', startDate: '2026-11-09', status: 'APPROVED', source: 'DRIVER' })])
+      // Not twice, not on a worked day, not outside the window.
+      expect((await post('/timeclock/pto', { date: '2026-11-09' })).statusCode).toBe(409)
+      tables['TimeClockEntry-test']['w'] = pto({ id: 'w', workDate: '2026-11-05', kind: 'WORK' })
+      expect((await post('/timeclock/pto', { date: '2026-11-05' })).statusCode).toBe(409)
+      expect((await post('/timeclock/pto', { date: '2026-12-30' })).statusCode).toBe(409)
+      // Pending asks are spoken for: 5 days, 1 taken, 4 waiting.
+      for (const n of [1, 2, 3, 4]) rows()[`p${n}`] = avail({ id: `p${n}`, type: 'PTO', startDate: `2026-11-1${n}`, endDate: `2026-11-1${n}`, status: 'PENDING' })
+      const none = await post('/timeclock/pto', { date: '2026-11-10' })
+      expect(none.statusCode).toBe(409)
+      expect(JSON.parse(none.body).error).toMatch(/do not have a PTO day available/)
+    })
+
+    it('refuses self-serve PTO without an allowance, and a second paid holiday on one day', async () => {
+      expect((await post('/timeclock/pto', { date: '2026-11-09' })).statusCode).toBe(409)
+      expect(clock()).toHaveLength(0)
+      expect((await post('/timeclock/punch', { action: 'HOLIDAY', date: '2026-11-26' })).statusCode).toBe(200)
+      expect((await post('/timeclock/punch', { action: 'HOLIDAY', date: '2026-11-26' })).statusCode).toBe(409)
+    })
+
     it('rejects bad input and a punch for PTO (it is a request now, not a punch)', async () => {
       expect((await post('/time-off', { type: 'FULL_DAY_OFF', startDate: '2026-11-10', hours: 0 })).statusCode).toBe(400)
       expect((await post('/time-off', { type: 'FULL_DAY_OFF', startDate: '2026-11-01', hours: 8 })).statusCode).toBe(400)

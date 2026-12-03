@@ -45,6 +45,8 @@ import { errorText } from '@/lib/errorText'
 import { defaultHiddenDriverIds, readSavedHiddenIds, saveHiddenDriverIds, toggleHidden } from '@/lib/hoursDriverFilter'
 import { HoursPeriodView } from './HoursPeriodView'
 import { PtoDaysSection } from './PtoDaysSection'
+import { HolidayPayDialog } from './HolidayPayDialog'
+import { TmsButton } from '@/features/tms/kit'
 
 function todayChicago(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -72,6 +74,7 @@ export function HoursPage() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<DayDraft | null>(null)
   const [ptoRefresh, setPtoRefresh] = useState(0)
+  const [holidayOpen, setHolidayOpen] = useState(false)
   /*
    * When each truck actually moved, from the ELD. Loaded beside the cards rather than with
    * them: the page is useful without it, and Motive being slow or down must not stop
@@ -218,6 +221,7 @@ export function HoursPage() {
       subtitle={<>Ivan drivers&rsquo; time cards, by fortnightly pay period. No overtime &mdash; hours are hours, at forty and at eighty. Truck times are from Motive for context only &mdash; drivers swap trucks, and a pre-trip or a slow dock puts the clock outside the driving window quite legitimately.</>}
       actions={
         <div className="flex items-center gap-3 print:hidden">
+          <TmsButton variant="primary" onClick={() => setHolidayOpen(true)}>Add holiday pay</TmsButton>
           <details className="relative">
             <summary className="flex h-9 cursor-pointer select-none items-center rounded-md border border-input bg-background px-3 text-sm list-none">
               Drivers · {clocking.length} of {roster.length}
@@ -291,6 +295,13 @@ export function HoursPage() {
           />
         )}
       </div>
+
+      {holidayOpen && (
+        <HolidayPayDialog
+          drivers={clocking} today={todayChicago()} staffEmail={staffEmail}
+          onClose={() => setHolidayOpen(false)} onAdded={() => load(periodStart)}
+        />
+      )}
 
       <PtoDaysSection
         drivers={roster}

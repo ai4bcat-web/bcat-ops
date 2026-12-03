@@ -158,3 +158,35 @@ export function timeOffSlackText(input: { driverName: string; type: TimeOffType;
   const note = input.note?.trim()
   return `${input.mention} ${input.driverName} asked for ${what} ${describeRange(input.startDate, input.endDate)} · ${input.hours}h${note ? ` — "${note}"` : ''}. Approve or deny it on the Time Off page.`
 }
+
+/**
+ * A driver putting a PTO day straight on their own card: no approval, so only a day they have the balance for,
+ * inside the same window a request allows, and never on top of anything else that already pays that day.
+ * Returns why not, or null. `daysLeft` is the balance for the date's year (null: no allowance that year);
+ * PTO still waiting for approval is spoken for.
+ */
+export function selfPtoProblem(input: {
+  date: string
+  today: string
+  ptoEligible: boolean
+  daysLeft: number | null
+  clock: ReadonlyArray<{ kind: string; workDate: string }>
+  requests: ReadonlyArray<TimeOffLike>
+}): string | null {
+  const { date, today, ptoEligible, daysLeft, clock, requests } = input
+  if (!ptoEligible) return 'PTO is not set up for you.'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`)) || addDaysISO(date, 0) !== date) return 'Pick the date.'
+  if (date < addDaysISO(today, -PTO_DAYS_BACK) || date > addDaysISO(today, PTO_DAYS_AHEAD)) {
+    return `You can add PTO from ${PTO_DAYS_BACK} days back to ${PTO_DAYS_AHEAD} days ahead. Ask the office for other dates.`
+  }
+  const day = describeRange(date, date)
+  const onDay = clock.filter((r) => r.workDate === date)
+  if (onDay.some((r) => r.kind === 'PTO')) return `You already have a PTO day on ${day}.`
+  if (onDay.some((r) => r.kind === 'HOLIDAY')) return `${day} is already a paid holiday on your card.`
+  if (onDay.some((r) => r.kind === 'WORK')) return `You have worked hours on ${day}. Ask the office to add PTO to that day.`
+  const asked = requests.filter((r) => r.type === 'PTO' && statusOf(r) === 'PENDING')
+  if (asked.some((r) => r.startDate === date)) return `You already asked for PTO on ${day}. The office has to review it.`
+  const pending = asked.filter((r) => yearOf(r.startDate) === yearOf(date)).length
+  if (daysLeft === null || daysLeft - pending < 1) return `You do not have a PTO day available in ${yearOf(date)}.`
+  return null
+}
