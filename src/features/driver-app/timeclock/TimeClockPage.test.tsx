@@ -184,6 +184,39 @@ describe('holiday and PTO', () => {
   })
 })
 
+describe('an office correction reaches an app that is already open', () => {
+  const corrected = {
+    ...WEEK, workedMinutes: 687, totalMinutes: 687,
+    days: WEEK.days.map((d, i) => (i === 0
+      ? { ...d, workedMinutes: 687, totalMinutes: 687, rows: [{ ...d.rows[0], minutes: 687, correctedBy: 'office@example.com' }] }
+      : d)),
+  }
+
+  it('re-reads the card when the app comes back to the front', async () => {
+    render(<TimeClockPage />)
+    await waitFor(() => expect(screen.getAllByText('8h 15m').length).toBeGreaterThan(0))
+    respond({ week: corrected })
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(screen.getAllByText('11h 27m').length).toBeGreaterThan(0))
+    expect(screen.queryByText('8h 15m')).toBeNull()
+    expect(screen.getByText(/corrected by the office/)).toBeTruthy()
+  })
+
+  it('re-reads it every minute while it is showing, and stops when the page is left', async () => {
+    vi.useFakeTimers()
+    try {
+      const view = render(<TimeClockPage />)
+      await vi.advanceTimersByTimeAsync(0)
+      const before = api.fetchTimeClock.mock.calls.length
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(api.fetchTimeClock.mock.calls.length).toBe(before + 1)
+      view.unmount()
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(api.fetchTimeClock.mock.calls.length).toBe(before + 1)
+    } finally { vi.useRealTimers() }
+  })
+})
+
 describe('what a driver cannot do', () => {
   it('offers no way to edit a shift', async () => {
     /*
