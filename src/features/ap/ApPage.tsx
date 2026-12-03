@@ -1674,6 +1674,12 @@ function payableView({
   // Aging is Aljex's aging list, as Ryne asked for it (2026-11-16): who we owe, the dates it ages by, the amount, and the
   // two moves a bill makes from here. The app keeps one carrier invoice date per bill (`billDate`); the Aljex import
   // writes its "Aging Date" there, so the Invoice Date and Aging Date columns read the same field.
+  /** A column of the pay-run list, borrowed by Aging; `optional` ones wait unchecked in the Columns dialog. */
+  const borrow = (key: string, optional: boolean): ApColumn<CarrierBillRecord> => {
+    const column = columns.find((c) => c.key === key)
+    if (!column) throw new Error(`Unknown AP column ${key}`)
+    return { ...column, optional }
+  }
   const agingColumns: ApColumn<CarrierBillRecord>[] = [
     columns.find((c) => c.key === 'select') ?? columns[0],
     {
@@ -1686,6 +1692,7 @@ function payableView({
         </Link>
       ),
     },
+    borrow('po', false),
     customerColumn(facts),
     facetCol('carrier', 'CARRIER', (bill) => bill.carrierName || '—', (bill) => <>{bill.carrierName || '—'}{sharedProChip(shared, bill.loadId)}</>, { extraPx: 90 }),
     payToColumn(infos, onPayTo),
@@ -1702,6 +1709,7 @@ function payableView({
         <AmountMismatchChip bill={bill} />
       </span>
     )),
+    ...['bill', 'delivered', 'status', 'terms', 'carrierPay', 'net', 'paid', 'remitEmail', 'paymentInfo'].map((key) => borrow(key, true)),
     {
       key: 'returnToExpected',
       header: '',
@@ -1789,7 +1797,8 @@ function payableView({
   const narrowed = bills.length !== allBills.length
 
   return view<CarrierBillRecord>({
-    gridId: mode === 'aging' ? 'ap-aging-v5' : 'ap-selected-v4',
+    // aging v6: Customer ref # added (Ryne 2026-12-03); a saved column layout from an older grid must not hide it.
+    gridId: mode === 'aging' ? 'ap-aging-v6' : 'ap-selected-v4',
     cardLayout: mode === 'aging' ? { title: 'pro', party: 'carrier', amount: 'amount' } : { title: 'bill', party: 'carrier', amount: 'balance', pills: ['status'] },
     onRowClick: onOpen,
     kpis,
