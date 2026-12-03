@@ -7589,7 +7589,7 @@ export async function listTimeClockByDriver(driverId: string, from: string, to: 
  */
 export async function correctTimeClockEntry(
   entry: TimeClockEntry,
-  patch: { minutes?: number; note?: string; kind?: TimeClockEntry['kind'] },
+  patch: { minutes?: number; note?: string; kind?: TimeClockEntry['kind']; clockInAt?: string | null; clockOutAt?: string | null },
   staffEmail: string,
 ): Promise<TimeClockEntry> {
   const result = await client.graphql({
