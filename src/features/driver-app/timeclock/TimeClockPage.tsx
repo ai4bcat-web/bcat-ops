@@ -11,8 +11,12 @@
  * fact is the one thing that would make these numbers arguable, so a mistake goes to staff
  * on the hours page, who correct it on the record with their name against it. The one thing
  * a driver adds to a day themselves is a PTO day they have the balance for (PtoCard).
+ *
+ * An installed app is resumed far more often than it is opened, so the card is re-read when the
+ * app comes back to the front and every minute while it is showing: an office correction reaches
+ * the phone without the driver closing anything.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Clock, Loader2, Moon, PartyPopper, RefreshCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -32,6 +36,9 @@ import { EndOfDayPaperworkDialog, StartOfDayPaperworkDialog, type WhereItem, typ
 import { useDriverTruck, useDriverProfile } from '../useDriverProgram'
 import { TruckPickerDialog, TruckLine } from '../TruckPicker'
 import { TrailerPickerDialog, TrailerLine } from '../TrailerPicker'
+
+/** How often a card that is on screen is re-read. */
+const REFRESH_MS = 60_000
 
 /** Cents to "$1,500.00" — a figure a driver checks against what they were paid. */
 function money(cents: number): string {
@@ -81,16 +88,39 @@ export function TimeClockPage() {
    * effect body cascades renders (react-hooks/set-state-in-effect). `loading` starts true,
    * and the handlers that call this from an event set it themselves.
    */
+  // The week on screen (undefined: whatever is current), and which request is the newest.
+  const shownWeek = useRef<string | undefined>(undefined)
+  const latest = useRef(0)
   const load = useCallback((week?: string) => {
+    const mine = ++latest.current
     fetchTimeClock(week)
-      .then((d) => { setData(d); setSelected(d.week.weekStart); setError(null) })
-      .catch((e) => setError(errorText(e)))
-      .finally(() => setLoading(false))
+      .then((d) => {
+        // An older answer arriving late must not put back an older card or another week.
+        if (mine !== latest.current) return
+        shownWeek.current = d.week.weekStart === d.weeks[0] ? undefined : d.week.weekStart
+        setData(d); setSelected(d.week.weekStart); setError(null)
+      })
+      .catch((e) => { if (mine === latest.current) setError(errorText(e)) })
+      .finally(() => { if (mine === latest.current) setLoading(false) })
   }, [])
 
   useEffect(() => { load() }, [load])
 
-  const loadWeek = (week: string) => { setLoading(true); setSelected(week); load(week) }
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState !== 'hidden') load(shownWeek.current) }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    const timer = setInterval(refresh, REFRESH_MS)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+      clearInterval(timer)
+    }
+  }, [load])
+
+  const loadWeek = (week: string) => { setLoading(true); setSelected(week); shownWeek.current = week; load(week) }
 
   /*
    * Clocking in asks about paperwork for today's deliveries picked up earlier; clocking out
@@ -122,7 +152,7 @@ export function TimeClockPage() {
     try {
       await punchTimeClock(action, opts)
       toast.success(action === 'IN' ? 'Clocked in' : action === 'OUT' ? 'Clocked out' : 'Holiday added')
-      load(selected ?? undefined)
+      load(shownWeek.current)
     } catch (e) {
       toast.error(errorText(e))
     } finally {
