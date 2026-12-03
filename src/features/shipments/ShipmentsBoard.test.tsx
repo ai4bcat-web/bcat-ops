@@ -1052,6 +1052,18 @@ describe('ShipmentsBoard', () => {
       expect(screen.queryByTestId('search-all-note')).toBeNull()
     })
 
+    it('a search typed on Active leaves invoiced loads out and says how many; All still lists them', async () => {
+      const invoiced = deliveredRow('S004', { arStatus: 'UNPAID', invoiceNumber: 'INV-4', invoicedAt: '2026-11-01T12:00:00.000Z' })
+      renderBoard('/tms/shipments?q=S00', [unreleased, released, invoiced])
+      await waitFor(() => expect(screen.getByText('S002')).toBeTruthy())
+      expect(screen.getByText('S001')).toBeTruthy()
+      expect(screen.queryByText('S004')).toBeNull()
+      expect(screen.getByTestId('search-all-note').textContent).toContain('1 invoiced not shown (see All)')
+      cleanup()
+      renderBoard('/tms/shipments?list=all&q=S004', [invoiced])
+      await waitFor(() => expect(screen.getByText('S004')).toBeTruthy())
+    })
+
     it('a search typed on Active asks for the All list data, and a global-search link (?q=) does the same', async () => {
       renderBoard('/tms/shipments?q=S002', [unreleased, released])
       await waitFor(() => expect(screen.getByText('S002')).toBeTruthy())

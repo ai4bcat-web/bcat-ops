@@ -792,6 +792,13 @@ export function releasedStageLabel(row: ShipmentRow): string {
   return RELEASED_STAGE[invoiceStatusOfRow(row).key] ?? RELEASED_LABEL
 }
 
+const INVOICED_STAGES: ReadonlySet<LoadInvoiceStatusKey> = new Set<LoadInvoiceStatusKey>(['OUTSTANDING', 'PARTIAL', 'PAID', 'FACTORED', 'LEGACY'])
+
+/** Whether the Status chip reads Invoiced or further along (paid, factored). Such a load never shows on Active, searched or not (Ryne 2026-12-03). */
+export function isInvoicedStage(row: ShipmentRow): boolean {
+  return !isVoided(row) && displayStatusOf(row) === RELEASED_LABEL && INVOICED_STAGES.has(invoiceStatusOfRow(row).key)
+}
+
 export function statusWithProgress(row: ShipmentRow): string {
   let label: string = isVoided(row) ? 'VOIDED' : displayStatusOf(row)
   if (label === RELEASED_LABEL) return releasedStageLabel(row)
