@@ -24,6 +24,8 @@ export interface ApColumn<T> extends DenseColumn<T> {
   render: (row: T) => ReactNode
   /** The header cell's content (a select-all checkbox), given the rows the list shows after search and filters. */
   renderHeader?: (shown: T[]) => ReactNode
+  /** Offered in the Columns dialog but not shown until the person checks it. */
+  optional?: boolean
 }
 
 export interface ApListConfig<T> {
@@ -131,7 +133,7 @@ export function ApDenseList<T>({ config, email, onRefresh, pageFilters }: {
   const prefs = useDenseGridPrefs({
     gridId,
     email,
-    defaultColumns: catalog.map((c) => c.key),
+    defaultColumns: catalog.filter((c) => !c.optional).map((c) => c.key),
     validKeys: catalog.map((c) => c.key),
     defaultSort: null,
   })

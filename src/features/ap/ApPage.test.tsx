@@ -462,6 +462,23 @@ describe('the AP board', () => {
       expect(within(screen.getByRole('table', { name: /^AP selected/ })).queryByText('PO-77')).toBeNull()
     })
 
+    it('shows CUST REF # on Aging and offers the rest of the bill fields unchecked in Columns', async () => {
+      await setup({ bills: [bill({ billNumber: 'BL-1', dueAt: daysAgo(5) })] })
+      fireEvent.click(screen.getByRole('tab', { name: /^Aging(?! by carrier)/ }))
+      const hs = headers(/^AP aging/)
+      expect(hs.some((h) => /CUST REF #/.test(h))).toBe(true)
+      expect(hs.some((h) => /DELIVERED|TERMS|CARRIER PAY|REMIT TO/.test(h))).toBe(false)
+      expect(within(screen.getByRole('table', { name: /^AP aging/ })).getByText('PO-77')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: /^Columns/ }))
+      const dialog = within(screen.getByRole('dialog'))
+      for (const name of ['BILL', 'DELIVERED', 'STATUS', 'TERMS', 'CARRIER PAY', 'NET', 'PAID', 'REMIT TO', 'PAYMENT INFO']) {
+        expect((dialog.getByRole('checkbox', { name }) as HTMLInputElement).checked).toBe(false)
+      }
+      fireEvent.click(dialog.getByRole('checkbox', { name: 'DELIVERED' }))
+      fireEvent.click(dialog.getByRole('button', { name: 'Apply' }))
+      expect(headers(/^AP aging/).some((h) => /DELIVERED/.test(h))).toBe(true)
+    })
+
     it('sorts Days past due descending with the most overdue first', async () => {
       await setup({ bills: [
         bill({ id: 'cb:lc1:1', billNumber: 'BL-1', dueAt: daysAgo(5) }),
