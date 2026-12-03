@@ -25,7 +25,7 @@ function view(over: Partial<React.ComponentProps<typeof HoursPeriodView>> = {}) 
     rows: [ann, bob], periodLabel: 'Oct 12 – Oct 25', defaultRateFrom: START, showPay: true, ratesReady: true, motive: {}, ptoYear: '2026', ptoDays: { a: 1, b: 0 },
     rateInfo: (id) => ({ currentFrom: null, rate: id === 'a' ? 20 : null }),
     onSaveRate: vi.fn().mockResolvedValue(undefined), onExportCsv: vi.fn(),
-    editing: null, setEditing: vi.fn(), saving: false, onStartEdit: vi.fn(), onSaveEdit: vi.fn(),
+    editing: null, setEditing: vi.fn(), saving: false, onStartEdit: vi.fn(), onAddDay: vi.fn(), onSaveEdit: vi.fn(), onDeleteEntry: vi.fn(),
     ...over,
   }
   render(<HoursPeriodView {...props} />)

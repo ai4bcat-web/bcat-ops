@@ -28,20 +28,22 @@ import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useDrivers } from '@/hooks/useDrivers'
 import { useAuth } from '@/hooks/useAuth'
 import { useHourlyRates } from '@/hooks/useHourlyRates'
-import { listTimeClockEntries, correctTimeClockEntry } from '@/lib/apiClient'
+import { listTimeClockEntries } from '@/lib/apiClient'
+import { blankDraft, draftFor, resolveDraft, type DayDraft } from '@/lib/hoursEdit'
+import { addDay, changeDay, removeDay } from '@/lib/hoursEditApi'
 import type { TimeClockEntry } from '@/types'
 import { ptoDaysUsed, yearOf } from '@/lib/timeOff'
 import { carriedOverDays } from '@/lib/ptoAdjustment'
 import {
   summarizePayPeriod, payPeriodStartOf, payPeriodDays, recentPayPeriodStarts,
-  decimalHours, rowMinutes, type TimeClockRow,
+  type TimeClockRow,
 } from '@/lib/timeClock'
 import { payForPeriod, currentRateFrom } from '@/lib/hoursPay'
 import { periodCsv, type DriverHoursRow } from '@/lib/hoursView'
 import { fetchMotiveDays, type MotiveDaysByDriver } from '@/lib/staffMotiveDays'
 import { errorText } from '@/lib/errorText'
 import { defaultHiddenDriverIds, readSavedHiddenIds, saveHiddenDriverIds, toggleHidden } from '@/lib/hoursDriverFilter'
-import { HoursPeriodView, type DayEdit } from './HoursPeriodView'
+import { HoursPeriodView } from './HoursPeriodView'
 import { PtoDaysSection } from './PtoDaysSection'
 
 function todayChicago(): string {
@@ -68,7 +70,8 @@ export function HoursPage() {
   const [entries, setEntries] = useState<TimeClockEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [editing, setEditing] = useState<DayEdit | null>(null)
+  const [editing, setEditing] = useState<DayDraft | null>(null)
+  const [ptoRefresh, setPtoRefresh] = useState(0)
   /*
    * When each truck actually moved, from the ELD. Loaded beside the cards rather than with
    * them: the page is useful without it, and Motive being slow or down must not stop
@@ -161,33 +164,44 @@ export function HoursPage() {
 
   const startEdit = (rowId: string) => {
     const row = entries.find((e) => e.id === rowId)
-    if (!row) return
-    setEditing({
-      id: row.id,
-      hours: String(decimalHours(rowMinutes(row as TimeClockRow))),
-      note: row.note ?? '',
-    })
+    if (row) setEditing(draftFor(row as TimeClockRow))
   }
 
-  const saveEdit = async (rowId: string) => {
-    const row = entries.find((e) => e.id === rowId)
-    if (!editing || !row) return
-    const hours = Number(editing.hours)
-    if (!Number.isFinite(hours) || hours < 0 || hours > 24) {
-      toast.error('Hours must be between 0 and 24')
-      return
-    }
+  const write = async (done: string, work: () => Promise<void>) => {
     setSaving(true)
     try {
-      await correctTimeClockEntry(row, { minutes: Math.round(hours * 60), note: editing.note }, staffEmail)
-      toast.success('Correction saved')
+      await work()
+      toast.success(done)
       setEditing(null)
-      load(periodStart)
     } catch (e) {
       toast.error(errorText(e))
     } finally {
       setSaving(false)
+      // Re-read either way: after a failure the screen should show what is really on the card.
+      load(periodStart)
+      setPtoRefresh((n) => n + 1)
     }
+  }
+
+  const saveEdit = () => {
+    if (!editing) return
+    const row = editing.id ? entries.find((e) => e.id === editing.id) : null
+    if (editing.id && !row) return
+    if (!row && editing.kind !== 'WORK' && entries.some((e) => e.driverId === editing.driverId && e.workDate === editing.date && e.kind === editing.kind)) {
+      toast.error(`That day already has a ${editing.kind === 'PTO' ? 'PTO day' : 'paid holiday'}. Edit it instead.`)
+      return
+    }
+    const resolved = resolveDraft(editing, (row as TimeClockRow | null | undefined) ?? null, todayChicago())
+    if (!resolved.ok) {
+      toast.error(resolved.error)
+      return
+    }
+    void write(row ? 'Correction saved' : 'Entry added', () => (row ? changeDay(row, resolved.values, staffEmail) : addDay(editing, resolved.values, staffEmail)))
+  }
+
+  const deleteEntry = () => {
+    const row = entries.find((e) => e.id === editing?.id)
+    if (row) void write('Entry deleted', () => removeDay(row, staffEmail))
   }
 
   if (loading && entries.length === 0) {
@@ -271,7 +285,9 @@ export function HoursPage() {
             setEditing={setEditing}
             saving={saving}
             onStartEdit={startEdit}
-            onSaveEdit={(id) => void saveEdit(id)}
+            onAddDay={(driverId, date) => setEditing(blankDraft(driverId, date))}
+            onSaveEdit={saveEdit}
+            onDeleteEntry={deleteEntry}
           />
         )}
       </div>
@@ -279,6 +295,7 @@ export function HoursPage() {
       <PtoDaysSection
         drivers={roster}
         staffEmail={staffEmail}
+        refreshKey={ptoRefresh}
         today={todayChicago()}
         onChanged={() => load(periodStart)}
         canAdjust={isAdmin || isOwner}

@@ -252,7 +252,7 @@ function AdjustDialog({
 }
 
 export function PtoDaysSection({
-  drivers, staffEmail, today, onChanged, canAdjust = false, onSaveAdjustment,
+  drivers, staffEmail, today, onChanged, refreshKey = 0, canAdjust = false, onSaveAdjustment,
 }: {
   drivers: PtoDriver[]
   staffEmail: string
@@ -264,6 +264,8 @@ export function PtoDaysSection({
   today: string
   /** Called after any add, edit or remove so the fortnight above re-reads its rows. */
   onChanged: () => void
+  /** Bumped by the page when the day grid changed a card. */
+  refreshKey?: number
 }) {
   const [year, setYear] = useState(today.slice(0, 4))
   const [rows, setRows] = useState<TimeClockEntry[] | null>(null)
@@ -281,7 +283,7 @@ export function PtoDaysSection({
       .then((r) => { setRows(r.filter((e) => e.kind === 'PTO')); setError(null) })
       .catch((e) => setError(errorText(e)))
   }, [year])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, refreshKey])
 
   const names = useMemo(() => new Map(drivers.map((d) => [d.id, d.name])), [drivers])
   const all = useMemo(() => ptoRowsOf((rows ?? []) as unknown as TimeClockRow[] as never), [rows])

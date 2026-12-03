@@ -5,15 +5,14 @@
  * may see pay; this lays them out. With `showPay` false there is no Rate column, no Pay column,
  * no rate editor and no dollar figure anywhere in the markup.
  */
-import { useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Pencil, Printer, X } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronRight, Pencil, Plus, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { decimalHours, clockEdges, CLOCK_EDGE_TOLERANCE_MINUTES, minutesLabel, type DayTotal, type TruckDayWindow, type WeekTotal } from '@/lib/timeClock'
 import { dayWarning, hm, totalsOf, type DriverHoursRow } from '@/lib/hoursView'
 import { money } from '@/lib/hoursPay'
-
-export interface DayEdit { id: string; hours: string; note: string }
+import { patchDraft, type DayDraft } from '@/lib/hoursEdit'
 
 /** Every column of a driver row, so the header, the rows and the footer line up. */
 const COLS = 'grid grid-cols-[28px_minmax(150px,1.6fr)_repeat(4,minmax(70px,1fr))] items-center gap-x-3'
@@ -73,24 +72,90 @@ function TruckTime({ truck, edges }: { truck?: TruckDayWindow; edges: { earlyInM
 function WeekSubtotal({ week, label }: { week: WeekTotal; label: string }) {
   return (
     <tr className="border-b border-border bg-muted/40 text-xs font-semibold tabular-nums">
-      <td className="px-3 py-1.5 text-muted-foreground" colSpan={3}>{label} subtotal</td>
+      <td className="px-3 py-1.5 text-muted-foreground" colSpan={4}>{label} subtotal</td>
       <td className="px-3 py-1.5 text-right">{hm(week.workedMinutes)}</td>
       <td className="px-3 py-1.5 text-right text-[color:var(--tms-badge-blue)]">{hm(week.ptoMinutes)}</td>
       <td className="px-3 py-1.5 text-right text-[color:var(--tms-badge-orange)]">{hm(week.holidayMinutes)}</td>
       <td className="px-3 py-1.5 text-right text-foreground">{hm(week.totalMinutes)}</td>
-      <td colSpan={3} />
+      <td colSpan={2} />
     </tr>
   )
 }
 
-function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onSaveEdit }: {
+const FIELD = 'mt-1 h-8 text-xs'
+
+/** The form for one entry, opened under its day: times, hours, why. Deleting asks twice. */
+function DayEditor({ name, draft, setDraft, saving, onSave, onDelete }: {
+  name: string
+  draft: DayDraft
+  setDraft: (d: DayDraft | null) => void
+  saving: boolean
+  onSave: () => void
+  onDelete: () => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const set = (patch: Partial<DayDraft>) => setDraft(patchDraft(draft, patch))
+  const adding = draft.id === null
+  return (
+    <form
+      aria-label={`${adding ? 'Add' : 'Edit'} ${name} hours for ${dayLabel(draft.date)}`}
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(e) => { e.preventDefault(); onSave() }}
+    >
+      {adding && (
+        <label className="text-xs text-muted-foreground">
+          Type
+          <select aria-label="Type" className={`${FIELD} block rounded-md border border-input bg-background px-2`} value={draft.kind} onChange={(e) => set({ kind: e.target.value as DayDraft['kind'] })}>
+            <option value="WORK">Worked</option>
+            <option value="PTO">PTO day</option>
+            <option value="HOLIDAY">Paid holiday</option>
+          </select>
+        </label>
+      )}
+      {draft.kind === 'WORK' && (
+        <>
+          <label className="text-xs text-muted-foreground">
+            Clock in
+            <Input aria-label="Clock in" type="time" className={`${FIELD} w-32`} value={draft.clockIn} onChange={(e) => set({ clockIn: e.target.value })} />
+          </label>
+          <label className="text-xs text-muted-foreground">
+            Clock out
+            <Input aria-label="Clock out" type="time" className={`${FIELD} w-32`} value={draft.clockOut} onChange={(e) => set({ clockOut: e.target.value })} />
+          </label>
+        </>
+      )}
+      <label className="text-xs text-muted-foreground">
+        Paid hours
+        <Input aria-label="Hours" inputMode="decimal" className={`${FIELD} w-20`} value={draft.hours} onChange={(e) => set({ hours: e.target.value })} />
+      </label>
+      <label className="text-xs text-muted-foreground">
+        Note
+        <Input aria-label="Note" className={`${FIELD} w-56`} placeholder="why" value={draft.note} onChange={(e) => set({ note: e.target.value })} />
+      </label>
+      <Button type="submit" size="sm" disabled={saving}>{adding ? 'Add entry' : 'Save'}</Button>
+      <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
+      {!adding && (
+        <Button type="button" size="sm" variant="ghost" className="text-[color:var(--tms-badge-red)]" disabled={saving} onClick={() => (confirming ? onDelete() : setConfirming(true))}>
+          {confirming ? 'Confirm delete' : 'Delete entry'}
+        </Button>
+      )}
+      {draft.kind === 'WORK' && (
+        <p className="basis-full text-[11px] text-muted-foreground">Hours fill in from the two times; change them to take off an unpaid break. A clock-out earlier than the clock-in counts as the next morning.</p>
+      )}
+    </form>
+  )
+}
+
+function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onAddDay, onSaveEdit, onDeleteEntry }: {
   row: DriverHoursRow
   motive: Record<string, TruckDayWindow> | undefined
-  editing: DayEdit | null
-  setEditing: (e: DayEdit | null) => void
+  editing: DayDraft | null
+  setEditing: (e: DayDraft | null) => void
   saving: boolean
   onStartEdit: (rowId: string) => void
-  onSaveEdit: (rowId: string) => void
+  onAddDay: (driverId: string, date: string) => void
+  onSaveEdit: () => void
+  onDeleteEntry: () => void
 }) {
   const days = row.period.days
   return (
@@ -98,6 +163,7 @@ function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onS
       <thead>
         <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
           <th className="px-3 py-2 font-medium">Date</th>
+          <th className="px-3 py-2 font-medium print:hidden">Edit</th>
           <th className="px-3 py-2 font-medium">In / Out</th>
           <th className="px-3 py-2 font-medium">Entries</th>
           <th className="px-3 py-2 text-right font-medium">Worked</th>
@@ -106,7 +172,6 @@ function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onS
           <th className="px-3 py-2 text-right font-medium">Day total</th>
           <th className="px-3 py-2 font-medium">Truck moving (FYI)</th>
           <th className="px-3 py-2 font-medium">Note</th>
-          <th className="px-3 py-2 font-medium print:hidden">Correct</th>
         </tr>
       </thead>
       <tbody>
@@ -126,6 +191,16 @@ function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onS
                     <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {warn === 'open' ? 'on the clock' : 'check times'}
                   </span>
                 )}
+              </td>
+              <td className="whitespace-nowrap px-3 py-1 print:hidden">
+                {day.rows.map((r) => (
+                  <Button key={r.id} size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-label={`Edit ${r.kind === 'WORK' ? 'worked' : r.kind === 'PTO' ? 'PTO' : 'holiday'} entry on ${dayLabel(day.date)}`} onClick={() => onStartEdit(r.id)}>
+                    <Pencil className="mr-1 h-3 w-3" aria-hidden="true" /> Edit
+                  </Button>
+                ))}
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" aria-label={`Add hours on ${dayLabel(day.date)}`} onClick={() => onAddDay(row.driverId, day.date)}>
+                  <Plus className="mr-1 h-3 w-3" aria-hidden="true" /> Add
+                </Button>
               </td>
               <td className="px-3 py-2 text-xs tabular-nums">{stretches.length ? stretches.map((s) => <div key={s}>{s}</div>) : <span className="text-muted-foreground">—</span>}</td>
               <td className="px-3 py-2">
@@ -147,26 +222,19 @@ function DriverDays({ row, motive, editing, setEditing, saving, onStartEdit, onS
               <td className="px-3 py-2 text-right font-semibold tabular-nums">{hm(day.totalMinutes)}</td>
               <td className="px-3 py-2 text-xs"><TruckTime truck={truck} edges={clockEdges(day, truck)} /></td>
               <td className="px-3 py-2 text-xs text-muted-foreground">{day.rows.map((r) => r.note).filter(Boolean).join(' · ')}</td>
-              <td className="px-3 py-2 print:hidden">
-                {day.rows.map((r) => (
-                  <div key={r.id} className="flex items-center gap-1">
-                    {editing?.id === r.id ? (
-                      <>
-                        <Input aria-label="Hours" className="h-7 w-16 text-xs" value={editing.hours} onChange={(e) => setEditing({ ...editing, hours: e.target.value })} />
-                        <Input aria-label="Note" className="h-7 w-40 text-xs" placeholder="why" value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} />
-                        <Button size="sm" className="h-7 px-2" disabled={saving} aria-label="Save correction" onClick={() => onSaveEdit(r.id)}><Check className="h-3.5 w-3.5" aria-hidden="true" /></Button>
-                        <Button size="sm" variant="ghost" className="h-7 px-2" aria-label="Cancel correction" onClick={() => setEditing(null)}><X className="h-3.5 w-3.5" aria-hidden="true" /></Button>
-                      </>
-                    ) : (
-                      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => onStartEdit(r.id)}>
-                        <Pencil className="mr-1 h-3 w-3" aria-hidden="true" /> Edit
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </td>
             </tr>,
           ]
+          if (editing && editing.driverId === row.driverId && editing.date === day.date) {
+            out.push(
+              <tr key={`${day.date}-edit`} className="border-b border-border bg-muted/30 print:hidden">
+                <td colSpan={10} className="px-3 py-3">
+                  <Fragment key={editing.id ?? 'new'}>
+                    <DayEditor name={row.name} draft={editing} setDraft={setEditing} saving={saving} onSave={onSaveEdit} onDelete={onDeleteEntry} />
+                  </Fragment>
+                </td>
+              </tr>,
+            )
+          }
           if (i === 6) out.push(<WeekSubtotal key="w1" week={row.period.weeks[0]} label="Week 1" />)
           if (i === 13) out.push(<WeekSubtotal key="w2" week={row.period.weeks[1]} label="Week 2" />)
           return out
@@ -217,7 +285,7 @@ function RateEditor({ name, currentFrom, defaultFrom, initialRate, onSave, onCan
 
 export function HoursPeriodView({
   rows, periodLabel, defaultRateFrom, showPay, ratesReady, motive, ptoYear, ptoDays, rateInfo, onSaveRate, onExportCsv,
-  editing, setEditing, saving, onStartEdit, onSaveEdit,
+  editing, setEditing, saving, onStartEdit, onAddDay, onSaveEdit, onDeleteEntry,
 }: {
   rows: DriverHoursRow[]
   periodLabel: string
@@ -234,11 +302,13 @@ export function HoursPeriodView({
   rateInfo: (driverId: string) => { currentFrom: string | null; rate: number | null }
   onSaveRate: (driverId: string, rate: number, from: string) => Promise<void>
   onExportCsv: () => void
-  editing: DayEdit | null
-  setEditing: (e: DayEdit | null) => void
+  editing: DayDraft | null
+  setEditing: (e: DayDraft | null) => void
   saving: boolean
   onStartEdit: (rowId: string) => void
-  onSaveEdit: (rowId: string) => void
+  onAddDay: (driverId: string, date: string) => void
+  onSaveEdit: () => void
+  onDeleteEntry: () => void
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [rateFor, setRateFor] = useState<string | null>(null)
@@ -359,7 +429,9 @@ export function HoursPeriodView({
                     setEditing={setEditing}
                     saving={saving}
                     onStartEdit={onStartEdit}
+                    onAddDay={onAddDay}
                     onSaveEdit={onSaveEdit}
+                    onDeleteEntry={onDeleteEntry}
                   />
                 </div>
               )}

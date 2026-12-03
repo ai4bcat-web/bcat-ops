@@ -5,6 +5,12 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 const api = vi.hoisted(() => ({
   listTimeClockEntries: vi.fn(),
   correctTimeClockEntry: vi.fn(),
+  createTimeClockEntry: vi.fn(),
+  deleteTimeClockEntry: vi.fn(),
+  createDriverAvailability: vi.fn(),
+  deleteDriverAvailability: vi.fn(),
+  updateDriverAvailability: vi.fn(),
+  listDriverAvailabilities: vi.fn(),
   listDriverPaySettings: vi.fn(),
   createDriverPaySetting: vi.fn(),
   updateDriverPaySetting: vi.fn(),
@@ -117,5 +123,43 @@ describe('HoursPage', () => {
     expect(await within(ann).findByText('$400.00')).toBeTruthy()
     expect(screen.queryByText(/could not be loaded/)).toBeNull()
     expect(within(screen.getByRole('region', { name: 'Bob Ray' })).getByRole('button', { name: 'Set rate' })).toBeTruthy()
+  })
+
+  const openAnn = async () => {
+    render(<HoursPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand Ann Lee' }))
+  }
+
+  it('adds a missed shift on an empty day: times fill the hours, the row is signed and audited', async () => {
+    api.createTimeClockEntry.mockResolvedValue({ id: 'new' })
+    await openAnn()
+    fireEvent.click(screen.getByRole('button', { name: 'Add hours on Wed, 10/14' }))
+    fireEvent.change(screen.getByLabelText('Clock in'), { target: { value: '07:00' } })
+    fireEvent.change(screen.getByLabelText('Clock out'), { target: { value: '15:30' } })
+    expect((screen.getByLabelText('Hours') as HTMLInputElement).value).toBe('8.5')
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '8' } })   // unpaid lunch
+    fireEvent.click(screen.getByRole('button', { name: 'Add entry' }))
+    await waitFor(() => expect(api.createTimeClockEntry).toHaveBeenCalledWith({
+      driverId: 'a', workDate: '2026-10-14', kind: 'WORK', clockInAt: '2026-10-14T12:00:00.000Z', clockOutAt: '2026-10-14T20:30:00.000Z',
+      minutes: 480, note: 'Entered by ryne@bcatcorp.com', source: 'STAFF',
+    }))
+    await waitFor(() => expect(api.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ entityId: 'a', action: 'create' })))
+  })
+
+  it('corrects an entry and deletes only after a second click, auditing the old figure', async () => {
+    api.correctTimeClockEntry.mockResolvedValue({})
+    api.deleteTimeClockEntry.mockResolvedValue(undefined)
+    await openAnn()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit worked entry on Mon, 10/12' }))
+    fireEvent.change(screen.getByLabelText('Hours'), { target: { value: '7.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(api.correctTimeClockEntry).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }), { minutes: 450, note: '' }, 'ryne@bcatcorp.com'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Edit worked entry on Mon, 10/12' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }))
+    expect(api.deleteTimeClockEntry).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    await waitFor(() => expect(api.deleteTimeClockEntry).toHaveBeenCalledWith('1'))
+    await waitFor(() => expect(api.createAuditLog).toHaveBeenCalledWith(expect.objectContaining({ action: 'delete', changes: expect.objectContaining({ 'timeClock.minutes': { from: 480, to: null } }) })))
   })
 })
