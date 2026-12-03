@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 
-const api = { fetchTimeClock: vi.fn(), punchTimeClock: vi.fn(), fetchTimeOff: vi.fn(), requestTimeOff: vi.fn(), fetchMe: vi.fn(), fetchTrucks: vi.fn(), selectTruck: vi.fn(), fetchTrailers: vi.fn(), selectTrailer: vi.fn(), fetchPaperwork: vi.fn() }
+const api = { fetchTimeClock: vi.fn(), punchTimeClock: vi.fn(), fetchTimeOff: vi.fn(), requestTimeOff: vi.fn(), addPtoDay: vi.fn(), fetchMe: vi.fn(), fetchTrucks: vi.fn(), selectTruck: vi.fn(), fetchTrailers: vi.fn(), selectTrailer: vi.fn(), fetchPaperwork: vi.fn() }
 vi.mock('../driverApi', () => api)
 const { clearCachedProgram } = await import('../useDriverProgram')
 
@@ -46,6 +46,7 @@ beforeEach(() => {
   api.punchTimeClock.mockResolvedValue({ ok: true })
   api.fetchTimeOff.mockResolvedValue({ requests: [], ptoEligible: false, ptoUsed: { year: '2026', days: 0 } })
   api.requestTimeOff.mockResolvedValue({ ok: true })
+  api.addPtoDay.mockResolvedValue({ ok: true })
   // The clock-in path asks which truck first; a driver already in one goes straight through.
   clearCachedProgram()
   api.fetchMe.mockResolvedValue({ driverId: 'd1', name: 'Jason Smith', program: 'PAPERWORK', truck: { id: 'eq-3114', unitNumber: '3114' } })
@@ -141,32 +142,40 @@ describe('holiday and PTO', () => {
     // Only Jason and Chuck. Everyone else never sees the button.
     render(<TimeClockPage />)
     await waitFor(() => expect(screen.getByText(/Add a paid holiday/)).toBeTruthy())
-    expect(screen.queryByText(/Use PTO for today/)).toBeNull()
+    expect(screen.queryByText(/Add 8 hours of PTO/)).toBeNull()
   })
 
   it('hides PTO from an eligible driver who has no allowance this year', async () => {
     respond({ ptoEligible: true })
     render(<TimeClockPage />)
     await waitFor(() => expect(screen.getByText(/Add a paid holiday for today/)).toBeTruthy())
-    expect(screen.queryByText(/Use PTO for today/)).toBeNull()
+    expect(screen.queryByText(/Add 8 hours of PTO/)).toBeNull()
   })
 
   it('offers PTO to a driver who does', async () => {
     respond({ ptoEligible: true, ptoRemaining: { year: '2026', days: 5 } })
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Use PTO for today/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Add 8 hours of PTO/)).toBeTruthy())
   })
 
-  it('files Use PTO for today as a request, never a punch', async () => {
+  it('adds a PTO day on the date picked, only after confirming', async () => {
     respond({ ptoEligible: true, ptoRemaining: { year: '2026', days: 5 } })
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Use PTO for today/)).toBeTruthy())
-    await waitFor(() => expect(api.fetchTimeOff).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByText(/Use PTO for today/))
-    await waitFor(() => expect(api.requestTimeOff).toHaveBeenCalledWith({ type: 'PTO', startDate: '2026-10-05', endDate: '2026-10-05', hours: 8 }))
+    fireEvent.change(await screen.findByLabelText('PTO date'), { target: { value: '2026-10-08' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add 8 hours of PTO/ }))
+    expect(api.addPtoDay).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /Confirm 8 hours/ }))
+    await waitFor(() => expect(api.addPtoDay).toHaveBeenCalledWith('2026-10-08'))
     expect(api.punchTimeClock).not.toHaveBeenCalled()
-    // The list reloads so the new Pending row appears.
-    await waitFor(() => expect(api.fetchTimeOff).toHaveBeenCalledTimes(2))
+    // The card and the time off list reload.
+    await waitFor(() => expect(api.fetchTimeClock).toHaveBeenCalledTimes(2))
+  })
+
+  it('with no PTO days left the button is off', async () => {
+    respond({ ptoEligible: true, ptoRemaining: { year: '2026', days: 0 } })
+    render(<TimeClockPage />)
+    const button = await screen.findByRole('button', { name: /Add 8 hours of PTO/ }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
   })
 
   it('names the paid holidays rather than leaving it to memory', async () => {
@@ -222,7 +231,7 @@ describe('when staff are viewing a driver’s app', () => {
     render(<TimeClockPage />)
     await waitFor(() => expect(screen.getByText(/Add a paid holiday/)).toBeTruthy())
     expect((screen.getByRole('button', { name: /Add a paid holiday/ }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: /Use PTO/ }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: /Add 8 hours of PTO/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('still shows the week, because that is the point of looking', async () => {
