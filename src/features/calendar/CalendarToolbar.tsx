@@ -25,6 +25,8 @@ interface CalendarToolbarProps {
   phone?: boolean
   /** Offer the Capacity tab. False for someone limited to the fleet profiles, who does not see the office's capacity rates. */
   capacityEnabled?: boolean
+  /** One more control after New (the phone's Availability button). */
+  extra?: React.ReactNode
 }
 
 const VIEW_OPTIONS: { value: CalendarView; label: string }[] = [
@@ -45,7 +47,7 @@ const FILTER_CHIPS = [
 
 export function CalendarToolbar({
   currentView, dateLabel, onPrev, onNext, onToday, onViewChange,
-  drivers, visibleDriverIds, onVisibleDriversChange, phone = false, capacityEnabled = true,
+  drivers, visibleDriverIds, onVisibleDriversChange, phone = false, capacityEnabled = true, extra,
 }: CalendarToolbarProps) {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const searchQuery      = useAppStore((s) => s.searchQuery)
@@ -235,6 +237,7 @@ export function CalendarToolbar({
       >
         <Plus size={14} /> {phone ? 'New' : 'New Shipment'}
       </button>
+      {extra}
     </div>
   )
 }
