@@ -117,6 +117,7 @@ import {
   type ShipmentRow,
   profitByDivision,
   invoiceStatusOfRow,
+  isInvoicedStage,
 } from './shipmentViews'
 import { useRowsWithInvoiceStatus } from './useBoardInvoiceStatus'
 import { loadInvoiceStatusText } from '@/lib/loadInvoiceStatus'
@@ -777,7 +778,7 @@ function BoardPane({
   // filters: the facet options and auto-fit widths are drawn from it so they do not shift as you filter.
   // The chips count this base: the list after search, scope and voided handling (a search on Active lets the voided
   // shipments its all-years scan found through; listRows already holds back every other voided row).
-  const chipBase = useMemo(
+  const matchedRows = useMemo(
     () =>
       listRows.filter(
         (r) =>
@@ -786,6 +787,9 @@ function BoardPane({
       ),
     [listRows, query, wantsVoided, searchingAll],
   )
+  // Active never shows an invoiced load, not even through its search; the note says how many matches were left to All.
+  const chipBase = useMemo(() => (list === 'active' ? matchedRows.filter((r) => !isInvoicedStage(r)) : matchedRows), [matchedRows, list])
+  const invoicedHidden = matchedRows.length - chipBase.length
   // How many of a search's matches Active would not have shown (delivered, released, canceled), for the note by the search box.
   const outsideActive = useMemo(() => (searchingAll ? chipBase.filter((r) => !inShipmentList(r, 'active')).length : 0), [searchingAll, chipBase])
   const fitRows = useMemo(() => {
@@ -1516,8 +1520,8 @@ function BoardPane({
           className="tms-dense-search"
         />
         {searchingAll && (
-          <span className="text-xs text-muted-foreground" role="status" data-testid="search-all-note" title="A search looks through every shipment in every year, voided ones too. Clear it to go back to Active.">
-            Searching all shipments (all years, incl. voided): {chipBase.length} {chipBase.length === 1 ? 'match' : 'matches'}{outsideActive > 0 ? `, ${outsideActive} not in Active` : ''}{searchCapped ? `. Showing the first ${SEARCH_ALL_CAP} — refine your search` : ''}
+          <span className="text-xs text-muted-foreground" role="status" data-testid="search-all-note" title="A search looks through every shipment in every year, voided ones too, except invoiced ones (find those on All). Clear it to go back to Active.">
+            Searching all shipments (all years, incl. voided): {chipBase.length} {chipBase.length === 1 ? 'match' : 'matches'}{outsideActive > 0 ? `, ${outsideActive} not in Active` : ''}{invoicedHidden > 0 ? `. ${invoicedHidden} invoiced not shown (see All)` : ''}{searchCapped ? `. Showing the first ${SEARCH_ALL_CAP} — refine your search` : ''}
           </span>
         )}
         {onListChange && (
