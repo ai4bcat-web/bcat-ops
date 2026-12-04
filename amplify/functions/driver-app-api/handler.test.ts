@@ -1457,11 +1457,11 @@ describe('driver-app-api handler', () => {
       expect(JSON.parse(none.body).error).toMatch(/do not have a PTO day available/)
     })
 
-    it('refuses self-serve PTO without an allowance, and a second paid holiday on one day', async () => {
+    it('refuses self-serve PTO without an allowance, and any holiday a driver tries to add', async () => {
       expect((await post('/timeclock/pto', { date: '2026-11-09' })).statusCode).toBe(409)
       expect(clock()).toHaveLength(0)
-      expect((await post('/timeclock/punch', { action: 'HOLIDAY', date: '2026-11-26' })).statusCode).toBe(200)
-      expect((await post('/timeclock/punch', { action: 'HOLIDAY', date: '2026-11-26' })).statusCode).toBe(409)
+      expect((await post('/timeclock/punch', { action: 'HOLIDAY', date: '2026-11-26' })).statusCode).toBe(403)
+      expect(clock()).toHaveLength(0)
     })
 
     it('rejects bad input and a punch for PTO (it is a request now, not a punch)', async () => {

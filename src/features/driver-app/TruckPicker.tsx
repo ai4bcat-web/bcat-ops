@@ -16,11 +16,13 @@ import { useDriverTruck } from './useDriverProgram'
 import { errorText } from '@/lib/errorText'
 
 export function TruckPickerDialog({
-  open, onClose, onPicked,
+  open, onClose, onPicked, fallback,
 }: {
   open: boolean
   onClose: () => void
   onPicked?: () => void
+  /** The truck they last clocked in with, offered when none is on their file now. */
+  fallback?: Pick<TruckChoice, 'id' | 'unitNumber'> | null
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
@@ -32,13 +34,13 @@ export function TruckPickerDialog({
           </DialogDescription>
         </DialogHeader>
         {/* Mounted fresh each time the dialog opens, so the list is fetched anew without any state to reset. */}
-        {open && <TruckList onClose={onClose} onPicked={onPicked} />}
+        {open && <TruckList onClose={onClose} onPicked={onPicked} fallback={fallback} />}
       </DialogContent>
     </Dialog>
   )
 }
 
-function TruckList({ onClose, onPicked }: { onClose: () => void; onPicked?: () => void }) {
+function TruckList({ onClose, onPicked, fallback }: { onClose: () => void; onPicked?: () => void; fallback?: Pick<TruckChoice, 'id' | 'unitNumber'> | null }) {
   const { truck, setTruck } = useDriverTruck()
   const [list, setList] = useState<TruckChoice[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -54,7 +56,8 @@ function TruckList({ onClose, onPicked }: { onClose: () => void; onPicked?: () =
    */
   // Derived at render, not at mount: the profile (and so `truck`) can arrive after the dialog opens.
   const [wantsList, setWantsList] = useState(false)
-  const showList = !truck || wantsList
+  const suggested = truck ?? fallback ?? null
+  const showList = !suggested || wantsList
   const [confirming, setConfirming] = useState<TruckChoice | null>(null)
 
   useEffect(() => {
@@ -99,13 +102,16 @@ function TruckList({ onClose, onPicked }: { onClose: () => void; onPicked?: () =
     )
   }
 
-  if (truck && !showList) {
+  if (suggested && !showList) {
+    // Someone else may have taken the unit since; taking it back moves them off it.
+    const row = list.find((t) => t.id === suggested.id)
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">Still in this truck?</p>
-        <p className="text-center text-5xl font-black tabular-nums text-foreground">{truck.unitNumber}</p>
-        <Button type="button" size="lg" className="h-14 w-full text-base font-bold" disabled={busy !== null} onClick={() => void pick(truck)}>
-          {busy === truck.id ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : `Yes, still in ${truck.unitNumber}`}
+        <p className="text-center text-5xl font-black tabular-nums text-foreground">{suggested.unitNumber}</p>
+        {row?.holder && !row.yours && <p className="text-center text-sm text-[color:var(--tms-badge-orange)]">{row.holder} is in it now — they will be taken off it.</p>}
+        <Button type="button" size="lg" className="h-14 w-full text-base font-bold" disabled={busy !== null} onClick={() => void pick(suggested)}>
+          {busy === suggested.id ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : `Yes, still in ${suggested.unitNumber}`}
         </Button>
         <Button type="button" size="lg" variant="outline" className="h-12 w-full text-base" disabled={busy !== null} onClick={() => setWantsList(true)}>No, a different truck</Button>
       </div>

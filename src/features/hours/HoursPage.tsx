@@ -46,6 +46,8 @@ import { defaultHiddenDriverIds, readSavedHiddenIds, saveHiddenDriverIds, toggle
 import { HoursPeriodView } from './HoursPeriodView'
 import { PtoDaysSection } from './PtoDaysSection'
 import { HolidayPayDialog } from './HolidayPayDialog'
+import { WeekendHolidayFlag } from './WeekendHolidayFlag'
+import type { DatedHoliday } from '@/lib/holidayCalendar'
 import { TmsButton } from '@/features/tms/kit'
 
 function todayChicago(): string {
@@ -75,6 +77,7 @@ export function HoursPage() {
   const [editing, setEditing] = useState<DayDraft | null>(null)
   const [ptoRefresh, setPtoRefresh] = useState(0)
   const [holidayOpen, setHolidayOpen] = useState(false)
+  const [flagged, setFlagged] = useState<DatedHoliday | null>(null)
   /*
    * When each truck actually moved, from the ELD. Loaded beside the cards rather than with
    * them: the page is useful without it, and Motive being slow or down must not stop
@@ -221,7 +224,7 @@ export function HoursPage() {
       subtitle={<>Ivan drivers&rsquo; time cards, by fortnightly pay period. No overtime &mdash; hours are hours, at forty and at eighty. Truck times are from Motive for context only &mdash; drivers swap trucks, and a pre-trip or a slow dock puts the clock outside the driving window quite legitimately.</>}
       actions={
         <div className="flex items-center gap-3 print:hidden">
-          <TmsButton variant="primary" onClick={() => setHolidayOpen(true)}>Add holiday pay</TmsButton>
+          <TmsButton variant="primary" onClick={() => { setFlagged(null); setHolidayOpen(true) }}>Add holiday pay</TmsButton>
           <details className="relative">
             <summary className="flex h-9 cursor-pointer select-none items-center rounded-md border border-input bg-background px-3 text-sm list-none">
               Drivers · {clocking.length} of {roster.length}
@@ -258,6 +261,8 @@ export function HoursPage() {
       {error && (
         <TmsAlert tone="red" icon={AlertTriangle}>{error}</TmsAlert>
       )}
+
+      <WeekendHolidayFlag today={todayChicago()} refreshKey={entries} onDecide={(h) => { setFlagged(h); setHolidayOpen(true) }} />
 
       {ratesStatus === 'error' && (
         <TmsAlert tone="red" icon={AlertTriangle} className="print:hidden">
@@ -298,7 +303,7 @@ export function HoursPage() {
 
       {holidayOpen && (
         <HolidayPayDialog
-          drivers={clocking} today={todayChicago()} staffEmail={staffEmail}
+          drivers={clocking} today={todayChicago()} initialHoliday={flagged?.label} initialDate={flagged?.date} staffEmail={staffEmail}
           onClose={() => setHolidayOpen(false)} onAdded={() => load(periodStart)}
         />
       )}

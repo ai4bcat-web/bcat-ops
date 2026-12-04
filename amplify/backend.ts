@@ -652,6 +652,11 @@ driverApiFn.addEnvironment('DRIVER_SUBMISSION_DOC_TABLE_NAME', driverSubmissionD
 driverApiFn.addEnvironment('DRIVER_TABLE_NAME', driverApiDriverTable.tableName)
 driverApiFn.addEnvironment('DRIVER_LOAD_TIME_TABLE_NAME', driverLoadTimeTable.tableName)
 driverApiFn.addEnvironment('TIME_CLOCK_TABLE_NAME', timeClockTable.tableName)
+// 07:00 UTC is just after midnight Chicago in both halves of the year: weekday paid holidays go on the cards.
+new Rule(driverApiFn.stack, 'HolidayPayDailyRule', {
+  schedule: Schedule.cron({ minute: '0', hour: '7', day: '*', month: '*' }),
+  description: 'Add holiday pay to time clock drivers on weekday paid holidays',
+}).addTarget(new EventsLambdaTarget(driverApiFn, { event: RuleTargetInput.fromObject({ job: 'holidayPay' }) }))
 driverApiFn.addEnvironment('DRIVER_AVAILABILITY_TABLE_NAME', driverApiAvailabilityTable.tableName)
 driverApiFn.addEnvironment('DRIVER_PAY_SETTING_TABLE_NAME', driverApiPaySettingTable.tableName)
 driverApiFn.addEnvironment('AMAZON_TRIP_TABLE_NAME', driverApiAmazonTripTable.tableName)

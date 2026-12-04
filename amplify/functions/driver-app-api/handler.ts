@@ -70,6 +70,7 @@ function weekEndExclusive(periodStart: string): string {
  * the one just gone; a year of history on a phone is scrolling, not information.
  */
 const PAPERWORK_HISTORY_START = '2026-09-01'
+import { addHolidayPay } from './holidayPay'
 import { driverProgramOf, timeClockFor, trailerRequiredOnPickup } from '../../../src/lib/driverProgram'
 import { creditCounts } from '../../../src/lib/payCreditApproval'
 import { normalizePaperworkLocation, paperworkLocationLabel, type PaperworkLocation } from '../../../src/lib/paperworkLocation'
@@ -78,7 +79,7 @@ import { pmStatus, type PmStatus } from '../../../src/lib/pmDue'
 import { toHosDay, type HosDay, type MotiveLog } from '../../../src/lib/motiveHos'
 import {
   summarizeWeek, weekStartOf, weekDays, recentWeekStarts, isOpenShift, rowMinutes,
-  STANDARD_DAY_MINUTES, type TimeClockRow,
+  type TimeClockRow,
 } from '../../../src/lib/timeClock'
 import { isOvernightLoad } from '../../../src/lib/overnightLoads'
 import { getStops } from '../../../src/lib/stops'
@@ -2770,7 +2771,30 @@ async function handleEmailIntakeCommit(event: FnUrlEvent) {
   return reply(200, { ok: true, notified: !result.error, error: result.error })
 }
 
+/** The truck on their most recent shift, if it is still in the fleet. */
+async function lastClockedTruck(rows: TimeClockRow[]): Promise<{ id: string; unitNumber: string } | null> {
+  const last = rows
+    .filter((r) => r.kind === 'WORK' && r.truckId && r.clockInAt)
+    .sort((a, b) => String(b.clockInAt).localeCompare(String(a.clockInAt)))[0]
+  if (!last?.truckId || !EQUIPMENT_TABLE) return null
+  const truck = await getItem<EquipmentRow>(EQUIPMENT_TABLE, { id: last.truckId })
+  const unitNumber = String(truck?.unitNumber ?? '').trim()
+  return truck && truck.type === 'truck' && truck.active !== false && unitNumber ? { id: truck.id, unitNumber } : null
+}
+
 export const handler = async (event: FnUrlEvent) => {
+  // The daily EventBridge rule, not an HTTP call: a web request can never set a top-level field.
+  if ((event as { job?: string }).job === 'holidayPay') {
+    const date = chicagoToday()
+    const result = await addHolidayPay({
+      date, ddb, table: TIME_CLOCK_TABLE!,
+      drivers: () => scan<DriverRow>(DRIVER_TABLE),
+      paySettings: () => scan<DriverPaySettingRow>(DRIVER_PAY_SETTING_TABLE),
+      entries: () => scan<TimeClockRow>(TIME_CLOCK_TABLE!, 'workDate = :d', {}, { ':d': date }),
+    })
+    console.log('[driver-app-api] holiday pay', { date, ...result })
+    return result as never // No HTTP caller: EventBridge ignores the return value.
+  }
   try {
     const { path, id, docId } = parsePath(event.rawPath)
     const method = event.requestContext.http.method.toUpperCase()
@@ -3229,6 +3253,8 @@ export const handler = async (event: FnUrlEvent) => {
           // Newest first, so the app's week picker needs no sorting of its own.
           weeks: recentWeekStarts(today, 12),
           openShift: open,
+          // Offered at clock-in when no truck is on their file (someone else took it, or it was cleared).
+          lastTruck: (driver.assignedTruckId ?? '').trim() ? null : await lastClockedTruck(rows),
           // Only drivers marked PTO eligible on their file; the app hides the button for everyone else.
           ptoEligible: driver.ptoEligible === true,
           // PTO days used this calendar year, so the Hours tab can show it beside the week.
@@ -3345,33 +3371,11 @@ export const handler = async (event: FnUrlEvent) => {
           return reply(200, { ok: true, openShift: null, minutes: rowMinutes(closed) })
         }
 
-        // PTO is not a punch: it is a request the office approves (POST /time-off).
-        if (action === 'HOLIDAY') {
-          const workDate = String(body.date ?? '').trim()
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
-            return reply(400, { error: 'date must be YYYY-MM-DD' })
-          }
-          if (rows.some((r) => r.kind === 'HOLIDAY' && r.workDate === workDate)) {
-            return reply(409, { error: `${describeRange(workDate, workDate)} is already a paid holiday on your card.` })
-          }
-          const item: TimeClockRow = {
-            id: randomUUID(),
-            driverId,
-            workDate,
-            kind: action,
-            clockInAt: null,
-            clockOutAt: null,
-            minutes: STANDARD_DAY_MINUTES,
-            note: typeof body.note === 'string' ? body.note.slice(0, 200) : null,
-            source: 'DRIVER',
-          }
-          await ddb.send(new PutCommand({ TableName: TIME_CLOCK_TABLE, Item: {
-            ...item, __typename: 'TimeClockEntry', createdAt: nowIso, updatedAt: nowIso,
-          } }))
-          return reply(200, { ok: true, entry: item })
-        }
+        // PTO is not a punch: it is a request the office approves (POST /time-off). Holiday pay is the
+        // company's to add; an older app still showing the button is told so.
+        if (action === 'HOLIDAY') return reply(403, { error: 'Paid holidays are added to your card by the company.' })
 
-        return reply(400, { error: 'action must be IN, OUT or HOLIDAY' })
+        return reply(400, { error: 'action must be IN or OUT' })
       }
     }
 

@@ -10,16 +10,19 @@ import { errorText } from '@/lib/errorText'
 
 const OTHER = 'Other paid holiday'
 
-export function HolidayPayDialog({ drivers, today, staffEmail, onClose, onAdded }: {
+export function HolidayPayDialog({ drivers, today, initialHoliday, initialDate, staffEmail, onClose, onAdded }: {
   drivers: ReadonlyArray<{ id: string; name: string }>
   today: string
+  /** Set when opened from a flagged weekend holiday. */
+  initialHoliday?: string
+  initialDate?: string
   staffEmail: string
   onClose: () => void
   /** Called after any write, successful or not: the page re-reads the cards. */
   onAdded: () => void
 }) {
-  const [date, setDate] = useState(today)
-  const [holiday, setHoliday] = useState<string>(OTHER)
+  const [date, setDate] = useState(initialDate ?? today)
+  const [holiday, setHoliday] = useState<string>(initialHoliday ?? OTHER)
   const [hours, setHours] = useState(String(STANDARD_DAY_MINUTES / 60))
   const [picked, setPicked] = useState(() => new Set(drivers.map((d) => d.id)))
   const [busy, setBusy] = useState(false)
@@ -55,7 +58,7 @@ export function HolidayPayDialog({ drivers, today, staffEmail, onClose, onAdded 
       open
       onOpenChange={(open) => { if (!open) onClose() }}
       title="Add holiday pay"
-      description="Puts paid holiday hours on each ticked driver's time card."
+      description="Puts paid holiday hours on each ticked driver's time card. Weekday paid holidays are added automatically on the day."
       footer={
         <>
           <TmsButton variant="ghost" onClick={onClose} disabled={busy}>Cancel</TmsButton>

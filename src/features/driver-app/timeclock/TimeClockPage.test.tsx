@@ -78,7 +78,7 @@ describe('the clock button', () => {
     render(<TimeClockPage />)
     await waitFor(() => expect(screen.getByText('Clock in')).toBeTruthy())
     fireEvent.click(screen.getByText('Clock in'))
-    await waitFor(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN', undefined))
+    await waitFor(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN'))
   })
 
   it('asks one of Ivan’s local drivers for their truck and trailer first', async () => {
@@ -98,7 +98,7 @@ describe('the clock button', () => {
     expect(api.punchTimeClock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /Trailer 5302/ }))
     await waitFor(() => expect(api.selectTrailer).toHaveBeenCalledWith('tr-5302'))
-    await waitFor(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN', undefined))
+    await waitFor(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN'))
   })
 })
 
@@ -131,24 +131,41 @@ describe('the week', () => {
 })
 
 describe('holiday and PTO', () => {
-  it('offers a paid holiday', async () => {
+  it('leaves adding holiday pay to the company', async () => {
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Add a paid holiday for today/)).toBeTruthy())
-    fireEvent.click(screen.getByText(/Add a paid holiday for today/))
-    await waitFor(() => expect(api.punchTimeClock).toHaveBeenCalledWith('HOLIDAY', { date: '2026-10-05' }))
+    await waitFor(() => expect(screen.getByText(/The company adds them/)).toBeTruthy())
+    expect(screen.queryByText(/Add a paid holiday/)).toBeNull()
+  })
+
+  it('shows the truck on file even off the clock', async () => {
+    render(<TimeClockPage />)
+    await waitFor(() => expect(screen.getByText('Your truck')).toBeTruthy())
+    expect(screen.getByText('3114')).toBeTruthy()
+  })
+
+  it('offers the last truck at clock in when none is on file', async () => {
+    api.fetchMe.mockResolvedValue({ driverId: 'd1', name: 'Jason Smith', program: 'PAPERWORK', truck: null, ivanLocal: true })
+    api.fetchTrucks.mockResolvedValue([{ id: 'eq-780', unitNumber: '780', eld: true, holder: 'John Brittich', yours: false }])
+    respond({ lastTruck: { id: 'eq-780', unitNumber: '780' } })
+    render(<TimeClockPage />)
+    await waitFor(() => expect(screen.getByText('Clock in')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Pick your truck')).toBeTruthy())
+    fireEvent.click(screen.getByText('Clock in'))
+    await waitFor(() => expect(screen.getByText('Yes, still in 780')).toBeTruthy())
+    expect(screen.getByText(/John Brittich is in it now/)).toBeTruthy()
   })
 
   it('hides PTO from a driver who does not accrue it', async () => {
     // Only Jason and Chuck. Everyone else never sees the button.
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Add a paid holiday/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/The company adds them/)).toBeTruthy())
     expect(screen.queryByText(/Add 8 hours of PTO/)).toBeNull()
   })
 
   it('hides PTO from an eligible driver who has no allowance this year', async () => {
     respond({ ptoEligible: true })
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Add a paid holiday for today/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/The company adds them/)).toBeTruthy())
     expect(screen.queryByText(/Add 8 hours of PTO/)).toBeNull()
   })
 
@@ -256,14 +273,13 @@ describe('when staff are viewing a driver’s app', () => {
     expect(screen.getByText(/can only be punched by them/)).toBeTruthy()
   })
 
-  it('does not let staff add a holiday or PTO either', async () => {
+  it('does not let staff add PTO either', async () => {
     api.fetchTimeClock.mockResolvedValue({
       today: '2026-10-05', week: WEEK, weeks: ['2026-10-05'], openShift: null,
       ptoEligible: true, ptoRemaining: { year: '2026', days: 5 }, readOnly: true,
     })
     render(<TimeClockPage />)
-    await waitFor(() => expect(screen.getByText(/Add a paid holiday/)).toBeTruthy())
-    expect((screen.getByRole('button', { name: /Add a paid holiday/ }) as HTMLButtonElement).disabled).toBe(true)
+    await waitFor(() => expect(screen.getByText(/The company adds them/)).toBeTruthy())
     expect((screen.getByRole('button', { name: /Add 8 hours of PTO/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
@@ -371,6 +387,6 @@ describe('the truck at clock-in', () => {
     const confirm = screen.queryByRole('button', { name: /Yes, I'm in 3114/ })
     if (confirm) fireEvent.click(confirm)
     await wf(() => expect(api.selectTruck).toHaveBeenCalledWith('eq-3114'))
-    await wf(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN', undefined))
+    await wf(() => expect(api.punchTimeClock).toHaveBeenCalledWith('IN'))
   })
 })
