@@ -4629,11 +4629,16 @@ if (tableOrNull('DashboardRollup')) {
 // ── Data stack template size ────────────────────────────────────────────────
 // CloudFormation refuses a template over 1,000,000 bytes. This one was 245 bytes under it when a
 // single new schedule failed the 2026-12-04 deploy. The aws:cdk:path labels on each resource only
-// name it in the console's tree view and were about 57 KB of it, so the data stack goes without them.
-Aspects.of(backend.data.stack).add({
+// name it in the console's tree view and were about 57 KB of it, so this template goes without them.
+// Only this template: stripping the model stacks nested under it too rewrites all of them in one
+// deploy, which passes CloudFormation's limit on resources in a single operation.
+const dataTemplate = Stack.of(driverApiFn)
+Aspects.of(dataTemplate).add({
   visit(node: IConstruct) {
     // isCfnResource, not instanceof: Amplify builds many of these with its own copy of aws-cdk-lib.
-    if (CfnResource.isCfnResource(node)) delete (node as CfnResource).cfnOptions.metadata?.['aws:cdk:path']
+    if (!CfnResource.isCfnResource(node)) return
+    const resource = node as CfnResource
+    if (resource.stack.node.path === dataTemplate.node.path) delete resource.cfnOptions.metadata?.['aws:cdk:path']
   },
 })
 
