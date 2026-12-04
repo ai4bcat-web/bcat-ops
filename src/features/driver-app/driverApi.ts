@@ -501,6 +501,8 @@ export interface TimeClockResponse {
   /** Recent week starts, newest first. */
   weeks: string[]
   openShift: TimeClockRow | null
+  /** The truck of their last shift, sent only when none is on their file. Optional: older API. */
+  lastTruck?: { id: string; unitNumber: string } | null
   ptoEligible: boolean
   /** PTO days on the clock this calendar year (one row = one day). Optional: older API. */
   ptoUsed?: PtoUsed
@@ -521,10 +523,9 @@ export function fetchTimeClock(weekStart?: string): Promise<TimeClockResponse> {
 }
 
 export function punchTimeClock(
-  action: 'IN' | 'OUT' | 'HOLIDAY',
-  opts: { date?: string; note?: string } = {},
+  action: 'IN' | 'OUT',
 ): Promise<{ ok: boolean; openShift?: TimeClockRow | null; alreadyOpen?: boolean }> {
-  return request('/timeclock/punch', { method: 'POST', body: JSON.stringify({ action, ...opts }) })
+  return request('/timeclock/punch', { method: 'POST', body: JSON.stringify({ action }) })
 }
 
 /** Put an 8 hour PTO day straight on your own card. The server refuses a day you cannot take. */

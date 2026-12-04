@@ -17,7 +17,7 @@
  * the phone without the driver closing anything.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Clock, Loader2, Moon, PartyPopper, RefreshCcw } from 'lucide-react'
+import { Clock, Loader2, Moon, RefreshCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -147,11 +147,11 @@ export function TimeClockPage() {
     await punch(action)
   }
 
-  const punch = async (action: 'IN' | 'OUT' | 'HOLIDAY', opts?: { date?: string }) => {
+  const punch = async (action: 'IN' | 'OUT') => {
     setBusy(true)
     try {
-      await punchTimeClock(action, opts)
-      toast.success(action === 'IN' ? 'Clocked in' : action === 'OUT' ? 'Clocked out' : 'Holiday added')
+      await punchTimeClock(action)
+      toast.success(action === 'IN' ? 'Clocked in' : 'Clocked out')
       load(shownWeek.current)
     } catch (e) {
       toast.error(errorText(e))
@@ -181,7 +181,6 @@ export function TimeClockPage() {
 
   if (!data) return null
   const { week, openShift } = data
-  const isThisWeek = selected === data.weeks[0]
   // Staff viewing a driver's app. The server refuses a punch; the button says so first.
   const readOnly = data.readOnly === true
 
@@ -234,13 +233,13 @@ export function TimeClockPage() {
         )}
       </div>
 
-      {/* Picked the wrong truck at clock in? Change it here any time; the ELD, the map and
-          the mile readings follow the truck on file from that moment on. */}
-      {openShift && <TruckLine />}
+      {/* The truck on file, changeable any time; the ELD, the map and the mile readings follow
+          it from that moment on. */}
+      <TruckLine />
       {/* The trailer can change any time, on or off the clock. */}
       <TrailerLine />
 
-      <TruckPickerDialog open={pickTruck} onClose={() => setPickTruck(false)} onPicked={() => { if (ivanLocal) setPickTrailer(true); else void gatedPunch('IN') }} />
+      <TruckPickerDialog fallback={data.lastTruck} open={pickTruck} onClose={() => setPickTruck(false)} onPicked={() => { if (ivanLocal) setPickTrailer(true); else void gatedPunch('IN') }} />
       <TrailerPickerDialog open={pickTrailer} onClose={() => setPickTrailer(false)} onPicked={() => void gatedPunch('IN')} />
 
       {whereItems ? <EndOfDayPaperworkDialog items={whereItems} truckUnit={truck?.unitNumber ?? null} onClose={() => setWhereItems(null)} onDone={() => { setWhereItems(null); void punch('OUT') }} /> : null}
@@ -361,23 +360,10 @@ export function TimeClockPage() {
         })}
       </ul>
 
-      {isThisWeek && (
-        <div className="mt-5 flex flex-col gap-2">
-          <Button
-            variant="outline"
-            className="h-12"
-            disabled={busy || readOnly}
-            onClick={() => void punch('HOLIDAY', { date: data.today })}
-          >
-            <PartyPopper className="mr-2 h-4 w-4" aria-hidden="true" />
-            Add a paid holiday for today
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Paid holidays: {PAID_HOLIDAYS.map((h) => h.label).join(', ')}. Something wrong on
-            your card? The office can correct it.
-          </p>
-        </div>
-      )}
+      <p className="mt-5 text-xs text-muted-foreground">
+        Paid holidays: {PAID_HOLIDAYS.map((h) => h.label).join(', ')}. The company adds them to your
+        card. Something wrong on your card? The office can correct it.
+      </p>
 
       {/* Only PTO-eligible drivers with an allowance this year see this; everyone else sees nothing about PTO. */}
       {data.ptoEligible && data.ptoRemaining && (
