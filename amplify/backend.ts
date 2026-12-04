@@ -5,7 +5,7 @@ import { AttributeType, BillingMode, ProjectionType, Table, TableEncryption } fr
 import { CfnFunction, Function as LambdaFunction, FunctionUrl, FunctionUrlAuthType, HttpMethod, EventSourceMapping, FilterCriteria, FilterRule, StartingPosition } from 'aws-cdk-lib/aws-lambda'
 import { CfnRule, Rule, Schedule, RuleTargetInput } from 'aws-cdk-lib/aws-events'
 import { LambdaFunction as EventsLambdaTarget } from 'aws-cdk-lib/aws-events-targets'
-import { ArnFormat, Aspects, Aws, CfnOutput, Duration, Fn, RemovalPolicy, Stack } from 'aws-cdk-lib'
+import { ArnFormat, Aspects, Aws, CfnOutput, CfnResource, Duration, Fn, RemovalPolicy, Stack } from 'aws-cdk-lib'
 import { StringParameter } from 'aws-cdk-lib/aws-ssm'
 import type { IConstruct } from 'constructs'
 import {
@@ -4625,6 +4625,17 @@ if (tableOrNull('DashboardRollup')) {
     targets: [new EventsLambdaTarget(sesEventsFn, { retryAttempts: 4 })],
   })
 }
+
+// ── Data stack template size ────────────────────────────────────────────────
+// CloudFormation refuses a template over 1,000,000 bytes. This one was 245 bytes under it when a
+// single new schedule failed the 2026-12-04 deploy. The aws:cdk:path labels on each resource only
+// name it in the console's tree view and were about 57 KB of it, so the data stack goes without them.
+Aspects.of(backend.data.stack).add({
+  visit(node: IConstruct) {
+    // isCfnResource, not instanceof: Amplify builds many of these with its own copy of aws-cdk-lib.
+    if (CfnResource.isCfnResource(node)) delete (node as CfnResource).cfnOptions.metadata?.['aws:cdk:path']
+  },
+})
 
 // ── Dev stack guard (ops-dev.bcatcorp.com) ──────────────────────────────────
 // BCAT_DEV_STACK=true marks the long-lived `dev` branch stack: a full working copy of
