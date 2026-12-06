@@ -23,7 +23,7 @@ vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPageAccess: () => true 
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
 vi.mock('./VendorApCard', () => ({ VendorApCard: () => null }))
 vi.mock('./OpenLoadsStrip', () => ({ OpenLoadsStrip: () => <div data-testid="widget-OpenLoadsStrip" /> }))
-vi.mock('./LaneMapCard', () => ({ LaneMapCard: () => <div data-testid="widget-LaneMapCard" /> }))
+vi.mock('./TruckLocationsCard', () => ({ TruckLocationsCard: () => <div data-testid="widget-TruckLocationsCard" /> }))
 vi.mock('./DeliveryToReviewCard', () => ({ DeliveryToReviewCard: () => <div data-testid="widget-DeliveryToReviewCard" /> }))
 vi.mock('./LocalFleetCostShareCard', () => ({ LocalFleetCostShareCard: () => <div data-testid="widget-LocalFleetCostShareCard" /> }))
 vi.mock('./YearProfitWidget', () => { return { YearProfitWidget: () => <div data-testid="widget-YearProfitWidget" /> } })
@@ -293,7 +293,7 @@ describe('DashboardPage', () => {
     expect(screen.getByTestId('widget-YearProfitWidget')).toBeInTheDocument()
     expect(screen.getByTestId('widget-LocalFleetCostShareCard')).toBeInTheDocument()
     // The chart row mounts with the other widgets, and the status ring is handed the Total loads card's own count.
-    expect(screen.getByTestId('widget-LaneMapCard')).toBeInTheDocument()
+    expect(screen.getByTestId('widget-TruckLocationsCard')).toBeInTheDocument()
     expect(screen.getByTestId('legacy-asof')).toHaveTextContent(/as of/)
   })
 })

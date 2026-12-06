@@ -1,37 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, laneMapFrom, loadStatusSlices, monthsForWeeks, weekStart, weeklyLoadVolume } from './dashboardPanels'
+import { addDays, loadStatusSlices, monthsForWeeks, weekStart, weeklyLoadVolume } from './dashboardPanels'
 import type { LegacyMonthPayload } from './dashboardRollupLegacy'
-
-describe('laneMapFrom', () => {
-  const rows = [
-    { shipDate: '2026-12-01T08:00', fromState: 'IL', toState: 'WI' },
-    { shipDate: '2026-12-02T08:00', fromState: 'IL', toState: 'WI' },
-    { shipDate: '2026-12-02T08:00', fromState: 'TX', toState: 'TX' },
-    { shipDate: '2026-12-03T08:00', fromState: 'AZ', toState: 'IL' },
-    { shipDate: '2026-12-03T08:00', fromState: 'ZZ', toState: 'IL' },
-    { shipDate: '2026-12-03T08:00', fromState: null, toState: 'IL' },
-    { shipDate: '2026-11-30T08:00', fromState: 'CA', toState: 'NV' },
-    { shipDate: '2026-12-03T08:00', fromState: 'CA', toState: 'NV', voidedAt: '2026-12-04' },
-  ]
-
-  it('counts only non-voided loads picked up in the period with two real states', () => {
-    const d = laneMapFrom(rows, '2026-12-01', '2026-12-31')
-    expect(d.placed).toBe(4)
-    expect(d.unplaced).toBe(2)
-  })
-
-  it('draws the busiest lanes first and sizes a state by the loads that start or end there', () => {
-    const d = laneMapFrom(rows, '2026-12-01', '2026-12-31')
-    expect(d.arcs).toEqual([{ from: 'IL', to: 'WI', loads: 2 }, { from: 'AZ', to: 'IL', loads: 1 }])
-    expect(d.nodes.find((n) => n.state === 'IL')?.loads).toBe(3)
-    expect(d.nodes.find((n) => n.state === 'TX')?.loads).toBe(1)
-  })
-
-  it('is empty when nothing was picked up in the period', () => {
-    const d = laneMapFrom(rows, '2027-01-01', '2027-01-31')
-    expect(d).toEqual({ placed: 0, unplaced: 0, nodes: [], arcs: [] })
-  })
-})
 
 describe('loadStatusSlices', () => {
   it('puts the delivered count first and the open counts after it', () => {

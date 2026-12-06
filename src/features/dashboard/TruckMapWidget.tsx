@@ -9,6 +9,7 @@ import { TrackingLinkCell } from './TrackingLinkCell'
 import { useAppStore } from '@/store/useAppStore'
 import { driverForTruck } from '@/lib/assignments'
 import { canonicalUnit } from '@/lib/fleetGroups'
+import { latestTruckPositions, truckPlace, STALE_MS } from '@/lib/truckPositions'
 import { FleetMiniMap } from './FleetMiniMap'
 import { currentLoadForDriver, laneLabel, fixAge } from '@/lib/driverJourney'
 import { lastStopEvent, pendingDeliveryEta } from '@/lib/stopEvents'
@@ -28,7 +29,6 @@ const DRIVER_KIND: Record<FleetBucket, string | null> = {
   UNASSIGNED: null,
 }
 
-const STALE_MS = 2 * 60 * 60 * 1000   // dim trucks not reporting for >2h
 
 /** The columns a dispatcher can sort the table on. */
 type SortKey = 'unit' | 'location' | 'driver' | 'load' | 'status' | 'tracking' | 'updated'
@@ -45,27 +45,6 @@ function readSort(): { key: SortKey; dir: 'asc' | 'desc' } {
     }
   } catch { /* storage unavailable or malformed: fall through to the default */ }
   return { key: 'unit', dir: 'asc' }
-}
-
-/**
- * Pull "City, ST" out of the location description.
- * e.g. "4.5 mi NE of Tucson, AZ" → "Tucson, AZ"; "Tucson, AZ" → "Tucson, AZ".
- *
- * Blue Ink Tech sends coordinates with no place name, so those rows arrive with a null
- * description and are reverse-geocoded during sync — which yields nothing when no
- * server-side Google key is configured. Rather than show a bare dash for a truck we can
- * actually locate, fall back to the coordinates themselves.
- */
-function cityState(loc: Pick<TruckLocation, 'description' | 'lat' | 'lon'>): string {
-  const desc = loc.description
-  if (desc) {
-    const i = desc.lastIndexOf(' of ')
-    return (i >= 0 ? desc.slice(i + 4) : desc).trim()
-  }
-  if (Number.isFinite(loc.lat) && Number.isFinite(loc.lon)) {
-    return `${loc.lat.toFixed(3)}, ${loc.lon.toFixed(3)}`
-  }
-  return '—'
 }
 
 /**
@@ -119,33 +98,8 @@ export function TruckMapWidget() {
     return () => { active = false; clearInterval(id) }
   }, [])
 
-  // A truck can have two location rows for one unit — an Equipment-keyed row plus a stale
-  // `motive:`/`blueink:` orphan key, OR the same physical truck reporting under two vehicle
-  // numbers (e.g. 890 + 3890). Collapse by CANONICAL unit number, preferring the
-  // Equipment-keyed (real id) then the freshest fix, so a truck never shows twice.
-  const rows = useMemo(() => {
-    const isOrphanKey = (id: string) => id.startsWith('motive:') || id.startsWith('blueink:')
-    // A retired truck's last fix stays in the table forever — never show it.
-    // Match by Equipment id AND by canonical unit number so orphan `motive:`/`blueink:`
-    // rows for a retired unit (e.g. truck 299 keyed `motive:299`) are filtered too.
-    const retiredTrucks = equipment.filter((e) => e.type === 'truck' && e.active === false)
-    const retiredIds = new Set(retiredTrucks.map((e) => e.id))
-    const retiredUnits = new Set(retiredTrucks.map((e) => canonicalUnit(e.unitNumber)))
-    const byUnit = new Map<string, TruckLocation>()
-    for (const loc of locations) {
-      if (retiredIds.has(loc.truckId)) continue
-      if (retiredUnits.has(canonicalUnit(loc.unitNumber))) continue
-      const key = canonicalUnit(loc.unitNumber)
-      const prev = byUnit.get(key)
-      if (!prev) { byUnit.set(key, loc); continue }
-      const prevOrphan = isOrphanKey(prev.truckId)
-      const locOrphan  = isOrphanKey(loc.truckId)
-      const better = prevOrphan !== locOrphan ? !locOrphan : loc.locatedAt > prev.locatedAt
-      if (better) byUnit.set(key, loc)
-    }
-    return [...byUnit.values()].sort((a, b) =>
-      canonicalUnit(a.unitNumber).localeCompare(canonicalUnit(b.unitNumber), undefined, { numeric: true }))
-  }, [locations, equipment])
+  // One row per truck; retired trucks are left out.
+  const rows = useMemo(() => latestTruckPositions(locations, equipment), [locations, equipment])
 
   /*
    * Everything a row shows, worked out once per refresh rather than inside the render
@@ -184,7 +138,7 @@ export function TruckMapWidget() {
     const cmp = (a: typeof entries[number], b: typeof entries[number]): number => {
       switch (sort.key) {
         case 'unit': return text(a.unit, b.unit)
-        case 'location': return text(cityState(a.loc), cityState(b.loc))
+        case 'location': return text(truckPlace(a.loc), truckPlace(b.loc))
         case 'driver': return text(a.assigned?.name ?? '\uffff', b.assigned?.name ?? '\uffff')
         case 'load': return text(a.currentLoad?.aljexId ?? '\uffff', b.currentLoad?.aljexId ?? '\uffff')
         case 'status': {
@@ -272,8 +226,8 @@ export function TruckMapWidget() {
                   <div data-label="Unit" style={{ fontWeight: 700, fontFamily: 'var(--font-mono)', color: 'var(--tms-text)' }}>
                     {unit}
                   </div>
-                  <div data-label="Location" style={{ color: 'var(--tms-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={cityState(loc)}>
-                    {cityState(loc)}
+                  <div data-label="Location" style={{ color: 'var(--tms-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={truckPlace(loc)}>
+                    {truckPlace(loc)}
                   </div>
 
                   {/* Driver: assign dropdown if in fleet, else Add-to-fleet */}
