@@ -6650,8 +6650,6 @@ async function bookCarrier(input: Row, caller: Caller, extra?: BookCarrierExtra,
   if (!additional && String(load.status ?? '') !== 'SOURCING') {
     throw new Error('Only a load that is still sourcing can be booked')
   }
-  const mode = optionalEnum(shipment.mode, SHIPMENT_MODES, 'mode')
-  if (!isTruckloadMode(mode)) throw new Error('Only a truckload shipment books an outside carrier')
   if (!additional && live.length > 0) {
     throw new Error('That load already has an active assignment')
   }

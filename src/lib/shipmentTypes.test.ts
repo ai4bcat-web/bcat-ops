@@ -13,12 +13,12 @@ import type { ShipmentMode } from '../types/tms'
 const MODES: ShipmentMode[] = ['FTL', 'PTL', 'BULK', 'DRAYAGE', 'INTERMODAL', 'RLTL', 'LTL', 'AIR', 'OCEAN', 'RAIL']
 
 describe('SHIPMENT_TYPES', () => {
-  it('lists the 25 types of feedback 7, in order, with unique keys', () => {
+  it('lists the 27 types of feedback 7, in order, with unique keys', () => {
     expect(SHIPMENT_TYPES.map((t) => t.label)).toEqual([
       'Truckload (FTL)', 'LTL', 'Partial / Volume', 'Expedited', 'Hot shot', 'Team', 'Power only', 'Drayage',
       'Intermodal (rail)', 'Rail carload', 'Air freight', 'Ocean FCL', 'Ocean LCL', 'Auto transport (open)',
       'Auto transport (enclosed)', 'Heavy haul / Oversize', 'Flatbed specialized', 'Refrigerated / Reefer', 'Hazmat',
-      'Final mile', 'Dedicated', 'Cross-border (Mexico)', 'Cross-border (Canada)', 'Courier / Parcel', 'Other',
+      'Final mile', 'Dedicated', 'Cross-border (Mexico)', 'Cross-border (Canada)', 'Box truck', 'Cargo van', 'Courier / Parcel', 'Other',
     ])
     expect(new Set(SHIPMENT_TYPES.map((t) => t.key)).size).toBe(SHIPMENT_TYPES.length)
   })
@@ -42,6 +42,8 @@ describe('SHIPMENT_TYPES', () => {
       REEFER: ['Reefer', ['tempControl']],
       HAZMAT: [undefined, ['hazmat']],
       FINAL_MILE: ['Box Truck', ['liftgate', 'inside']],
+      BOX_TRUCK: ['Box Truck', undefined],
+      CARGO_VAN: ['Cargo Van', undefined],
       XBORDER_MX: [undefined, ['customsBonded']],
       XBORDER_CA: [undefined, ['customsBonded']],
     })

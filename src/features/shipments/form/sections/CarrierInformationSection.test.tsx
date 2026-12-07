@@ -78,12 +78,11 @@ describe('CarrierInformationSection', () => {
     expect(ctx.actions.cover).toHaveBeenCalledTimes(1)
   })
 
-  it('a Rail carload cannot be covered, and the reason names the type and the fix', () => {
+  it('an LTL load can be covered like any other', () => {
     const bundle = savedBundle()
-    ;(bundle.shipment as { mode?: string }).mode = 'RAIL'
+    ;(bundle.shipment as { mode?: string }).mode = 'LTL'
     setup({}, { mode: 'edit', bundle })
-    expect(cover().disabled).toBe(true)
-    expect(screen.getByTestId('carrier-cover-reason').textContent).toBe('This load is set to Rail carload. Change the shipment type to FTL (or another truckload type) to cover it.')
+    expect(cover().disabled).toBe(false)
   })
 
   it('a load with no mode is an ordinary FTL and can be covered', () => {

@@ -14,7 +14,7 @@ describe('FreightCard shipment type', () => {
     expect(first).toBe(screen.getByTestId('f-shipping-revDivision'))
     expect(document.querySelectorAll('[data-testid="f-shipping-revDivision"]')).toHaveLength(1)
     const labels = Array.from(select.options).map((o) => o.textContent)
-    expect(labels).toHaveLength(25)
+    expect(labels).toHaveLength(27)
     expect(labels).toEqual(expect.arrayContaining(['Truckload (FTL)', 'Auto transport (open)', 'Heavy haul / Oversize', 'Cross-border (Mexico)', 'Courier / Parcel', 'Other']))
   })
 

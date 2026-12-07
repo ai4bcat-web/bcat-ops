@@ -17,7 +17,7 @@ import {
 import { MoneyField } from '@/features/directory/components/MoneyField'
 import { AuthContext } from '@/hooks/useAuth'
 import { useAppStore } from '@/store/useAppStore'
-import { nextLoadStatuses, LOAD_WORKFLOW_STATUS_LABELS, isTruckloadMode } from '@/lib/shipmentStatus'
+import { nextLoadStatuses, LOAD_WORKFLOW_STATUS_LABELS } from '@/lib/shipmentStatus'
 import { formatDateTimeInput, fromDateTimeInput } from '@/lib/date'
 import { formatCents } from '@/lib/tmsDirectory'
 import { BookCarrierDialog, type BookCarrierFields } from '@/features/carriers/components/BookCarrierDialog'
@@ -333,10 +333,10 @@ export function LoadActions({
   const nextStatuses = load.status ? nextLoadStatuses(load.status, mode) : []
   // BOOK_CARRIER is the truckload path and only exists while the load is still being
   // covered; everything else keeps the name-only assignment it always had.
-  const bookable = load.status === 'SOURCING' && isTruckloadMode(mode) && !activeCarrier
+  const bookable = load.status === 'SOURCING' && !activeCarrier
   // AT-plan: a second (third, fourth) outside carrier joins the live one; own fleet stays exclusive (D2).
   const liveCount = liveCarriersOf(bundle.loadCarriers, load.id).length
-  const addable = isTruckloadMode(mode) && !ownLeg && liveCount > 0 && liveCount < MAX_LIVE_CARRIERS
+  const addable = !ownLeg && liveCount > 0 && liveCount < MAX_LIVE_CARRIERS
     && (load.status === 'SOURCING' || load.status === 'BOOKED' || load.status === 'DISPATCHED')
 
   // An issued invoice owns the AR rung: the card voids it, this menu does not move it.

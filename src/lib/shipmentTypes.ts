@@ -53,6 +53,8 @@ export const SHIPMENT_TYPES: readonly ShipmentTypeDef[] = [
   { key: 'DEDICATED', label: 'Dedicated', group: 'Truckload', mode: 'FTL' },
   { key: 'XBORDER_MX', label: 'Cross-border (Mexico)', group: 'Intermodal and international', mode: 'FTL', defaultChips: ['customsBonded'] },
   { key: 'XBORDER_CA', label: 'Cross-border (Canada)', group: 'Intermodal and international', mode: 'FTL', defaultChips: ['customsBonded'] },
+  { key: 'BOX_TRUCK', label: 'Box truck', group: 'Less than truckload', mode: 'LTL', defaultEquipment: 'Box Truck' },
+  { key: 'CARGO_VAN', label: 'Cargo van', group: 'Less than truckload', mode: 'LTL', defaultEquipment: 'Cargo Van' },
   { key: 'COURIER', label: 'Courier / Parcel', group: 'Less than truckload', mode: 'LTL' },
   { key: 'OTHER', label: 'Other', group: 'Other', mode: 'FTL' },
 ]
