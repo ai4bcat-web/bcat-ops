@@ -531,8 +531,8 @@ export function FixedExpenseEditor({
                 <label style={label}>How it's charged</label>
                 <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
                   {[
-                    { v: 'split' as const, t: 'Shared through the pay split' },
-                    { v: 'after' as const, t: 'Driver pays in full, after the split' },
+                    { v: 'split' as const, t: 'Normal: a deduction, shared through the pay split' },
+                    { v: 'after' as const, t: 'Driver pays in full, listed under Debits after the split' },
                   ].map((opt) => (
                     <button
                       key={opt.v}
