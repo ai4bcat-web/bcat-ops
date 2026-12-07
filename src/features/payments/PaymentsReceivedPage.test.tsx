@@ -151,8 +151,8 @@ describe('Payments Received page', () => {
     expect((within(within(out).getByTestId('receive-bar')).getByTestId('receive-payments') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('lists this month by default and ties "Collected this month" to the card computation', async () => {
-    render(<MemoryRouter initialEntries={['/tms/payments-received?view=payments']}><PaymentsReceivedPage /></MemoryRouter>)
+  it('lists this month when asked (?period=month) and ties "Collected this month" to the card computation', async () => {
+    render(<MemoryRouter initialEntries={['/tms/payments-received?view=payments&period=month']}><PaymentsReceivedPage /></MemoryRouter>)
     const totals = await screen.findByTestId('payments-received-totals')
     await waitFor(() => expect(within(totals).getAllByText('$1,200.00').length).toBeGreaterThan(0))
     expect(within(totals).getByText('Collected this month')).toBeTruthy()
@@ -217,8 +217,8 @@ describe('Payments Received page', () => {
     expect(screen.queryByTestId('payments-received-invoice-results')).toBeNull()
   })
 
-  it('finds a payment from years ago by its reference although the default range is this month', async () => {
-    render(<MemoryRouter><PaymentsReceivedPage /></MemoryRouter>)
+  it('finds a payment from years ago by its reference although the range is this month', async () => {
+    render(<MemoryRouter initialEntries={['/tms/payments-received?period=month']}><PaymentsReceivedPage /></MemoryRouter>)
     await screen.findByTestId('payments-outstanding')
     fireEvent.click(screen.getByRole('tab', { name: 'All' }))
     // This month only: the 2020 check is out of range.
@@ -257,5 +257,13 @@ describe('Payments Received page', () => {
     const out = await screen.findByTestId('payments-outstanding')
     fireEvent.click(within(out).getByTestId('apply-oldest-first'))
     expect(within(out).getByRole('alert').textContent).toBe('Enter the check amount first.')
+  })
+})
+
+describe('Payments Received default range', () => {
+  it('shows every date until a period is picked', async () => {
+    render(<MemoryRouter initialEntries={['/tms/payments-received?view=payments']}><PaymentsReceivedPage /></MemoryRouter>)
+    await screen.findByTestId('payments-received-totals')
+    expect(await screen.findByText(/^[2-9] rows$/)).toBeTruthy()  // more than this month's single row
   })
 })

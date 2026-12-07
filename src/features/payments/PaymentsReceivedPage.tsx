@@ -47,7 +47,7 @@ import { shipmentEditorPath } from '@/lib/shipmentLinks'
 import type { ArPaymentRecord, CustomerRecord, InvoiceRecord, OtrOffsetFlag } from '@/types/tms'
 import { OtrOffsetChip } from '@/features/ar/components/OtrOffsetChip'
 import {
-  NO_METHOD, RECEIVED_TYPE_LABEL, filterReceived, fromAljexMemo, fromArPayment, hideReversed, inView, monthBounds, nameKey,
+  NO_METHOD, RECEIVED_TYPE_LABEL, filterReceived, fromAljexMemo, fromArPayment, hideReversed, inView, nameKey,
   receivedCsv, receivedTotals, type ReceivedFilter, type ReceivedRow, type ReceivedView,
 } from './paymentsReceived'
 
@@ -81,7 +81,7 @@ export function PaymentsReceivedPage() {
   const [asOf] = useState(() => chicagoDateStr(new Date()))
   const [searchParams, setSearchParams] = useSearchParams()
   const [initialPeriod] = useState(() => periodFromParam(searchParams.get('period'), asOf))
-  const [preset, setPreset] = useState<PresetKey>(initialPeriod?.preset ?? 'month')
+  const [preset, setPreset] = useState<PresetKey>(initialPeriod?.preset ?? 'all')
   const [view, setViewState] = useState<PageView>(() => {
     const v = searchParams.get('view')
     return v === 'payments' || v === 'adjustments' || v === 'all' || v === 'differences' ? v : 'outstanding'
@@ -111,7 +111,8 @@ export function PaymentsReceivedPage() {
   const searching = searchTerm.length > 0
   const [showReversed, setShowReversed] = useState(false)
   const [baseFilter, setFilter] = useState<ReceivedFilter>(() => ({
-    ...(initialPeriod?.range ?? monthBounds(asOf)),
+    // All dates unless a link asks for a period (Ryne 2026-12-07): an old payment should never look missing.
+    ...(initialPeriod?.range ?? { from: '', to: '' }),
     customers: [],
     types: [],
     methods: [],
