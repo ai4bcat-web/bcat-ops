@@ -381,6 +381,7 @@ export function PaymentsReceivedPage() {
       key: 'unapplied', header: 'Unapplied', group: 'Amounts', align: 'right', text: (r) => (r.unappliedCents > 0 ? formatCents(r.unappliedCents) : ''),
       sortValue: (r) => r.unappliedCents, filter: 'number', numberOf: (r) => r.unappliedCents / 100, numberUnit: '$',
     },
+    { key: 'entered', header: 'Entered', group: 'Payment', text: (r) => formatDay(r.enteredOn), filter: 'date', dateOf: (r) => r.enteredOn, sortValue: (r) => r.enteredOn ?? '' },
     { key: 'by', header: 'Recorded by', group: 'Payment', text: (r) => r.recordedBy ?? '—', filter: 'multi' },
   ]
   const renderCell = (r: ReceivedRow, key: string): ReactNode => {
@@ -685,6 +686,7 @@ function PaymentDetailDialog({ row, offsetById, busy, onClose, onReverse }: {
           <dt>Reference</dt><dd>{row.reference ?? '—'}</dd>
           <dt>Applied</dt><dd>{formatCents(row.appliedCents)}</dd>
           <dt>Unapplied</dt><dd>{row.unappliedCents > 0 ? <TmsBadge tone="orange">{formatCents(row.unappliedCents)}</TmsBadge> : '—'}</dd>
+          <dt>Entered</dt><dd>{formatDay(row.enteredOn)}</dd>
           <dt>Recorded by</dt><dd>{row.recordedBy ?? '—'}{row.source === 'Aljex' ? ' · Aljex history' : ''}</dd>
           {row.reversed && <><dt>Reversed</dt><dd>{row.reversedOn ? formatDay(row.reversedOn) : 'Yes'}{row.reversedReason ? ` — ${row.reversedReason}` : ''}</dd></>}
         </dl>
