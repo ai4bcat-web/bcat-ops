@@ -4,14 +4,16 @@
  * board's own (`Detention.tsx`, `Tonu.tsx`), so a flag set here is the flag the board, Load Review and the shipment page show.
  */
 import { useState } from 'react'
-import { Flag, Hourglass, PackageX } from 'lucide-react'
+import { Ban, Flag, Hourglass, PackageX } from 'lucide-react'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { parseDetentionFlag } from '@/lib/detentionFlag'
 import { parseTonuFlag } from '@/lib/tonuFlag'
+import { parseToVoidFlag } from '@/lib/toVoidFlag'
 import { DetentionDialog, DetentionPill, type DetentionTarget } from './Detention'
 import { TonuDialog, TonuPill } from './Tonu'
+import { ToVoidDialog, ToVoidPill } from './ToVoid'
 
-export type AccessorialFlagTarget = DetentionTarget & { tonuFlag?: unknown }
+export type AccessorialFlagTarget = DetentionTarget & { tonuFlag?: unknown; toVoidFlag?: unknown }
 
 export function AccessorialFlags({ target, onChanged, disabled }: {
   target: AccessorialFlagTarget
@@ -19,13 +21,15 @@ export function AccessorialFlags({ target, onChanged, disabled }: {
   onChanged?: () => void
   disabled?: boolean
 }) {
-  const [dialog, setDialog] = useState<'detention' | 'tonu' | null>(null)
+  const [dialog, setDialog] = useState<'detention' | 'tonu' | 'toVoid' | null>(null)
   const detained = parseDetentionFlag(target.detentionFlag) != null
   const tonu = parseTonuFlag(target.tonuFlag) != null
+  const toVoid = parseToVoidFlag(target.toVoidFlag) != null
   return (
     <span className="flex items-center gap-1 shrink-0" data-testid="accessorial-flags" onClick={(e) => e.stopPropagation()}>
       <DetentionPill flag={target.detentionFlag} onClick={() => setDialog('detention')} />
       <TonuPill flag={target.tonuFlag} onClick={() => setDialog('tonu')} />
+      <ToVoidPill flag={target.toVoidFlag} onClick={() => setDialog('toVoid')} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -47,9 +51,13 @@ export function AccessorialFlags({ target, onChanged, disabled }: {
           <DropdownMenuItem data-testid="flag-tonu" onSelect={() => setDialog('tonu')}>
             <PackageX size={14} className="mr-2" />{tonu ? 'Edit TONU…' : 'Flag waiting for TONU…'}
           </DropdownMenuItem>
+          <DropdownMenuItem data-testid="flag-to-void" onSelect={() => setDialog('toVoid')}>
+            <Ban size={14} className="mr-2" />{toVoid ? 'Edit need to void…' : 'Flag need to void…'}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === 'detention' && <DetentionDialog target={target} onClose={() => setDialog(null)} onSaved={() => onChanged?.()} />}
+      {dialog === 'toVoid' && <ToVoidDialog target={target} onClose={() => setDialog(null)} onSaved={() => onChanged?.()} />}
       {dialog === 'tonu' && <TonuDialog target={target} onClose={() => setDialog(null)} onSaved={() => onChanged?.()} />}
     </span>
   )

@@ -3,6 +3,7 @@ import { useShipments } from '@/hooks/useShipments'
 import { parseDetentionFlag } from '@/lib/detentionFlag'
 import { isReleasedToInvoicing } from '@/lib/shipmentLists'
 import { parseTonuFlag } from '@/lib/tonuFlag'
+import { parseToVoidFlag } from '@/lib/toVoidFlag'
 import type { Load } from '@/types'
 
 const flagRefreshers = new Set<() => void>()
@@ -64,14 +65,15 @@ export function useLoadReviewMarks(loads: readonly Load[]): Load[] {
   const shipments = useMemo(() => [...working, ...windowed], [working, windowed])
   const { marked, offCalendar, known, flags } = useMemo(() => {
     const ids = new Set<string>()
-    const flagsById = new Map<string, { detentionFlag: ReturnType<typeof parseDetentionFlag>; tonuFlag: ReturnType<typeof parseTonuFlag> }>()
+    const flagsById = new Map<string, { detentionFlag: ReturnType<typeof parseDetentionFlag>; tonuFlag: ReturnType<typeof parseTonuFlag>; toVoidFlag: ReturnType<typeof parseToVoidFlag> }>()
     const offCalendarIds = new Set<string>()
     const knownIds = new Set<string>()
     for (const row of shipments) {
       knownIds.add(row.id)
       const detentionFlag = parseDetentionFlag(row.detentionFlag)
       const tonuFlag = parseTonuFlag(row.tonuFlag)
-      if (detentionFlag || tonuFlag) flagsById.set(row.id, { detentionFlag, tonuFlag })
+      const toVoidFlag = parseToVoidFlag(row.toVoidFlag)
+      if (detentionFlag || tonuFlag || toVoidFlag) flagsById.set(row.id, { detentionFlag, tonuFlag, toVoidFlag })
       if (row.loadReviewPushedAt || isReleasedToInvoicing(row)) ids.add(row.id)
       if (row.revDivision && !CALENDAR_DIVISIONS.includes(row.revDivision)) offCalendarIds.add(row.id)
     }
@@ -81,9 +83,9 @@ export function useLoadReviewMarks(loads: readonly Load[]): Load[] {
     () => loads.filter((l) => !loadOffCalendar(l, { offCalendar, known, loading: shipmentsLoading })).map((l) => {
       const green = (l.shipmentId != null && marked.has(l.shipmentId)) || l.status === 'INVOICING'
       const flagged = l.shipmentId != null ? flags.get(l.shipmentId) : undefined
-      const sameFlags = (l.detentionFlag ?? null) === (flagged?.detentionFlag ?? null) && (l.tonuFlag ?? null) === (flagged?.tonuFlag ?? null)
+      const sameFlags = (l.detentionFlag ?? null) === (flagged?.detentionFlag ?? null) && (l.tonuFlag ?? null) === (flagged?.tonuFlag ?? null) && (l.toVoidFlag ?? null) === (flagged?.toVoidFlag ?? null)
       if (green === Boolean(l.readyToInvoice) && sameFlags) return l
-      return { ...l, readyToInvoice: green, detentionFlag: flagged?.detentionFlag ?? null, tonuFlag: flagged?.tonuFlag ?? null }
+      return { ...l, readyToInvoice: green, detentionFlag: flagged?.detentionFlag ?? null, tonuFlag: flagged?.tonuFlag ?? null, toVoidFlag: flagged?.toVoidFlag ?? null }
     }),
     [loads, marked, offCalendar, known, flags, shipmentsLoading],
   )
