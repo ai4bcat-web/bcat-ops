@@ -57,7 +57,7 @@ describe('FixedExpenseEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add expense type/i }))
     fireEvent.change(screen.getByPlaceholderText('Insurance'), { target: { value: 'Truck lease' } })
     fireEvent.change(screen.getByPlaceholderText('250'), { target: { value: '992' } })
-    fireEvent.click(screen.getByRole('button', { name: /Driver pays in full, after the split/i }))
+    fireEvent.click(screen.getByRole('button', { name: /Driver pays in full, listed under Debits after the split/i }))
     fireEvent.change(screen.getByLabelText(/Company's separate share/i), { target: { value: '496' } })
     fireEvent.change(screen.getByLabelText(/Effective from/i), { target: { value: '2026-09-07' } })
     fireEvent.click(screen.getByRole('button', { name: /Apply/i }))

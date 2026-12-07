@@ -28,6 +28,7 @@ import { ProfileRows, ProfileSection } from '../shared/ProfileSection'
 import '../shared/profiles.css'
 import { useDriverPaySettings, type PaySettingPatch } from './useDriverPaySettings'
 import { PayModeSection } from './PayModeSection'
+import { FixedExpenseEditor } from '@/features/driver-pay/FixedExpenseEditor'
 import { OwnerOperatorConnections } from './OwnerOperatorConnections'
 import { currentFixedExpenses, docsSummary, fleetLabel, missingDriverFields, payLines, settlementLink, trailerModeFor } from '../driverProfileModel'
 
@@ -296,7 +297,20 @@ export function DriverProfilePage() {
               <PayModeSection setting={setting} today={today} onSave={savePayQuiet} amazonWeeks={amazonWeeks} />
             ) : null}
             <ProfileSection title="Fixed weekly expenses">
-              {fixed.length === 0
+              {setting && percentPaid ? (
+                // Edited here and saved straight away: each add / change / end writes the driver's pay setting, the same
+                // row the settlement page reads, so the next settlement shows it under Deductions.
+                <FixedExpenseEditor
+                  value={setting.fixedExpenses ?? []}
+                  periodDays={7}
+                  title=""
+                  onChange={(rows) => {
+                    savePayQuiet({ payPercent: setting.payPercent, expensesBeforePercent: setting.expensesBeforePercent, fixedExpenses: rows }, setting.updatedAt)
+                      .then(() => toast.success('Fixed expenses saved'))
+                      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not save the fixed expenses'))
+                  }}
+                />
+              ) : fixed.length === 0
                 ? <div className="pf-empty">None in force today.</div>
                 : <ProfileRows rows={fixed.map((f) => ({ label: f.label, value: `$${f.amount.toFixed(2)}` }))} />}
             </ProfileSection>
