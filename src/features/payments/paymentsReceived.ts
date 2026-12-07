@@ -45,6 +45,8 @@ export interface ReceivedRow {
   unappliedCents: number
   invoices: ReceivedInvoiceRef[]
   recordedBy: string | null
+  /** `YYYY-MM-DD` the row was entered into the system (BCAT createdAt, Aljex Created Date). */
+  enteredOn: string | null
   note: string | null
   /** True once a later reversal has undone this row. */
   reversed: boolean
@@ -90,6 +92,7 @@ export function fromArPayment(
     unappliedCents: p.unappliedCents ?? 0,
     invoices,
     recordedBy: p.createdBy || null,
+    enteredOn: ymd(p.createdAt),
     note: p.note || null,
     reversed: Boolean(p.reversedByPaymentId),
     reversedOn: ymd(reversal?.receivedAt ?? reversal?.createdAt),
@@ -162,6 +165,7 @@ export function fromAljexMemo(row: AljexMemoRow, customerIdByName: (name: string
     unappliedCents: 0,
     invoices: refPro ? [{ invoiceId: refPro, amountCents: amount }] : [],
     recordedBy: by ? `${by} (Aljex)` : 'Aljex',
+    enteredOn: aljexDate(f.get('Created Date')),
     note: f.get('Description') ?? null,
     reversed: false,
     reversedOn: null,
