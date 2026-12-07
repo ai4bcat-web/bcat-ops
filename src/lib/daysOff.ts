@@ -42,6 +42,18 @@ export function isOffOn(ranges: readonly DayOffRange[], date: string): boolean {
   return ranges.some((r) => rangesOverlap(r.start, r.end, date, date))
 }
 
+/** Which of `days` (YYYY-MM-DD) the driver has approved time off, across every approved range (past ones too). */
+export function offDaysOf(rows: readonly AvailabilityLike[], driverId: string, days: readonly string[]): string[] {
+  if (!driverId) return []
+  const ranges = approvedDaysOff(rows, driverId, '0000-01-01')
+  return [...new Set(days)].filter((d) => d && isOffOn(ranges, d)).sort()
+}
+
+/** The sentence shown when someone is put on a day they are off. */
+export function offConflictText(driverName: string, days: readonly string[]): string {
+  return `${driverName} has approved time off ${days.map((d) => describeRange(d, d)).join(', ')}, so they can't be assigned that day. Change or delete the time off first if that's wrong.`
+}
+
 /** "Off today" while a day off is under way, else "Off Dec 3" for the next one; null when none is coming. */
 export function offBadgeText(ranges: readonly DayOffRange[], today: string): string | null {
   if (ranges.length === 0) return null

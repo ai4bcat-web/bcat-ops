@@ -16,6 +16,9 @@ import { useInRouterContext, useNavigate } from 'react-router-dom'
 import { splitIntoSections } from './fleetSections'
 import { tapOpensShipment } from './tapOpensShipment'
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
+import { toast } from 'sonner'
+import { offDaysOf, offConflictText } from '@/lib/daysOff'
+import { TimeOffProvider, useTimeOff } from './TimeOffContext'
 import { paperworkShortLabel, paperworkStatusLine } from '@/lib/paperworkLocation'
 import { GripVertical, X, Plus, Pencil, CheckCircle, Circle, AlertCircle } from 'lucide-react'
 import { addDays, formatDayHeader, formatApptTime, formatDateShort, needLabel, apptHasTime, PENDING_LABEL } from '@/lib/date'
@@ -256,16 +259,30 @@ function ColorPicker({
 }
 
 // ── Driver picker popover ─────────────────────────────────────────────────────
-function DriverPicker({ loadId, load, stop, role, currentId, field, drivers, onClose }: {
+function DriverPicker({ loadId, load, stop, role, currentId, field, drivers, onClose, day }: {
+  /** The day this row sits on. */
+  day?: string | null
   loadId: string; load?: Load; stop?: Stop; role?: 'pickup' | 'delivery' | 'same-day'
   currentId: string | null; field: 'pickupDriverId' | 'deliveryDriverId'; drivers: Driver[]; onClose: () => void
 }) {
   const { updateLoad } = useLoads()
+  const timeOff = useTimeOff()
   const [query, setQuery]   = useState('')
   const [saving, setSaving] = useState(false)
   const filtered = drivers.filter((d) => d.active && d.name.toLowerCase().includes(query.toLowerCase()))
 
   const pick = useCallback(async (driverId: string | null) => {
+    // Approved time off: refuse, and say why. The days that count are those of the stops this pick would put them on.
+    if (driverId) {
+      const stops = load ? getStops(load) : []
+      const touched = stop ? [stop] : role === 'delivery' ? stops.slice(-1) : role === 'same-day' ? stops : stops.filter((s) => s.type === 'pickup').slice(0, 1)
+      const days = [...touched.map((s) => chicagoDateStr(s.appt)), day].filter((d): d is string => !!d)
+      const off = offDaysOf(timeOff, driverId, days)
+      if (off.length > 0) {
+        toast.error(offConflictText(drivers.find((d) => d.id === driverId)?.name ?? 'This driver', off))
+        return
+      }
+    }
     setSaving(true)
     try {
       // Always write through the stops array (the source of truth). Writing only the
@@ -296,7 +313,7 @@ function DriverPicker({ loadId, load, stop, role, currentId, field, drivers, onC
       }
     } catch { /* the store already told the user what was refused */ } finally { setSaving(false) }
     onClose()
-  }, [updateLoad, loadId, load, stop, role, field, onClose])
+  }, [updateLoad, loadId, load, stop, role, field, onClose, timeOff, day, drivers])
 
   return (
     <div
@@ -322,15 +339,18 @@ function DriverPicker({ loadId, load, stop, role, currentId, field, drivers, onC
         </button>
         {filtered.map((d) => {
           const c = getColor(d.colorKey)
+          const off = day ? offDaysOf(timeOff, d.id, [day]).length > 0 : false
           return (
             <button
               key={d.id}
+              title={off ? 'Approved time off this day' : undefined}
               disabled={saving}
               className={cn('flex w-full items-center gap-2 px-3 py-1.5 text-[11px] text-foreground hover:bg-muted', d.id === currentId && 'font-semibold')}
               onClick={() => pick(d.id)}
             >
               <span className="size-2 rounded-full shrink-0" style={{ background: c.border }} />
-              {d.name}
+              <span className={off ? 'line-through opacity-60' : undefined}>{d.name}</span>
+              {off && <span className="ml-auto rounded px-1 text-[9px] font-bold" style={{ background: 'var(--tms-badge-red)', color: 'var(--tms-on-primary)' }}>OFF</span>}
             </button>
           )
         })}
@@ -517,6 +537,8 @@ function EditableSlotBadge({ load, hex, readOnly }: { load: Load; hex: string; r
 // ── Planner row ───────────────────────────────────────────────────────────────
 interface PlannerRowProps {
   entry:       DayEntry
+  /** The calendar day the row sits on; absent for the Unscheduled strip. */
+  day?:        string | null
   drivers:     Driver[]
   dragging:    boolean
   dragOver:    boolean
@@ -528,12 +550,13 @@ interface PlannerRowProps {
   selectedIds: string[]
 }
 
-function PlannerRow({ entry, drivers, dragging, dragOver, selected, onDragStart, onDragEnter, onDragEnd, onSelect, selectedIds }: PlannerRowProps) {
+function PlannerRow({ entry, day, drivers, dragging, dragOver, selected, onDragStart, onDragEnter, onDragEnd, onSelect, selectedIds }: PlannerRowProps) {
   const { load, role, stop } = entry
   const stopMode = !!stop
   const [showColor,   setShowColor]   = useState(false)
   const [showDriver,  setShowDriver]  = useState(false)
   const [editingAppt, setEditingAppt] = useState<'pu' | 'de' | null>(null)
+  const timeOffRows = useTimeOff()
 
   const driverField   = role === 'delivery' ? 'deliveryDriverId' : 'pickupDriverId'
   // In multi-stop mode the row is ONE stop → its own driver. Legacy mode keeps the role→field mapping.
@@ -550,6 +573,8 @@ function PlannerRow({ entry, drivers, dragging, dragOver, selected, onDragStart,
   const cardColorKey = entry.groupColorKey ?? colorStop?.colorKey ?? load.colorKey
   const highlightHex = getHighlightHex(cardColorKey)
   const relevantDriver   = drivers.find((d) => d.id === relevantDriverId)
+  // Flag a load that is on a day its driver is off (time off added after it was assigned).
+  const driverOffToday = !!(relevantDriverId && day && offDaysOf(timeOffRows, relevantDriverId, [day]).length > 0)
   const driverName       = relevantDriver?.name ?? '—'
   const isDeliveryDay = role === 'delivery'
   const isFinalDest   = role !== 'pickup'  // delivery or same-day — load ends here
@@ -807,6 +832,14 @@ function PlannerRow({ entry, drivers, dragging, dragOver, selected, onDragStart,
           {!relevantDriverId
             ? <span className="underline underline-offset-2">{isDeliveryDay ? 'DE Driver' : 'Assign Driver'}</span>
             : driverName}
+          {driverOffToday && (
+            <span
+              data-testid="driver-off-flag"
+              title="This driver has approved time off today"
+              className="ml-1 shrink-0 rounded px-1 text-[9px] font-bold"
+              style={{ background: 'var(--tms-badge-red)', color: 'var(--tms-on-primary)' }}
+            >OFF</span>
+          )}
         </div>
         {showDriver && (
           <DriverPicker
@@ -815,6 +848,7 @@ function PlannerRow({ entry, drivers, dragging, dragOver, selected, onDragStart,
             stop={stop}
             role={role}
             currentId={relevantDriverId}
+            day={day}
             field={driverField}
             drivers={drivers}
             onClose={() => setShowDriver(false)}
@@ -1068,6 +1102,14 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
     if (!entry) return
     const load = loads.find((l) => l.id === entry.load.id)
     if (load) {
+      const rowDriver = entry.stop ? entry.stop.driverId : (entry.role === 'delivery' ? load.deliveryDriverId : load.pickupDriverId)
+      const off = rowDriver ? offDaysOf(availabilities, rowDriver, [targetDayStr]) : []
+      if (off.length > 0) {
+        toast.error(offConflictText(drivers.find((d) => d.id === rowDriver)?.name ?? 'This driver', off))
+        dragKey.current = null; dragDay.current = null; dragFromUnsched.current = false
+        setDraggingKey(null); setDragOverKey(null)
+        return
+      }
       const patch = entry.stop
         ? computeStopMove(load, entry.stop, targetDayStr)
         : computeMoveDates(load, entry.role as MoveRole, targetDayStr)
@@ -1076,7 +1118,7 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
     dragKey.current = null; dragDay.current = null; dragFromUnsched.current = false
     setDraggingKey(null)
     setDragOverKey(null); setDayOrder(new Map())
-  }, [keyToEntry, loads, updateLoad])
+  }, [keyToEntry, loads, updateLoad, availabilities, drivers])
 
   const handleDragEnter = useCallback((day: string, key: string) => {
     if (dragKey.current === key || dragDay.current !== day) return
@@ -1143,6 +1185,7 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
   const todayStr  = chicagoDateStr(new Date().toISOString())
 
   return (
+    <TimeOffProvider value={availabilities}>
     <div className="flex flex-col h-full overflow-auto select-none" style={{ background: 'var(--tms-bg)' }}>
 
       {/* Sticky column header */}
@@ -1317,6 +1360,7 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
                     <PlannerRow
                       key={entry.key}
                       entry={entry}
+                      day={dayStr}
                       drivers={drivers}
                       dragging={draggingKey === entry.key}
                       dragOver={dragOverKey === entry.key}
@@ -1335,5 +1379,6 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
         )
       })}
     </div>
+    </TimeOffProvider>
   )
 }
