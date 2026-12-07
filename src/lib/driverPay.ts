@@ -187,9 +187,9 @@ export function effectiveFixedExpenses<T extends FixedExpenseInput>(
   for (const entry of fixedExpenses ?? []) {
     const from = entry.from ? parseISODateUTC(entry.from) : null
     const until = entry.until ? parseISODateUTC(entry.until) : null
-    if (from && until && from > until) {
-      throw new Error(`Invalid fixed-expense window: ${entry.from} > ${entry.until}`)
-    }
+    // A window that ends before it starts covers no days. It used to throw, which took the whole page down
+    // for every week; it now simply charges nothing.
+    if (from && until && from > until) continue
     const overlapStart = from && from > start ? from : start
     const overlapEnd = until && until < periodEndExclusive ? until : periodEndExclusive
     if (overlapEnd.getTime() <= overlapStart.getTime()) continue

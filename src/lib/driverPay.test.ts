@@ -476,3 +476,11 @@ describe('payModeChangeRefusal', () => {
     expect(payModeChangeRefusal({ week: '2026-11-01', thisWeek: '2026-11-08', isAdmin: true })).toBeNull()
   })
 })
+
+describe('effectiveFixedExpenses — a window that ends before it starts', () => {
+  it('charges nothing instead of throwing, so past weeks still open', () => {
+    const bad = { expenseId: 'x', label: 'Bad window', amount: 100, from: '2026-11-30', until: '2026-11-29' } as FixedExpenseInput
+    const good = { expenseId: 'y', label: 'Good', amount: 70 } as FixedExpenseInput
+    expect(effectiveFixedExpenses([bad, good], '2026-11-22', '2026-11-28').map((f) => f.label)).toEqual(['Good'])
+  })
+})
