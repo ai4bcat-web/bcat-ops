@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const api = vi.hoisted(() => ({ setToVoidFlag: vi.fn(), voidShipment: vi.fn(), graphqlErrorText: vi.fn(() => '') }))
+const api = vi.hoisted(() => ({ setToVoidFlag: vi.fn(), voidShipment: vi.fn(), getShipment: vi.fn(async () => null), graphqlErrorText: vi.fn(() => '') }))
 vi.mock('@/lib/apiClient', () => api)
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 

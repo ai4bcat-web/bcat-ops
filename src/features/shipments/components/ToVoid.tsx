@@ -4,11 +4,11 @@
  * SET_TO_VOID_FLAG (stamps who and when, logs it in Activity). Mirrors the detention and TONU flags next door, but it is only a
  * review marker: the shipment stays live until someone voids it, and "Void now" opens the usual Void dialog with the reason filled in.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ban } from 'lucide-react'
 import { toast } from 'sonner'
 import { TmsAlert, TmsBadge, TmsButton, TmsDialog, TmsField, TmsInput, TmsTextarea } from '@/features/tms/kit'
-import { setToVoidFlag } from '@/lib/apiClient'
+import { getShipment, setToVoidFlag } from '@/lib/apiClient'
 import { formatDateTime } from '@/lib/date'
 import { errorText } from '@/lib/errorText'
 import { TO_VOID_NOTE_MAX, TO_VOID_REASON_MAX, parseToVoidFlag, toVoidSummary, toVoidTooltip } from '@/lib/toVoidFlag'
@@ -76,6 +76,14 @@ export function ToVoidDialog({ target, onClose, onSaved, onVoided }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [voiding, setVoiding] = useState(false)
+  // The Calendar only has the load, not the shipment's version stamp, so "Void now" needs it read fresh.
+  const [version, setVersion] = useState(target.updatedAt ?? '')
+  useEffect(() => {
+    if (target.updatedAt) return
+    let alive = true
+    getShipment(target.id).then((s) => { if (alive && s) setVersion(s.updatedAt ?? '') }).catch(() => undefined)
+    return () => { alive = false }
+  }, [target.id, target.updatedAt])
 
   const save = async (clear: boolean) => {
     if (!clear && !reason.trim()) { setError('Say why this shipment should be voided.'); return }
@@ -99,7 +107,7 @@ export function ToVoidDialog({ target, onClose, onSaved, onVoided }: {
   if (voiding) {
     return (
       <VoidShipmentDialog
-        shipment={{ id: target.id, number: target.number ?? '', updatedAt: target.updatedAt ?? '' }}
+        shipment={{ id: target.id, number: target.number ?? '', updatedAt: version }}
         initialReason={reason.trim() || existing?.reason}
         open
         onClose={() => setVoiding(false)}

@@ -698,6 +698,7 @@ function PlannerRow({ entry, day, drivers, dragging, dragOver, selected, onDragS
               number: load.aljexId,
               detentionFlag: load.detentionFlag,
               tonuFlag: load.tonuFlag,
+              toVoidFlag: load.toVoidFlag,
               pickupName: load.originName,
               consigneeName: load.destinationName,
               originCity: load.originCity,
