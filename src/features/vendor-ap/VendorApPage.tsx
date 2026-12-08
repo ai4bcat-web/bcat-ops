@@ -892,6 +892,20 @@ export function VendorApPage() {
   )
 
   const centsOf = (item: VendorPayable) => item.amount ?? null
+  /** A bill is a maintenance bill when its vendor's profile is tagged, or it came from the maintenance side. */
+  const isMaintenanceBill = useCallback((i: VendorPayable): boolean =>
+    i.source === 'MAINTENANCE' || findVendorProfile(vendorProfiles.profiles, i.vendor)?.isMaintenance === true, [vendorProfiles.profiles])
+  /** Tag or untag a vendor as maintenance from a bill; makes the vendor's profile when it has none. */
+  const setMaintenanceTag = useCallback(async (vendor: string, on: boolean) => {
+    try {
+      const existing = findVendorProfile(vendorProfiles.profiles, vendor)
+      if (existing) await vendorProfiles.update(existing.id, { isMaintenance: on })
+      else await vendorProfiles.create({ name: vendor, isMaintenance: on })
+      toast.success(on ? `${vendor} is a maintenance vendor: its new invoices also go to Fleet > Invoices` : `${vendor} is no longer a maintenance vendor`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not change the vendor tag')
+    }
+  }, [vendorProfiles])
   const billCols = useMemo<Array<DenseColumn<VendorPayable>>>(() => [
     {
       key: 'vendor', header: 'Vendor', group: 'Bill', width: 200,
@@ -906,6 +920,7 @@ export function VendorApPage() {
     },
     { key: 'due', header: 'Due', group: 'Bill', extraPx: 90, text: (i) => dueText(i, today), sortValue: (i) => i.dueDate ?? null, filter: 'date', dateOf: (i) => i.dueDate ?? null },
     { key: 'source', header: 'Source', group: 'Bill', text: (i) => SOURCE_LABEL[i.source], filter: 'multi', extraPx: 30 },
+    { key: 'maint', header: 'Maintenance vendor', group: 'Bill', text: (i) => (isMaintenanceBill(i) ? 'Maintenance' : '—'), filter: 'multi', extraPx: 40 },
     {
       key: 'received', header: 'Received', group: 'Bill', text: (i) => relativeReceived(i.receivedAt),
       sortValue: (i) => i.receivedAt, filter: 'date', dateOf: (i) => i.receivedAt,
@@ -918,7 +933,7 @@ export function VendorApPage() {
       sortValue: (i) => i.paidAt ?? i.paymentDate ?? null, filter: 'date', dateOf: (i) => i.paidAt ?? i.paymentDate ?? null,
     },
     { key: 'actions', header: 'Actions', group: 'Payment', text: () => '', fixed: true, filter: false, sortable: false, width: 290 },
-  ], [duplicates, today])
+  ], [duplicates, today, isMaintenanceBill])
   const billPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap', email: user?.email, defaultColumns: billCols.map((c) => c.key), validKeys: billCols.map((c) => c.key), defaultSort: null,
   })
@@ -966,6 +981,23 @@ export function VendorApPage() {
         )
       case 'due': return <DueCell item={item} today={today} />
       case 'source': return <SourceBadge source={item.source} />
+      case 'maint': {
+        const vendor = (item.vendor ?? '').trim()
+        if (item.source === 'MAINTENANCE') return <TmsBadge tone="blue">Maintenance</TmsBadge>
+        if (!vendor) return <span className="tms-muted">—</span>
+        const on = isMaintenanceBill(item)
+        return (
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} onClick={(e) => e.stopPropagation()}>
+            <input
+              type="checkbox"
+              aria-label={`Maintenance vendor: ${vendor}`}
+              checked={on}
+              onChange={(e) => void setMaintenanceTag(vendor, e.target.checked)}
+            />
+            {on ? <TmsBadge tone="blue">Maintenance</TmsBadge> : <span className="tms-muted">Tag</span>}
+          </label>
+        )
+      }
       case 'received': return <span className="tms-muted" title={formatReceivedAt(item.receivedAt)}>{relativeReceived(item.receivedAt)}</span>
       case 'status':
         return (
