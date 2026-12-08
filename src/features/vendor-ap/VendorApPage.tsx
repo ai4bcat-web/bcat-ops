@@ -34,8 +34,8 @@ import { rereadVendorPayable } from '@/lib/apiClient'
 import { findVendorApDuplicates } from '@/lib/vendorApDuplicates'
 import { needsDetails } from '@/lib/vendorApBlank'
 import {
-  filterBySource, groupByVendor, sourceCounts as countSources, vendorApTotals,
-  type VendorGroup, type VendorSourceFilter,
+  groupByVendor, vendorApTotals,
+  type VendorGroup,
 } from '@/lib/vendorApSources'
 import { VendorSourceStrip } from './VendorSourceStrip'
 import type { VendorView } from './VendorSourceStrip'
@@ -61,10 +61,10 @@ const SOURCE_LABEL: Record<VendorPayable['source'], string> = {
   EMAIL: 'Email',
 }
 
+type VendorTab = 'NEED_TO_PAY' | 'DONE' | 'REVIEW' | 'STATEMENT'
+
 const TABS = [
-  { key: 'ALL' as const, label: 'All' },
   { key: 'NEED_TO_PAY' as const, label: 'Need to pay' },
-  { key: 'QUICKPAY' as const, label: 'Quickpay' },
   { key: 'DONE' as const, label: 'Done' },
   { key: 'REVIEW' as const, label: 'Needs details' },
   { key: 'STATEMENT' as const, label: 'Statements' },
@@ -752,13 +752,12 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   const { user, hasPageAccess } = useAuth()
 
   const [search, setSearch] = useState('')
-  const [source, setSource] = useState<VendorSourceFilter>('ALL')
   const [view, setView] = useState<VendorView>(initialView)
   const vendorProfiles = useVendorProfiles()
   /** The vendor whose profile is open: its name as the bills spell it ('' = a new vendor). */
   const [profileFor, setProfileFor] = useState<string | null>(null)
   // Opens on what is still owed: a paid row leaves this view, which is what "mark done" should look like.
-  const [activeTab, setActiveTab] = useState<'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT' | 'REVIEW'>('NEED_TO_PAY')
+  const [activeTab, setActiveTab] = useState<VendorTab>('NEED_TO_PAY')
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detailFull, setDetailFull] = useState<VendorPayable | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -827,10 +826,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   }, [loadDetails])
 
   const counts = useMemo(() => ({
-    // A statement is a record, not a bill: it is counted on its own tab only.
-    ALL: items.filter((i) => i.status !== 'STATEMENT').length,
     NEED_TO_PAY: items.filter((i) => i.status === 'NEED_TO_PAY').length,
-    QUICKPAY: items.filter((i) => i.payAsap && i.status === 'NEED_TO_PAY').length,
     DONE: items.filter((i) => i.status === 'DONE').length,
     STATEMENT: items.filter((i) => i.status === 'STATEMENT').length,
     REVIEW: items.filter(needsReview).length,
@@ -841,25 +837,24 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
 
   const today = todayIso()
   const totals = useMemo(() => vendorApTotals(items, today), [items, today])
-  const sourceCounts = useMemo(() => countSources(items), [items])
 
   const filtered = useMemo(() => {
-    return filterBySource(items, source)
-      .filter((item) => activeTab === 'ALL' ? item.status !== 'STATEMENT' : activeTab === 'REVIEW' ? needsReview(item) : (activeTab === 'QUICKPAY' ? item.payAsap === true && item.status === 'NEED_TO_PAY' : item.status === activeTab))
+    return items
+      .filter((item) => (activeTab === 'REVIEW' ? needsReview(item) : item.status === activeTab))
       .filter((item) => matchesSearch(item, search))
-      // Quickpay is a work queue: the one waiting longest is paid first. Every other tab shows the newest first.
-      .sort((a, b) => (activeTab === 'QUICKPAY' ? -1 : 1) * (new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()))
-  }, [items, source, activeTab, search])
+      // Pay-ASAP bills (quickpay@) float to the top of Need to pay; otherwise the newest first.
+      .sort((a, b) => (activeTab === 'NEED_TO_PAY' ? Number(b.payAsap === true) - Number(a.payAsap === true) : 0) || new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime())
+  }, [items, activeTab, search])
 
   // The by-vendor view ignores the status tab: Open bills / Owed already say what is unpaid.
   const vendorGroups = useMemo(() => {
-    const groups = groupByVendor(filterBySource(items, source).filter((item) => matchesSearch(item, search)), today)
+    const groups = groupByVendor(items.filter((item) => matchesSearch(item, search)), today)
     // A vendor with a profile but no bills yet still has a row.
-    const extra = source !== 'ALL' || search.trim() ? [] : vendorProfiles.profiles
+    const extra = search.trim() ? [] : vendorProfiles.profiles
       .filter((p) => !p.archivedAt && !groups.some((g) => sameVendor(g.vendor, p.name)))
       .map((p): VendorGroup => ({ key: `profile:${p.id}`, vendor: p.name, openCount: 0, owedCents: 0, overdueCount: 0, lastBillAt: '' }))
     return [...groups, ...extra]
-  }, [items, source, search, today, vendorProfiles.profiles])
+  }, [items, search, today, vendorProfiles.profiles])
   const profileOf = useCallback((g: VendorGroup): VendorProfile | null => findVendorProfile(vendorProfiles.profiles, g.vendor), [vendorProfiles.profiles])
 
   const handleSaveDetails = useCallback(
@@ -1115,7 +1110,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   }
   const byVendor = view === 'vendors'
   const activePrefs = byVendor ? vendorPrefs : billPrefs
-  const filterCount = activeFilterCount(byVendor ? vendorFilters : billFilters) + (search.trim() ? 1 : 0) + (source !== 'ALL' ? 1 : 0) + (!byVendor && activeTab !== 'ALL' ? 1 : 0)
+  const filterCount = activeFilterCount(byVendor ? vendorFilters : billFilters) + (search.trim() ? 1 : 0) + (!byVendor && activeTab !== 'NEED_TO_PAY' ? 1 : 0)
   const shownCount = byVendor ? shownVendors.length : shownBills.length
   const totalCount = byVendor ? vendorRows.length : billRows.length
 
@@ -1155,11 +1150,17 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     <>
       <VendorSourceStrip
         totals={totals}
-        sourceCounts={sourceCounts}
-        source={source}
-        onSource={setSource}
         view={view}
         onView={setView}
+        statusTabs={byVendor ? null : (
+          <TmsSegmentedTabs
+            aria-label="Payable status"
+            size="sm"
+            tabs={TABS.map(({ key, label }) => ({ key, label, count: counts[key] }))}
+            active={activeTab}
+            onSelect={(key) => { setActiveTab(key as VendorTab); setPageSize(PAGE_STEP) }}
+          />
+        )}
       />
       <p className="tms-muted" style={{ fontSize: 12 }}>
         Email invoices to vendorpayments@bcatcorp.com. Maintenance invoices are linked from the Invoices page.
@@ -1186,18 +1187,9 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPageSize(PAGE_STEP) }}
           />
-          {!byVendor && (
-            <TmsSegmentedTabs
-              aria-label="Payable status"
-              size="sm"
-              tabs={TABS.map(({ key, label }) => ({ key, label, count: counts[key] }))}
-              active={activeTab}
-              onSelect={(key) => { setActiveTab(key as 'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT' | 'REVIEW'); setPageSize(PAGE_STEP) }}
-            />
-          )}
           <ClearFiltersButton
             count={filterCount}
-            onClear={() => { setSearch(''); setSource('ALL'); if (!byVendor) setActiveTab('ALL'); setBillFilters({}); setVendorFilters({}); setPageSize(PAGE_STEP) }}
+            onClear={() => { setSearch(''); if (!byVendor) setActiveTab('NEED_TO_PAY'); setBillFilters({}); setVendorFilters({}); setPageSize(PAGE_STEP) }}
           />
           <span className="tms-dense-spacer" />
           {!byVendor && blankRows.length > 0 && (
@@ -1226,7 +1218,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             <DenseGrid<VendorGroup>
               aria-label="Vendors"
               recentKey={`tms:vendor-ap-by-vendor:recent:${user?.email ?? 'anon'}`}
-              resetKey={`${search}|${source}|${JSON.stringify(vendorFilters)}|${JSON.stringify(vendorPrefs.sort)}`}
+              resetKey={`${search}|${JSON.stringify(vendorFilters)}|${JSON.stringify(vendorPrefs.sort)}`}
               columns={vendorGridCols}
               rows={shownVendors}
               fitRows={vendorGroups}
@@ -1248,7 +1240,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             <DenseGrid<VendorPayable>
               aria-label="Vendor bills"
               recentKey={`tms:vendor-ap:recent:${user?.email ?? 'anon'}`}
-              resetKey={`${activeTab}|${search}|${source}|${JSON.stringify(billFilters)}|${JSON.stringify(billPrefs.sort)}`}
+              resetKey={`${activeTab}|${search}|${JSON.stringify(billFilters)}|${JSON.stringify(billPrefs.sort)}`}
               columns={billGridCols}
               rows={shownBills}
               fitRows={filtered}
@@ -1310,7 +1302,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             if (existing) await vendorProfiles.update(existing.id, input)
             else await vendorProfiles.create(input)
           }}
-          onOpenBills={(vendor) => { setProfileFor(null); setSearch(vendor); setView('bills'); setActiveTab('ALL') }}
+          onOpenBills={(vendor) => { setProfileFor(null); setSearch(vendor); setView('bills'); setActiveTab('NEED_TO_PAY') }}
         />
       )}
 

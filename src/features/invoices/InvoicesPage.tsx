@@ -38,8 +38,8 @@ function InvoiceModal({ invoice, equipment, onSave, onDelete, onClose }: {
     paymentDate: invoice?.paymentDate ?? '',
     assignee: invoice?.assignee ?? '',
   })
-  // One line per piece of equipment on the invoice, each with its own amount. Editing an
-  // existing invoice stays single-unit (it maps to one record); creating supports several.
+  // One line per piece of equipment on the invoice, each with its own amount. Editing an invoice can split it across more trucks
+  // (Ryne 2026-12-09): the first line stays this record, each added line becomes its own record, and the lines must add up to the total.
   const [lines, setLines] = useState<EquipLine[]>(
     invoice != null
       ? [{ equipmentId: invoice.equipmentId, amount: (invoice.amount / 100).toString(), description: '' }]
@@ -67,6 +67,10 @@ function InvoiceModal({ invoice, equipment, onSave, onDelete, onClose }: {
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     if (parsed.length === 0) { toast.error('Add at least one piece of equipment with an amount'); return }
+    if (isEdit && invoice && parsed.length > 1 && totalCents !== invoice.amount) {
+      toast.error(`The lines add up to ${formatCents(totalCents)} but the invoice is ${formatCents(invoice.amount)}. Split the whole amount across the trucks.`)
+      return
+    }
     const shared = {
       date: form.date || undefined,
       vendor: form.vendor.trim() || undefined,
@@ -98,16 +102,16 @@ function InvoiceModal({ invoice, equipment, onSave, onDelete, onClose }: {
           ) : <span />}
           <div style={{ display: 'flex', gap: 10 }}>
             <button type="button" onClick={onClose} style={btnGhost}>Cancel</button>
-            <button type="submit" form="invoice-form" style={btnPrimary}>{isEdit ? 'Save Changes' : <><Plus size={14} /> {parsed.length > 1 ? `Create ${parsed.length} Invoices` : 'Create Invoice'}</>}</button>
+            <button type="submit" form="invoice-form" style={btnPrimary}>{isEdit ? (parsed.length > 1 ? `Save & split across ${parsed.length} trucks` : 'Save Changes') : <><Plus size={14} /> {parsed.length > 1 ? `Create ${parsed.length} Invoices` : 'Create Invoice'}</>}</button>
           </div>
         </>
       }
     >
       <form id="invoice-form" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-        <FormSection title={isEdit ? 'Equipment' : 'Equipment, amounts & work done'}>
+        <FormSection title={isEdit ? 'Allocate to equipment (add a truck to split it)' : 'Equipment, amounts & work done'}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {lines.map((line, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: isEdit ? 'minmax(0,1.4fr) minmax(0,1fr)' : 'minmax(0,1.1fr) 120px minmax(0,1.5fr) auto', gap: 10, alignItems: 'center' }}>
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) 120px minmax(0,1.5fr) auto', gap: 10, alignItems: 'center' }}>
                 <select aria-label={`Equipment ${i + 1}`} style={inputStyle} value={line.equipmentId} onChange={(e) => setLine(i, 'equipmentId', e.target.value)} required>
                   <option value="" disabled>Select equipment…</option>
                   {equipment.map((eq) => (
@@ -115,31 +119,27 @@ function InvoiceModal({ invoice, equipment, onSave, onDelete, onClose }: {
                   ))}
                 </select>
                 <input type="number" step="0.01" min="0" aria-label={`Amount ${i + 1} ($)`} style={inputStyle} value={line.amount} onChange={(e) => setLine(i, 'amount', e.target.value)} placeholder="Amount ($)" required />
-                {!isEdit && (
-                  <>
-                    {/* Each unit on the invoice gets its own repair record, so each one
-                        carries what was actually fixed on it. */}
-                    <input aria-label={`Work done ${i + 1}`} style={inputStyle} value={line.description} onChange={(e) => setLine(i, 'description', e.target.value)} placeholder="What was fixed on this unit" />
-                    <button type="button" onClick={() => removeLine(i)} disabled={lines.length === 1} title="Remove"
-                      style={{ ...iconBtnStyle, opacity: lines.length === 1 ? 0.35 : 1 }}>
-                      <Trash2 size={14} />
-                    </button>
-                  </>
-                )}
+                {/* Each unit on the invoice gets its own repair record, so each one carries what was actually fixed on it. */}
+                <input aria-label={`Work done ${i + 1}`} style={inputStyle} value={line.description} onChange={(e) => setLine(i, 'description', e.target.value)} placeholder="What was fixed on this unit" />
+                <button type="button" onClick={() => removeLine(i)} disabled={lines.length === 1} title="Remove"
+                  style={{ ...iconBtnStyle, opacity: lines.length === 1 ? 0.35 : 1 }}>
+                  <Trash2 size={14} />
+                </button>
               </div>
             ))}
           </div>
-          {!isEdit && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
               <button type="button" onClick={addLine} disabled={lines.length >= equipment.length}
                 style={{ ...btnGhost, opacity: lines.length >= equipment.length ? 0.4 : 1 }}>
                 <Plus size={14} /> Add equipment
               </button>
               {parsed.length > 1 && (
-                <span style={{ fontSize: 12.5, color: 'var(--tms-muted)' }}>Total <strong style={{ color: 'var(--tms-text)' }}>{formatCents(totalCents)}</strong> across {parsed.length}</span>
+                <span style={{ fontSize: 12.5, color: 'var(--tms-muted)' }} data-testid="split-total">
+                  Total <strong style={{ color: 'var(--tms-text)' }}>{formatCents(totalCents)}</strong> across {parsed.length}
+                  {isEdit && invoice && totalCents !== invoice.amount ? <span style={{ color: 'var(--tms-badge-orange)' }}> · invoice is {formatCents(invoice.amount)}</span> : null}
+                </span>
               )}
             </div>
-          )}
         </FormSection>
 
         <FormSection title="Invoice Details">
@@ -675,7 +675,12 @@ export function InvoicesPage() {
         <InvoiceModal
           invoice={editInvoice}
           equipment={equipment}
-          onSave={(rows) => { updateMaintenanceInvoice(editInvoice.id, rows[0]); toast.success('Invoice updated') }}
+          onSave={(rows) => {
+            updateMaintenanceInvoice(editInvoice.id, rows[0])
+            // The lines Jason added are their own records on the other trucks: same vendor, number, date and status, linked to the same payable.
+            rows.slice(1).forEach((d) => addMaintenanceInvoice({ ...d, source: editInvoice.source ?? 'MANUAL', status: editInvoice.status ?? undefined, vendorPayableId: editInvoice.vendorPayableId ?? undefined }))
+            toast.success(rows.length > 1 ? `Invoice split across ${rows.length} trucks` : 'Invoice updated')
+          }}
           onDelete={() => { deleteMaintenanceInvoice(editInvoice.id); toast.success('Invoice deleted') }}
           onClose={() => setEditInvoice(null)}
         />

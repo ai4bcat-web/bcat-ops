@@ -90,11 +90,19 @@ describe('VendorApPage render', () => {
     expect(vendors()).toEqual(['Fake Open Vendor', 'Fake Cheap Vendor'])
   })
 
-  it('the Quickpay tab keeps only the pay-ASAP bills', () => {
+  it('the status tabs sit in the strip and are only Need to pay, Done, Needs details and Statements (Ryne 2026-12-09)', () => {
     render(<MemoryRouter><VendorApPage /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: /Quickpay/ }))
-    expect(screen.getByText('Fake Cheap Vendor')).toBeTruthy()
-    expect(screen.queryByText('Fake Open Vendor')).toBeNull()
+    const tabs = within(screen.getByRole('tablist', { name: 'Payable status' })).getAllByRole('tab').map((t) => t.textContent?.replace(/\d+$/, '').trim())
+    expect(tabs).toEqual(['Need to pay', 'Done', 'Needs details', 'Statements'])
+    expect(screen.queryByRole('tab', { name: /^All/ })).toBeNull()
+    expect(screen.queryByRole('tablist', { name: 'Source' })).toBeNull()
+  })
+
+  it('a pay-ASAP bill leads the Need to pay list', () => {
+    localStorage.clear() // an earlier test's column sort is saved with the grid layout
+    render(<MemoryRouter><VendorApPage /></MemoryRouter>)
+    const rows = within(screen.getByRole('table', { name: 'Vendor bills' })).getAllByRole('row').map((r) => r.textContent)
+    expect(rows[1]).toContain('Fake Cheap Vendor')
   })
 
   it('Vendors swaps to the vendor grid, a row click opens the profile, and Open in Bills drills into that vendor', () => {

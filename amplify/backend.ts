@@ -925,6 +925,11 @@ vendorApActionsFn.addToRolePolicy(new PolicyStatement({
   actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
   resources: [vendorApTable.tableArn, vendorApMaintenanceTable.tableArn],
 }))
+// Tagging a vendor maintenance routes its open bills (Scan the payables) and a split invoice's other lines are paid with it (Scan the maintenance invoices).
+vendorApActionsFn.addToRolePolicy(new PolicyStatement({
+  actions: ['dynamodb:Scan'],
+  resources: [vendorApTable.tableArn, vendorApMaintenanceTable.tableArn],
+}))
 // Access tokens carry no email; the Lambda resolves the caller via AdminGetUser
 // (same as userManagement) for the owner check and the `paidBy` audit field.
 vendorApActionsFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool.userPoolId)
