@@ -2162,6 +2162,8 @@ const schema = a.schema(stageTypes({
       tonuFlag:        a.json(),
       // To-void flag (Ryne 2026-11-18): { reason, note?, flaggedAt, flaggedBy } (src/lib/toVoidFlag.ts). A review marker only: the shipment stays live until it is voided. Written by tms-shipment-actions SET_TO_VOID_FLAG; VOID_SHIPMENT clears it.
       toVoidFlag:      a.json(),
+      // Invoice hold (Ryne 2026-12-08): { reason, note?, heldAt, heldBy } (src/lib/invoiceHold.ts). While set the shipment cannot be invoiced, factored or e-mailed. Written by tms-finance-actions SET_INVOICE_HOLD.
+      invoiceHold:     a.json(),
       // Step AJ. Per-shipment override { mode?, method?, driverSms? }; null/absent = inherit the customer.
       trackingPrefs:   a.json(),
       createdBy:       a.string().required(),

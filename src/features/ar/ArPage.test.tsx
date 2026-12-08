@@ -2,7 +2,7 @@
 /** The AR desk's job is to be believed. */
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { act, render, screen, fireEvent, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { ArWorklistRow } from '@/hooks/useArWorklist'
 import type {
@@ -49,6 +49,7 @@ vi.mock('@/lib/apiClient', () => ({
   listInvoicesByMonth: vi.fn().mockResolvedValue([]),
   listUserProfiles: vi.fn().mockResolvedValue([{ id: 'rep-1', email: 'jenny@bcatcorp.com', name: 'Jenny Rep' }]),
   batchGenerateInvoices: vi.fn(),
+  setInvoiceHold: vi.fn(),
   // Ready to factor: nothing is factor-billed unless a test says so.
   previewFactorReady: vi.fn(async ({ orderIds }: { orderIds: string[] }) => ({
     results: orderIds.map((orderId) => factorReady.current[orderId] ?? { orderId, factorBilled: false, ready: false, missing: [] }),
@@ -707,6 +708,27 @@ describe('Ready to invoice: batch Factor', () => {
     expect(within(dialog.closest('[role="dialog"]') as HTMLElement).getByText(/changes Acme Foods for all of its loads/)).toBeTruthy()
     expect(within(dialog.closest('[role="dialog"]') as HTMLElement).getByText(/Setting Factor does not send anything to OTR/)).toBeTruthy()
     directoryCustomers.current = []
+    authGroups.current = []
+  })
+
+  it('holds a Ready row with a reason: it shows On hold, cannot be picked, and the hold comes off with Remove hold (Ryne 2026-12-08)', async () => {
+    authGroups.current = ['page-invoicing']
+    ;(apiClient.setInvoiceHold as Mock)
+      .mockResolvedValueOnce({ shipmentId: 's1', invoiceHold: { reason: 'Waiting for detention rate confirmation', heldAt: '2026-12-08T10:00:00.000Z', heldBy: 'a@b.c' } })
+      .mockResolvedValueOnce({ shipmentId: 's1', invoiceHold: null })
+    await setup({ UNBILLED: [worklistRow()] })
+    await settle()
+    expect(screen.queryByTestId('ar-on-hold')).toBeNull()
+    fireEvent.click(screen.getByTestId('ar-hold'))
+    expect((await screen.findByTestId('invoice-hold-confirm') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getAllByTestId('invoice-hold-preset')[0])
+    fireEvent.click(screen.getByTestId('invoice-hold-confirm'))
+    expect(await screen.findByTestId('ar-on-hold')).toBeTruthy()
+    expect(apiClient.setInvoiceHold).toHaveBeenCalledWith({ shipmentId: 's1', hold: { reason: 'Waiting for detention rate confirmation', note: null } })
+    expect(screen.getByText('Waiting for detention rate confirmation')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('ar-release-hold'))
+    await waitFor(() => expect(screen.queryByTestId('ar-on-hold')).toBeNull())
+    expect(apiClient.setInvoiceHold).toHaveBeenLastCalledWith({ shipmentId: 's1', hold: null })
     authGroups.current = []
   })
 
