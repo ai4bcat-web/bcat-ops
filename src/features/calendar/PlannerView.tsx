@@ -155,6 +155,8 @@ interface DayEntry {
   stop?: Stop
   /** The colour of the first load in this driver's stack for the day; every row in the stack wears it. */
   groupColorKey?: ColorKey | null
+  /** A driver's only load of the day with no slot set reads as slot 1 (Ryne 2026-12-09). Display only: nothing is saved. */
+  defaultSlot?: number | null
 }
 
 // ── Chicago date string ───────────────────────────────────────────────────────
@@ -491,7 +493,7 @@ function RateCell({ load }: { load: Load }) {
 }
 
 // ── Editable slot badge ───────────────────────────────────────────────────────
-function EditableSlotBadge({ load, hex, readOnly }: { load: Load; hex: string; readOnly?: boolean }) {
+function EditableSlotBadge({ load, hex, readOnly, defaultSlot }: { load: Load; hex: string; readOnly?: boolean; defaultSlot?: number | null }) {
   const { updateLoad } = useLoads()
   const [editing, setEditing] = useState(false)
   const [val, setVal]         = useState('')
@@ -503,7 +505,7 @@ function EditableSlotBadge({ load, hex, readOnly }: { load: Load; hex: string; r
     setEditing(false)
   }
 
-  const display = load.daySlot != null ? String(load.daySlot) : '–'
+  const display = load.daySlot != null ? String(load.daySlot) : defaultSlot != null ? String(defaultSlot) : '–'
 
   if (editing && !readOnly) {
     return (
@@ -822,7 +824,7 @@ function PlannerRow({ entry, day, drivers, dragging, dragOver, selected, onDragS
         onBlur={(e) => closeOnBlur(() => setShowDriver(false))(e)}
       >
         {/* Slot badge — manually set, editable on pickup/same-day row */}
-        <EditableSlotBadge load={load} hex={highlightHex ?? 'var(--tms-input-border)'} />
+        <EditableSlotBadge load={load} hex={highlightHex ?? 'var(--tms-input-border)'} defaultSlot={entry.defaultSlot} />
 
         {/* Driver name */}
         <div className={cn(
@@ -1038,6 +1040,8 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
       // A driver with no colour picked by hand gets the next free colour of the day, so
       // every driver on a day reads differently and all of one driver's loads match.
       const autoByDriver = new Map<string, ColorKey>()
+      const rowsPerDriver = new Map<string, number>()
+      for (const e of rows) { const d = driverOf(e); if (d) rowsPerDriver.set(d, (rowsPerDriver.get(d) ?? 0) + 1) }
       map.set(day, rows.map((e) => {
         const d = driverOf(e)
         if (!d) return e
@@ -1047,7 +1051,9 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
           if (!autoByDriver.has(d)) autoByDriver.set(d, LOAD_HIGHLIGHT_PALETTE[autoByDriver.size % LOAD_HIGHLIGHT_PALETTE.length].key)
           color = autoByDriver.get(d)!
         }
-        return { ...e, groupColorKey: color }
+        // No other load for this driver today: it is their first, slot 1.
+        const defaultSlot = rowsPerDriver.get(d) === 1 && e.load.daySlot == null ? 1 : null
+        return { ...e, groupColorKey: color, defaultSlot }
       }))
     }
 
