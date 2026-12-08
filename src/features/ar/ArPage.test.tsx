@@ -732,6 +732,21 @@ describe('Ready to invoice: batch Factor', () => {
     authGroups.current = []
   })
 
+  it('the toolbar Hold button holds the ticked loads (Ryne 2026-12-08)', async () => {
+    authGroups.current = ['page-invoicing']
+    ;(apiClient.setInvoiceHold as Mock).mockResolvedValue({ shipmentId: 's1', invoiceHold: { reason: 'Customer dispute', heldAt: '2026-12-08T10:00:00.000Z', heldBy: 'a@b.c' } })
+    await setup({ UNBILLED: [worklistRow()] })
+    await settle()
+    expect((screen.getByTestId('batch-hold') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Select S-1001'))
+    fireEvent.click(screen.getByTestId('batch-hold'))
+    fireEvent.click(screen.getAllByTestId('invoice-hold-preset')[3])
+    fireEvent.click(screen.getByTestId('invoice-hold-confirm'))
+    expect(await screen.findByTestId('ar-on-hold')).toBeTruthy()
+    expect(apiClient.setInvoiceHold).toHaveBeenLastCalledWith({ shipmentId: 's1', hold: { reason: 'Customer dispute', note: null } })
+    authGroups.current = []
+  })
+
   it('the Why? dialog offers the customer editor when the blocker is the customer\'s MC', async () => {
     authGroups.current = ['page-invoicing']
     directoryCustomers.current = [{ id: 'c1', name: 'Acme Foods', billingMethod: 'FACTOR', mcNumber: null, apEmail: 'ap@acme.test', updatedAt: '2026-11-16T10:00:00.000Z' }]

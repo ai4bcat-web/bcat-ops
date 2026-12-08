@@ -127,7 +127,7 @@ type ArDialog =
   | { kind: 'changeCustomer'; invoice: InvoiceRecord }
   | { kind: 'changeMethod'; invoice: InvoiceRecord }
   | { kind: 'editAmount'; invoice: InvoiceRecord }
-  | { kind: 'hold'; row: ArQueueRow }
+  | { kind: 'hold'; rows: ArQueueRow[] }
   | { kind: 'why'; pro: string; reason: string; customerId?: string | null; shipmentId?: string | null; row?: ArQueueRow }
   | { kind: 'docs'; row: ArQueueRow }
   | { kind: 'editCustomer'; customerId: string }
@@ -375,18 +375,25 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
   /** The hold on a row's shipment: this session's change first, else what the shipment read carried. */
   const holdOf = (row: ArQueueRow): InvoiceHold | null =>
     holdOverrides.has(row.shipmentId) ? holdOverrides.get(row.shipmentId) ?? null : parseInvoiceHold(lookups.shipmentsById.get(row.shipmentId)?.invoiceHold)
-  const applyHold = (row: ArQueueRow, hold: InvoiceHoldInput | null) => {
+  const applyHold = (targets: ArQueueRow[], hold: InvoiceHoldInput | null) => {
     setBusy(true)
-    setInvoiceHold({ shipmentId: row.shipmentId, hold })
-      .then((r) => {
-        setHoldOverrides((prev) => new Map(prev).set(row.shipmentId, parseInvoiceHold(r.invoiceHold)))
-        // A held row cannot stay picked.
-        if (hold) setSelected((prev) => prev.filter((id) => id !== row.orderId))
-        toast.success(hold ? `${row.shipmentNumber ?? 'Shipment'} is on hold` : `${row.shipmentNumber ?? 'Shipment'} hold removed`)
-        setDialog(null)
-      })
-      .catch((e: unknown) => toast.error(graphqlErrorText(e) || 'Could not change the hold'))
-      .finally(() => setBusy(false))
+    void (async () => {
+      let done = 0
+      for (const row of targets) {
+        try {
+          const r = await setInvoiceHold({ shipmentId: row.shipmentId, hold })
+          setHoldOverrides((prev) => new Map(prev).set(row.shipmentId, parseInvoiceHold(r.invoiceHold)))
+          // A held row cannot stay picked.
+          if (hold) setSelected((prev) => prev.filter((id) => id !== row.orderId))
+          done += 1
+        } catch (e: unknown) {
+          toast.error(`${row.shipmentNumber ?? 'Shipment'}: ${graphqlErrorText(e) || 'Could not change the hold'}`)
+        }
+      }
+      if (done > 0) toast.success(hold ? `${done} shipment${done === 1 ? '' : 's'} on hold` : `${done} hold${done === 1 ? '' : 's'} removed`)
+      setDialog(null)
+      setBusy(false)
+    })()
   }
 
   // A POD or rate confirmation was replaced, deleted or uploaded: the chips, the "Why?" reasons and the Factor button re-read.
@@ -622,8 +629,8 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
       onChangeMethod: (inv) => setDialog({ kind: 'changeMethod', invoice: inv }),
       onEditAmount: (inv) => setDialog({ kind: 'editAmount', invoice: inv }),
       holdOf,
-      onHold: (row: ArQueueRow) => setDialog({ kind: 'hold', row }),
-      onReleaseHold: (row: ArQueueRow) => applyHold(row, null),
+      onHold: (rows: ArQueueRow[]) => setDialog({ kind: 'hold', rows }),
+      onReleaseHold: (row: ArQueueRow) => applyHold([row], null),
       editedIds,
       onReview: (invs) => setDialog({ kind: 'review', invoices: invs }),
       onEdit: (inv) => setDialog({ kind: 'edit', invoice: inv }),
@@ -888,10 +895,10 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
       )}
       {dialog?.kind === 'hold' && (
         <InvoiceHoldDialog
-          pro={String(dialog.row.shipmentNumber ?? dialog.row.orderId)}
+          pro={dialog.rows.length === 1 ? String(dialog.rows[0].shipmentNumber ?? dialog.rows[0].orderId) : `${dialog.rows.length} shipments`}
           busy={busy}
           onClose={() => setDialog(null)}
-          onConfirm={(hold) => applyHold(dialog.row, hold)}
+          onConfirm={(hold) => applyHold(dialog.rows, hold)}
         />
       )}
       {dialog?.kind === 'squareSend' && (() => {
@@ -1122,7 +1129,7 @@ function queueView({
   editedIds: ReadonlySet<string>
   /** Ready to invoice: the invoice hold on the row's shipment, or null (Ryne 2026-12-08). */
   holdOf: (row: ArQueueRow) => InvoiceHold | null
-  onHold: (row: ArQueueRow) => void
+  onHold: (rows: ArQueueRow[]) => void
   onReleaseHold: (row: ArQueueRow) => void
   onReview: (invoices: InvoiceRecord[]) => void
   onEdit: (invoice: InvoiceRecord) => void
@@ -1415,7 +1422,7 @@ function queueView({
           )
         }
         const holdLink = row.status === 'READY' && canRelease && row.shipmentId
-          ? <button type="button" className="tms-link" data-testid="ar-hold" title="Keep this from being invoiced until the hold is removed" onClick={(e) => { e.stopPropagation(); onHold(row) }}>Hold</button>
+          ? <button type="button" className="tms-link" data-testid="ar-hold" title="Keep this from being invoiced until the hold is removed" onClick={(e) => { e.stopPropagation(); onHold([row]) }}>Hold</button>
           : null
         const base = ((): ReactNode => {
         if (row.shortPaid) {
@@ -1592,6 +1599,7 @@ function queueView({
   // Factored drafts are never e-mailed: their next step is batch Factor (Ryne 2026-11-14).
   // Ticked loads still waiting for an invoice (no invoice yet, not a factoring-queue-only row, not billed through OTR): what Mark invoiced can move.
   const markableRows = rows.filter((row) => !row.invoice && !isQueueOnlyRow(row) && !throughOtr(row) && selected.includes(row.orderId))
+  const holdableRows = rows.filter((row) => row.status === 'READY' && row.shipmentId && selected.includes(row.orderId) && !holdOf(row))
   const selectedDrafts = rows.filter((row) => row.invoice && !throughOtr(row) && selected.includes(row.orderId)).map((row) => row.invoice as InvoiceRecord)
   const actions = (
     <>
@@ -1623,6 +1631,15 @@ function queueView({
               Mark invoiced (no e-mail){markableRows.length ? ` (${markableRows.length})` : ''}
             </TmsButton>
           )}
+          <TmsButton
+            aria-label="Hold selected loads from invoicing"
+            data-testid="batch-hold"
+            disabled={busy || !canRelease || holdableRows.length === 0}
+            title={holdableRows.length === 0 ? 'Tick loads to keep from being invoiced until you remove the hold' : 'Keep these from being invoiced, factored or e-mailed until the hold is removed'}
+            onClick={() => onHold(holdableRows)}
+          >
+            Hold{holdableRows.length ? ` (${holdableRows.length})` : ''}
+          </TmsButton>
           <TmsButton
             variant="primary"
             aria-label="Factor selected loads with OTR"
