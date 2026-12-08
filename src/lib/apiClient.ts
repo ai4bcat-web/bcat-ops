@@ -1274,6 +1274,24 @@ function vendorApErrorMessage(err: unknown): string {
   return graphqlErrorText(err) || 'Vendor AP request failed. Refresh the queue and try again.'
 }
 
+/**
+ * A vendor was just tagged maintenance: its unpaid e-mailed bills that have an amount also go to Fleet > Invoices for Jason to allocate.
+ * Returns how many went and how many had no amount yet.
+ */
+export async function routeMaintenanceVendor(vendor: string, aliases: readonly string[] = []): Promise<{ routed: number; skippedNoAmount: number }> {
+  try {
+    const result = await client.graphql({
+      query: `mutation ManageVendorPayable($action: String!, $input: AWSJSON) { manageVendorPayable(action: $action, input: $input) }`,
+      variables: { action: 'ROUTE_MAINTENANCE_VENDOR', input: JSON.stringify({ vendor, aliases }) },
+    }) as { data: { manageVendorPayable: string | { routed: number; skippedNoAmount: number } } }
+    const raw = result.data.manageVendorPayable
+    const value = typeof raw === 'string' ? JSON.parse(raw) as { routed: number; skippedNoAmount: number } : raw
+    return { routed: value?.routed ?? 0, skippedNoAmount: value?.skippedNoAmount ?? 0 }
+  } catch (err) {
+    throw new Error(vendorApErrorMessage(err), { cause: err })
+  }
+}
+
 export async function sendMaintenanceInvoiceToVendorAp(maintenanceInvoiceId: string): Promise<{ item: VendorPayable; duplicate: boolean }> {
   return vendorPayableAction('SEND_MAINTENANCE', { maintenanceInvoiceId })
 }

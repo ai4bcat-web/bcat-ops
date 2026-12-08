@@ -8,15 +8,9 @@ import { Link } from 'react-router-dom'
 import { TmsAlert, TmsSegmentedTabs, TmsStatRow } from '@/features/tms/kit'
 import { useAuth } from '@/hooks/useAuth'
 import { formatCents } from '@/features/maintenance/maintenanceUi'
-import type { VendorApTotals, VendorSourceFilter } from '@/lib/vendorApSources'
+import type { VendorApTotals } from '@/lib/vendorApSources'
 
 export type VendorView = 'bills' | 'vendors'
-
-const SOURCE_TABS: Array<{ key: VendorSourceFilter; label: string }> = [
-  { key: 'ALL', label: 'All' },
-  { key: 'MAINTENANCE', label: 'Maintenance' },
-  { key: 'EMAIL', label: 'E-mail' },
-]
 
 const VIEW_TABS: Array<{ key: VendorView; label: string }> = [
   { key: 'bills', label: 'Bills' },
@@ -29,18 +23,15 @@ function billsLabel(n: number): string {
 
 export function VendorSourceStrip({
   totals,
-  sourceCounts,
-  source,
-  onSource,
   view,
   onView,
+  statusTabs,
 }: {
   totals: VendorApTotals
-  sourceCounts: Record<VendorSourceFilter, number>
-  source: VendorSourceFilter
-  onSource: (source: VendorSourceFilter) => void
   view: VendorView
   onView: (view: VendorView) => void
+  /** The payable-status tabs (All, Need to pay, Quickpay, Done…), shown where the source filter used to be; absent in the Vendors view. */
+  statusTabs?: ReactNode
 }) {
   const { hasPageAccess } = useAuth()
   // A link only for a viewer who can open the page; plain text otherwise.
@@ -62,13 +53,7 @@ export function VendorSourceStrip({
         ]}
       />
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <TmsSegmentedTabs
-          size="sm"
-          aria-label="Source"
-          tabs={SOURCE_TABS.map(({ key, label }) => ({ key, label, count: sourceCounts[key] }))}
-          active={source}
-          onSelect={(key) => onSource(key as VendorSourceFilter)}
-        />
+        {statusTabs}
         <TmsSegmentedTabs
           size="sm"
           aria-label="View"

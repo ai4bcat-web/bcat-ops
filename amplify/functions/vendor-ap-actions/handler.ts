@@ -2,6 +2,7 @@ import {
   DynamoDBClient,
   GetItemCommand,
   PutItemCommand,
+  ScanCommand,
   UpdateItemCommand,
   TransactWriteItemsCommand,
   type AttributeValue,
@@ -11,6 +12,7 @@ import { marshall, unmarshall } from '@aws-sdk/util-dynamodb'
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider'
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
 import { paymentConfirmationEmail } from '../../../src/lib/paymentConfirmation'
+import { sameVendor } from '../../../src/lib/vendorStatement'
 import type { VendorPayable, VendorPayableStatus } from '../../../src/types/vendorAp'
 
 const dynamo = new DynamoDBClient({})
@@ -61,7 +63,7 @@ interface AppSyncEvent {
   identity?: AppSyncIdentity | null
 }
 
-type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN'
+type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'ROUTE_MAINTENANCE_VENDOR'
 
 interface ActionResult {
   item: VendorPayable
@@ -518,6 +520,8 @@ async function completeAction(
   const now = nowIso()
 
   const transactItems: TransactWriteItem[] = []
+  // Set when the linked maintenance invoice came from vendorpayments@ (it may have split lines to pay with it).
+  let splitLines = false
 
   // AP update: optimistic on expectedUpdatedAt; allow completion from NEED_TO_PAY
   // or correction of a DONE row (source payment is verified separately against the
@@ -556,23 +560,28 @@ async function completeAction(
     // The source may have been edited (vendor typo, amount fix) since it was sent.
     // The source `updatedAt` guard below makes this read consistent with the write, so
     // fold the current snapshot into the AP row instead of refusing the payment.
-    const snapshot = buildSnapshotFromSource(source)
-    Object.assign(apNames, {
-      '#vendor': 'vendor', '#invoiceNumber': 'invoiceNumber', '#amount': 'amount',
-      '#invoiceDate': 'invoiceDate', '#description': 'description', '#subject': 'subject',
-    })
-    Object.assign(apValues, {
-      ':vendor': snapshot.vendor != null ? { S: snapshot.vendor } : { NULL: true },
-      ':invoiceNumber': snapshot.invoiceNumber != null ? { S: snapshot.invoiceNumber } : { NULL: true },
-      ':amount': snapshot.amount != null ? { N: String(snapshot.amount) } : { NULL: true },
-      ':invoiceDate': snapshot.invoiceDate != null ? { S: snapshot.invoiceDate } : { NULL: true },
-      ':description': snapshot.description != null ? { S: snapshot.description } : { NULL: true },
-      ':subject': { S: snapshot.subject },
-    })
-    apSetParts.push(
-      '#vendor = :vendor', '#invoiceNumber = :invoiceNumber', '#amount = :amount',
-      '#invoiceDate = :invoiceDate', '#description = :description', '#subject = :subject',
-    )
+    // An invoice that came in on vendorpayments@ keeps its own amount, vendor and number: Jason may have split the maintenance invoice
+    // across several trucks, so the first line's amount is not what is owed (Ryne 2026-12-09).
+    splitLines = typeof source.vendorPayableId === 'string' && source.vendorPayableId !== ''
+    if (!source.vendorPayableId) {
+      const snapshot = buildSnapshotFromSource(source)
+      Object.assign(apNames, {
+        '#vendor': 'vendor', '#invoiceNumber': 'invoiceNumber', '#amount': 'amount',
+        '#invoiceDate': 'invoiceDate', '#description': 'description', '#subject': 'subject',
+      })
+      Object.assign(apValues, {
+        ':vendor': snapshot.vendor != null ? { S: snapshot.vendor } : { NULL: true },
+        ':invoiceNumber': snapshot.invoiceNumber != null ? { S: snapshot.invoiceNumber } : { NULL: true },
+        ':amount': snapshot.amount != null ? { N: String(snapshot.amount) } : { NULL: true },
+        ':invoiceDate': snapshot.invoiceDate != null ? { S: snapshot.invoiceDate } : { NULL: true },
+        ':description': snapshot.description != null ? { S: snapshot.description } : { NULL: true },
+        ':subject': { S: snapshot.subject },
+      })
+      apSetParts.push(
+        '#vendor = :vendor', '#invoiceNumber = :invoiceNumber', '#amount = :amount',
+        '#invoiceDate = :invoiceDate', '#description = :description', '#subject = :subject',
+      )
+    }
 
     const existingApMethod = existing.paymentMethod ?? ''
     const existingApDate = existing.paymentDate ?? ''
@@ -662,9 +671,86 @@ async function completeAction(
     throw err
   }
 
+  // The other lines of a split invoice are paid with it.
+  if (splitLines && sourceInvoiceId) await mirrorToSplitLines(id, sourceInvoiceId, { method: paymentMethod, date: paymentDate }, now)
+
   const updated = await getAp(id)
   if (!updated) throw new Error('AP item disappeared after update')
   return { item: updated }
+}
+
+/**
+ * ROUTE_MAINTENANCE_VENDOR (Ryne 2026-12-09): a vendor was just tagged maintenance, so its unpaid e-mailed bills that have an amount also go
+ * to Fleet > Invoices as PENDING for Jason to allocate. Linked both ways like a new arrival; a bill already linked is left alone.
+ */
+async function routeMaintenanceVendorAction(input: Record<string, unknown>): Promise<{ routed: number; skippedNoAmount: number }> {
+  const names = [input.vendor, ...(Array.isArray(input.aliases) ? input.aliases : [])].filter((n): n is string => typeof n === 'string' && n.trim() !== '')
+  if (names.length === 0) throw new Error('vendor is required')
+  const now = nowIso()
+  let routed = 0
+  let skippedNoAmount = 0
+  let key: Record<string, AttributeValue> | undefined
+  do {
+    const page = await dynamo.send(new ScanCommand({
+      TableName: TABLE_NAME,
+      FilterExpression: '#s = :need AND #src = :email',
+      ExpressionAttributeNames: { '#s': 'status', '#src': 'source' },
+      ExpressionAttributeValues: { ':need': { S: 'NEED_TO_PAY' }, ':email': { S: 'EMAIL' } },
+      ExclusiveStartKey: key,
+    }))
+    for (const item of page.Items ?? []) {
+      const row = unmarshall(item) as VendorPayable
+      if (row.sourceInvoiceId || !names.some((n) => sameVendor(n, row.vendor))) continue
+      if (row.amount == null || row.amount <= 0) { skippedNoAmount += 1; continue }
+      const maintId = `vp:${row.id}`
+      try {
+        await dynamo.send(new PutItemCommand({
+          TableName: MAINTENANCE_TABLE_NAME,
+          Item: marshall({
+            __typename: 'MaintenanceInvoice', id: maintId, equipmentId: 'unassigned', date: row.invoiceDate ?? now.slice(0, 10), vendor: row.vendor ?? null,
+            description: row.description ?? row.subject ?? null, amount: row.amount, invoiceNumber: row.invoiceNumber ?? null, source: 'VENDOR_AP', status: 'PENDING',
+            externalId: `vendorap:${row.id}`, vendorPayableId: row.id, createdAt: now, updatedAt: now,
+          }, { removeUndefinedValues: true }),
+          ConditionExpression: 'attribute_not_exists(id)',
+        }))
+      } catch (err: unknown) {
+        if (errorName(err) !== 'ConditionalCheckFailedException') throw err
+      }
+      await dynamo.send(new UpdateItemCommand({
+        TableName: TABLE_NAME, Key: marshall({ id: row.id }),
+        UpdateExpression: 'SET sourceInvoiceId = :m, updatedAt = :t',
+        ExpressionAttributeValues: { ':m': { S: maintId }, ':t': { S: now } },
+      }))
+      routed += 1
+    }
+    key = page.LastEvaluatedKey
+  } while (key)
+  return { routed, skippedNoAmount }
+}
+
+/** The other maintenance invoices Jason split off a payable's invoice: same payable, other trucks. Paid and reopened with the payable. */
+async function mirrorToSplitLines(payableId: string, exceptId: string, payment: { method: string; date: string } | null, now: string): Promise<void> {
+  let key: Record<string, AttributeValue> | undefined
+  do {
+    const page = await dynamo.send(new ScanCommand({
+      TableName: MAINTENANCE_TABLE_NAME,
+      FilterExpression: '#v = :p AND #id <> :e',
+      ExpressionAttributeNames: { '#v': 'vendorPayableId', '#id': 'id' },
+      ExpressionAttributeValues: { ':p': { S: payableId }, ':e': { S: exceptId } },
+      ProjectionExpression: '#id',
+      ExclusiveStartKey: key,
+    }))
+    for (const item of page.Items ?? []) {
+      const sibling = String(unmarshall(item).id)
+      await dynamo.send(new UpdateItemCommand({
+        TableName: MAINTENANCE_TABLE_NAME,
+        Key: marshall({ id: sibling }),
+        UpdateExpression: payment ? 'SET paymentMethod = :m, paymentDate = :d, updatedAt = :t' : 'REMOVE paymentMethod, paymentDate SET updatedAt = :t',
+        ExpressionAttributeValues: payment ? { ':m': { S: payment.method }, ':d': { S: payment.date }, ':t': { S: now } } : { ':t': { S: now } },
+      }))
+    }
+    key = page.LastEvaluatedKey
+  } while (key)
 }
 
 async function reopenAction(
@@ -685,6 +771,7 @@ async function reopenAction(
   const now = nowIso()
 
   const transactItems: TransactWriteItem[] = []
+  let splitLines = false
 
   transactItems.push({
     Update: {
@@ -714,6 +801,7 @@ async function reopenAction(
 
   if (sourceInvoiceId) {
     const source = await getMaintenanceInvoice(sourceInvoiceId)
+    splitLines = typeof source?.vendorPayableId === 'string' && source.vendorPayableId !== ''
     if (!source) {
       throw new Error(`Linked maintenance invoice not found: ${sourceInvoiceId}. Cannot reopen without source.`)
     }
@@ -781,6 +869,8 @@ async function reopenAction(
     throw err
   }
 
+  if (splitLines && sourceInvoiceId) await mirrorToSplitLines(id, sourceInvoiceId, null, now)
+
   const updated = await getAp(id)
   if (!updated) throw new Error('AP item disappeared after reopen')
   return { item: updated }
@@ -806,6 +896,8 @@ export const handler = async (event: AppSyncEvent): Promise<ActionResult> => {
     }
     case 'REOPEN':
       return reopenAction({ id: event.arguments.id, input })
+    case 'ROUTE_MAINTENANCE_VENDOR':
+      return routeMaintenanceVendorAction(input) as unknown as ActionResult
     default:
       throw new Error(`Unknown action: ${action}`)
   }

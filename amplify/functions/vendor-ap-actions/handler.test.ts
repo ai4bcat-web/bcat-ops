@@ -58,7 +58,14 @@ vi.mock('@aws-sdk/client-dynamodb', () => {
       this.input = input
     }
   }
-  return { DynamoDBClient, GetItemCommand, PutItemCommand, UpdateItemCommand, TransactWriteItemsCommand }
+  class ScanCommand {
+    input: unknown
+    __type = 'Scan'
+    constructor(input: unknown) {
+      this.input = input
+    }
+  }
+  return { DynamoDBClient, GetItemCommand, PutItemCommand, ScanCommand, UpdateItemCommand, TransactWriteItemsCommand }
 })
 
 import { handler, parseInput } from './handler'
@@ -672,6 +679,58 @@ describe('COMPLETE', () => {
       ':sourceUpdatedAt': { S: '2026-05-15T00:00:00Z' },
       ':method': { S: 'Check' },
       ':date': { S: '2026-05-16' },
+    })
+  })
+
+  it('an invoice that came from vendorpayments@ keeps its own amount, and the other lines Jason split off are paid with it (Ryne 2026-12-09)', async () => {
+    send
+      .mockResolvedValueOnce({ Item: existingAp() })
+      .mockResolvedValueOnce({ Item: marshall({ ...source, vendorPayableId: 'maintenance:m-1', updatedAt: '2026-05-15T00:00:00Z' }) })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Items: [marshall({ id: 'sib-1' })] })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Item: existingAp({ status: 'DONE', paymentMethod: 'ACH', paymentDate: '2026-05-16' }) })
+
+    await handler(event({
+      action: 'COMPLETE',
+      id: 'maintenance:m-1',
+      input: { expectedUpdatedAt: '2026-05-15T00:00:00.000Z', paymentMethod: 'ACH', paymentDate: '2026-05-16' },
+    }))
+
+    const transact = send.mock.calls.map(asCommand).find(isTransact)!
+    const apUpdate = transact.input.TransactItems![0].Update!
+    expect(apUpdate.UpdateExpression).not.toContain('#amount')
+    const sibling = send.mock.calls.map(asCommand).filter(isUpdate).find((c) => c.input.Key?.id?.S === 'sib-1')
+    expect(sibling?.input.UpdateExpression).toContain('paymentMethod = :m')
+    expect(sibling?.input.ExpressionAttributeValues).toMatchObject({ ':m': { S: 'ACH' }, ':d': { S: '2026-05-16' } })
+  })
+
+  describe('ROUTE_MAINTENANCE_VENDOR', () => {
+    const payable = (id: string, over: Record<string, unknown>) => marshall({ id, status: 'NEED_TO_PAY', source: 'EMAIL', subject: 's', receivedAt: '2026-12-01T00:00:00Z', ...over })
+
+    it('sends a newly tagged vendor\'s unpaid bills with an amount to the maintenance queue, linked both ways', async () => {
+      send
+        .mockResolvedValueOnce({
+          Items: [
+            payable('p1', { vendor: 'Kriete Truck Centers Inc', invoiceNumber: '9', amount: 50000, invoiceDate: '2026-12-02' }),
+            payable('p2', { vendor: 'Someone Else', amount: 100 }),
+            payable('p3', { vendor: 'Kriete Truck Centers', amount: null }),
+            payable('p4', { vendor: 'Kriete Truck Centers', amount: 700, sourceInvoiceId: 'already' }),
+          ],
+        })
+        .mockResolvedValue({})
+      const out = await handler(event({ action: 'ROUTE_MAINTENANCE_VENDOR', input: { vendor: 'Kriete Truck Centers' } })) as unknown as { routed: number; skippedNoAmount: number }
+      expect(out).toEqual({ routed: 1, skippedNoAmount: 1 })
+      const puts = send.mock.calls.map(asCommand).filter(isPut)
+      expect(puts).toHaveLength(1)
+      expect(puts[0].input.TableName).toBe('MaintenanceInvoice-test')
+      expect(puts[0].input.Item).toMatchObject({ id: { S: 'vp:p1' }, status: { S: 'PENDING' }, vendorPayableId: { S: 'p1' }, equipmentId: { S: 'unassigned' } })
+      const link = send.mock.calls.map(asCommand).filter(isUpdate).find((c) => c.input.Key?.id?.S === 'p1')
+      expect(link?.input.ExpressionAttributeValues).toMatchObject({ ':m': { S: 'vp:p1' } })
+    })
+
+    it('needs a vendor', async () => {
+      await expect(handler(event({ action: 'ROUTE_MAINTENANCE_VENDOR', input: {} }))).rejects.toThrow(/vendor is required/)
     })
   })
 
