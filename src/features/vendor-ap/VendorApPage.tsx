@@ -686,7 +686,7 @@ function RowActions({
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-export function VendorApPage() {
+export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorView } = {}) {
   const {
     items,
     loading,
@@ -704,7 +704,7 @@ export function VendorApPage() {
 
   const [search, setSearch] = useState('')
   const [source, setSource] = useState<VendorSourceFilter>('ALL')
-  const [view, setView] = useState<VendorView>('bills')
+  const [view, setView] = useState<VendorView>(initialView)
   const vendorProfiles = useVendorProfiles()
   /** The vendor whose profile is open: its name as the bills spell it ('' = a new vendor). */
   const [profileFor, setProfileFor] = useState<string | null>(null)
