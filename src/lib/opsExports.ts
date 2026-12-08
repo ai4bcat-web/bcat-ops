@@ -3,7 +3,7 @@
  * Every stored field of every record (nested values become dotted columns), not the columns on screen and not the page's filters.
  * Open to anyone who can open the page the button sits on, so none of these checks the role.
  */
-import { listCustomers, listOpenBills, listOpenInvoices, listVendorPayables } from '@/lib/apiClient'
+import { listCustomers, listOpenBills, listOpenInvoices, listShipments, listVendorPayables } from '@/lib/apiClient'
 import { downloadCsv, recordsToFullCsv } from '@/lib/directoryCsv'
 import { LOAD_REVIEW_CHECKS, LOAD_REVIEW_CHECK_LABEL, failingReasons, type LoadReviewVerdict } from '@/lib/loadReview'
 
@@ -13,6 +13,16 @@ const today = () => new Date().toISOString().slice(0, 10)
 export function exportRecords(name: string, records: readonly object[]): number {
   downloadCsv(`${name}-${today()}.csv`, recordsToFullCsv(records))
   return records.length
+}
+
+/**
+ * Every shipment in the system, voided ones included (a `voidedAt` column tells them apart), every stored field. Read straight from the
+ * database, so it is not limited to the year, list or filters the board is showing (Ryne 2026-12-08).
+ */
+export async function exportAllShipments(): Promise<number> {
+  const rows = await listShipments()
+  const sorted = [...rows].sort((a, b) => String(b.number ?? '').localeCompare(String(a.number ?? ''), undefined, { numeric: true }))
+  return exportRecords('all-shipments', sorted)
 }
 
 /** One Load Review row with its checks spelled out: a Pass/Fix column per check, the failing reasons, and the overall verdict. */
