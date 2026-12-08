@@ -118,6 +118,12 @@ describe('VendorApPage render', () => {
     await waitFor(() => expect(profileApi.create).toHaveBeenCalledWith({ name: 'Fake Open Vendor', isMaintenance: true }))
   })
 
+  it('opens on the vendor profiles when it is the Profiles > Vendors page', () => {
+    render(<MemoryRouter><VendorApPage initialView="vendors" /></MemoryRouter>)
+    expect(screen.getByRole('table', { name: 'Vendors' })).toBeTruthy()
+    expect(screen.getByTestId('add-vendor')).toBeTruthy()
+  })
+
   it('keeps Mark done on an unpaid row', () => {
     render(<MemoryRouter><VendorApPage /></MemoryRouter>)
     expect(screen.getAllByRole('button', { name: /Mark done/ }).length).toBe(2)
