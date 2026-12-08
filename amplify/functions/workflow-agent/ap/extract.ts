@@ -29,8 +29,24 @@ export const SCHEMA = {
     dueDate: { type: ['string', 'null'] },
     confidence: { type: 'string', enum: ['high', 'medium', 'low'] },
     note: { type: ['string', 'null'] },
+    documentType: { type: 'string', enum: ['INVOICE', 'STATEMENT'] },
+    statementInvoices: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          invoiceNumber: { type: ['string', 'null'] },
+          amountDollars: { type: ['number', 'null'] },
+          invoiceDate: { type: ['string', 'null'] },
+          dueDate: { type: ['string', 'null'] },
+          description: { type: ['string', 'null'] },
+        },
+        required: ['invoiceNumber', 'amountDollars', 'invoiceDate', 'dueDate', 'description'],
+      },
+    },
   },
-  required: ['vendor', 'invoiceNumber', 'amountDollars', 'invoiceDate', 'dueDate', 'confidence', 'note'],
+  required: ['vendor', 'invoiceNumber', 'amountDollars', 'invoiceDate', 'dueDate', 'confidence', 'note', 'documentType', 'statementInvoices'],
 } as const
 
 export interface Attachment { key: string; name: string; contentType: string; size: number }
@@ -58,7 +74,10 @@ export async function extractFromInvoice(row: ExtractableRow, files: FileBlock[]
     row.emailBody ? `Email body (may be truncated):\n${row.emailBody}` : '',
   ].filter(Boolean).join('\n')
   const answer = await callModel<Extraction>(SCHEMA, files, [
-    'This is a vendor invoice (or a bill) sent to a trucking company for payment. The attached file is the invoice; the email text is context.',
+    'This is a vendor invoice (or a bill) or a vendor account STATEMENT sent to a trucking company for payment. The attached file is the document; the email text is context.',
+    '- documentType: STATEMENT when the document is an account statement (it lists several invoices with an account balance, an aging, or a "statement" title); INVOICE when it is one invoice or bill. A single invoice that merely shows a previous balance is still an INVOICE.',
+    '- statementInvoices: for a STATEMENT, one entry per OPEN invoice listed (invoice number exactly as printed, the amount still owed on it in dollars, its invoice date and due date as YYYY-MM-DD, and a few words on what it was for). Skip payments, credits, finance charges with no invoice number, and lines already paid. For an INVOICE return an empty array.',
+    'For a STATEMENT, vendor is the company that issued it, invoiceNumber is null, and amountDollars is the statement total balance due.',
     wrapUntrusted('EMAIL', context),
     'Extract, for the accounts-payable queue:',
     '- vendor: the company that issued the invoice and is to be paid (not the trucking company being billed).',
@@ -67,6 +86,6 @@ export async function extractFromInvoice(row: ExtractableRow, files: FileBlock[]
     `- invoiceDate and dueDate as YYYY-MM-DD (today is ${today}). If only payment terms are given (e.g. Net 30), compute dueDate from the invoice date.`,
     '- confidence: how sure you are overall. note: one short sentence on anything a person should check, or null.',
     'If a field is not stated, return null. Never guess an amount.',
-  ].join('\n'), 800)
+  ].join('\n'), 4000)
   return answer.value
 }

@@ -1,5 +1,5 @@
 /**
- * The Vendors page header strip: totals, the source filter, the Bills / By vendor toggle
+ * The Vendors page header strip: totals, the source filter, the Bills / Vendors toggle
  * and the pointer card for what is deliberately not in this queue. Display only — the
  * numbers come from `vendorApTotals` and the page owns every piece of state.
  */
@@ -20,7 +20,7 @@ const SOURCE_TABS: Array<{ key: VendorSourceFilter; label: string }> = [
 
 const VIEW_TABS: Array<{ key: VendorView; label: string }> = [
   { key: 'bills', label: 'Bills' },
-  { key: 'vendors', label: 'By vendor' },
+  { key: 'vendors', label: 'Vendors' },
 ]
 
 function billsLabel(n: number): string {

@@ -59,6 +59,7 @@ import {
 } from './model'
 import { extractFromInvoice, fileBlocks, type Attachment } from './ap/extract'
 import { mergeExtraction, type Extraction, type ExtractableRow } from './ap/merge'
+import { routeToMaintenance, splitStatement } from './ap/vendorIntake'
 import {
   SHIPMENT_DOCUMENT_TABLE_NAME,
   countRunsToday,
@@ -797,10 +798,28 @@ async function execute(run: RunRow, pinned?: PinnedParty, budgetMs: number | nul
     await runStep(run, 'MATCH_DOCUMENTS', async () => ({ value: null, detail: 'vendor bill — no shipment to match' }))
     await runStep(run, 'PROPOSE_BILL', async () => {
       const note = extraction.note ? `${extraction.confidence} confidence: ${extraction.note}` : `${extraction.confidence} confidence`
+      // A statement is a record, never one lump-sum bill: each open invoice on it that BCAT Ops does not have becomes its own payable.
+      if (source.payable && extraction.documentType === 'STATEMENT') {
+        const split = await splitStatement(source.payable, extraction, nowIso())
+        run.proposalKind = 'VENDOR_BILL'
+        run.proposal = {
+          kind: 'VENDOR_BILL',
+          vendorPayableId: source.payable.id,
+          vendorName: extraction.vendor ?? null,
+          invoiceNumber: null,
+          amountCents: null,
+          invoiceDate: null,
+          dueDate: null,
+          confidence: extraction.confidence,
+        }
+        return { value: null, detail: `${split.note}${split.existing.length ? ` (${split.existing.join(', ')})` : ''}` }
+      }
       const patch = source.payable ? mergeExtraction(source.payable, extraction) : {}
       if (source.payable) {
         const when = nowIso()
         await updateVendorPayable(source.payable.id, { ...patch, extractedAt: when, extractionNote: note, updatedAt: when })
+        // A maintenance vendor's invoice also goes to Fleet > Invoices for Jason to allocate.
+        await routeToMaintenance({ ...source.payable, ...patch, description: null }, when)
       }
       run.proposalKind = 'VENDOR_BILL'
       // Built from what was read, not from the blanks-only merge patch: the patch

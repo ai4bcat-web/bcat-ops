@@ -314,6 +314,13 @@ async function sendMaintenanceAction(
     throw new Error(`Source maintenance invoice not found: ${maintenanceInvoiceId}`)
   }
 
+  // An invoice that came in on vendorpayments@ for a maintenance vendor already has its payable (Ryne 2026-12-08): never make a second.
+  const linkedPayableId = typeof source.vendorPayableId === 'string' ? source.vendorPayableId : ''
+  if (linkedPayableId && !existing) {
+    const linked = await getAp(linkedPayableId)
+    if (linked) return { item: linked, duplicate: true }
+  }
+
   const snapshot = buildSnapshotFromSource(source)
   const now = nowIso()
 

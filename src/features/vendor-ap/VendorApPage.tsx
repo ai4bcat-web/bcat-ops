@@ -24,6 +24,9 @@ import {
 } from '@/features/tms/grid/denseGridModel'
 import { useDenseGridPrefs } from '@/features/tms/grid/useDenseGridPrefs'
 import { useVendorPayables } from '@/hooks/useVendorPayables'
+import { useVendorProfiles } from '@/hooks/useVendorProfiles'
+import { findVendorProfile, sameVendor } from '@/lib/vendorStatement'
+import { VendorProfileDialog } from './VendorProfileDialog'
 import { rereadVendorPayable } from '@/lib/apiClient'
 import { findVendorApDuplicates } from '@/lib/vendorApDuplicates'
 import { needsDetails } from '@/lib/vendorApBlank'
@@ -38,7 +41,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { toLocalDateString } from '@/lib/payPeriod'
 import { toast } from 'sonner'
 import { formatCents } from '@/features/maintenance/maintenanceUi'
-import { VENDOR_PAYMENT_METHODS, type VendorPayable, type VendorPayableDetails, type VendorPayment, type VendorApAttachment } from '@/types/vendorAp'
+import { VENDOR_PAYMENT_METHODS, VENDOR_PAY_METHOD_LABEL, type VendorProfile, type VendorPayable, type VendorPayableDetails, type VendorPayment, type VendorApAttachment } from '@/types/vendorAp'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -47,6 +50,7 @@ const PAGE_STEP = 50
 const STATUS_LABEL: Record<VendorPayable['status'], string> = {
   NEED_TO_PAY: 'Need to pay',
   DONE: 'Done',
+  STATEMENT: 'Statement',
 }
 
 const SOURCE_LABEL: Record<VendorPayable['source'], string> = {
@@ -59,6 +63,7 @@ const TABS = [
   { key: 'NEED_TO_PAY' as const, label: 'Need to pay' },
   { key: 'QUICKPAY' as const, label: 'Quickpay' },
   { key: 'DONE' as const, label: 'Done' },
+  { key: 'STATEMENT' as const, label: 'Statements' },
 ] as const
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -700,8 +705,11 @@ export function VendorApPage() {
   const [search, setSearch] = useState('')
   const [source, setSource] = useState<VendorSourceFilter>('ALL')
   const [view, setView] = useState<VendorView>('bills')
+  const vendorProfiles = useVendorProfiles()
+  /** The vendor whose profile is open: its name as the bills spell it ('' = a new vendor). */
+  const [profileFor, setProfileFor] = useState<string | null>(null)
   // Opens on what is still owed: a paid row leaves this view, which is what "mark done" should look like.
-  const [activeTab, setActiveTab] = useState<'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE'>('NEED_TO_PAY')
+  const [activeTab, setActiveTab] = useState<'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT'>('NEED_TO_PAY')
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detailFull, setDetailFull] = useState<VendorPayable | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -770,10 +778,12 @@ export function VendorApPage() {
   }, [loadDetails])
 
   const counts = useMemo(() => ({
-    ALL: items.length,
+    // A statement is a record, not a bill: it is counted on its own tab only.
+    ALL: items.filter((i) => i.status !== 'STATEMENT').length,
     NEED_TO_PAY: items.filter((i) => i.status === 'NEED_TO_PAY').length,
     QUICKPAY: items.filter((i) => i.payAsap && i.status === 'NEED_TO_PAY').length,
     DONE: items.filter((i) => i.status === 'DONE').length,
+    STATEMENT: items.filter((i) => i.status === 'STATEMENT').length,
   }), [items])
 
   // The same bill twice: later copies go red so an admin can delete them.
@@ -785,17 +795,22 @@ export function VendorApPage() {
 
   const filtered = useMemo(() => {
     return filterBySource(items, source)
-      .filter((item) => activeTab === 'ALL' || (activeTab === 'QUICKPAY' ? item.payAsap === true && item.status === 'NEED_TO_PAY' : item.status === activeTab))
+      .filter((item) => activeTab === 'ALL' ? item.status !== 'STATEMENT' : (activeTab === 'QUICKPAY' ? item.payAsap === true && item.status === 'NEED_TO_PAY' : item.status === activeTab))
       .filter((item) => matchesSearch(item, search))
       // Quickpay is a work queue: the one waiting longest is paid first. Every other tab shows the newest first.
       .sort((a, b) => (activeTab === 'QUICKPAY' ? -1 : 1) * (new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()))
   }, [items, source, activeTab, search])
 
   // The by-vendor view ignores the status tab: Open bills / Owed already say what is unpaid.
-  const vendorGroups = useMemo(
-    () => groupByVendor(filterBySource(items, source).filter((item) => matchesSearch(item, search)), today),
-    [items, source, search, today],
-  )
+  const vendorGroups = useMemo(() => {
+    const groups = groupByVendor(filterBySource(items, source).filter((item) => matchesSearch(item, search)), today)
+    // A vendor with a profile but no bills yet still has a row.
+    const extra = source !== 'ALL' || search.trim() ? [] : vendorProfiles.profiles
+      .filter((p) => !p.archivedAt && !groups.some((g) => sameVendor(g.vendor, p.name)))
+      .map((p): VendorGroup => ({ key: `profile:${p.id}`, vendor: p.name, openCount: 0, owedCents: 0, overdueCount: 0, lastBillAt: '' }))
+    return [...groups, ...extra]
+  }, [items, source, search, today, vendorProfiles.profiles])
+  const profileOf = useCallback((g: VendorGroup): VendorProfile | null => findVendorProfile(vendorProfiles.profiles, g.vendor), [vendorProfiles.profiles])
 
   const handleSaveDetails = useCallback(
     async (patch: VendorPayableDetails) => {
@@ -981,7 +996,12 @@ export function VendorApPage() {
     { key: 'owed', header: 'Owed', text: (g) => formatCents(g.owedCents), align: 'right', sortValue: (g) => g.owedCents, filter: 'number', numberUnit: '$', numberOf: (g) => g.owedCents / 100 },
     { key: 'overdue', header: 'Overdue', text: (g) => String(g.overdueCount), align: 'right', sortValue: (g) => g.overdueCount, filter: 'number', numberOf: (g) => g.overdueCount },
     { key: 'last', header: 'Last bill', text: (g) => relativeReceived(g.lastBillAt), sortValue: (g) => g.lastBillAt, filter: 'date', dateOf: (g) => g.lastBillAt },
-  ], [])
+    { key: 'payMethod', header: 'How paid', text: (g) => { const p = profileOf(g); return p?.paymentMethod ? VENDOR_PAY_METHOD_LABEL[p.paymentMethod] : '—' }, filter: 'multi' },
+    { key: 'payableTo', header: 'Payable to', text: (g) => profileOf(g)?.payableTo || '—' },
+    { key: 'paidBy', header: 'Who pays', text: (g) => profileOf(g)?.paidBy || '—' },
+    { key: 'maintenance', header: 'Maintenance', text: (g) => (profileOf(g)?.isMaintenance ? 'Maintenance' : '—'), filter: 'multi' },
+    { key: 'grokbot', header: 'Grokbot', text: (g) => (profileOf(g)?.grokbotAutoSend ? 'Auto-sending' : '—'), filter: 'multi' },
+  ], [profileOf])
   const vendorPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap-by-vendor', email: user?.email, defaultColumns: vendorCols.map((c) => c.key), validKeys: vendorCols.map((c) => c.key), defaultSort: null,
   })
@@ -998,8 +1018,10 @@ export function VendorApPage() {
       case 'overdue': return g.overdueCount > 0
         ? <span style={{ color: 'var(--tms-badge-red)', fontWeight: 600 }}>{g.overdueCount}</span>
         : <span className="tms-muted">0</span>
-      case 'last': return <span className="tms-muted" title={formatReceivedAt(g.lastBillAt)}>{relativeReceived(g.lastBillAt)}</span>
-      default: return null
+      case 'last': return g.lastBillAt ? <span className="tms-muted" title={formatReceivedAt(g.lastBillAt)}>{relativeReceived(g.lastBillAt)}</span> : <span className="tms-muted">—</span>
+      case 'maintenance': return profileOf(g)?.isMaintenance ? <TmsBadge tone="blue">Maintenance</TmsBadge> : <span className="tms-muted">—</span>
+      case 'grokbot': return profileOf(g)?.grokbotAutoSend ? <TmsBadge tone="green">Auto-sending</TmsBadge> : <span className="tms-muted">—</span>
+      default: return g && vendorCols.find((c) => c.key === key)?.text(g) ? <span>{vendorCols.find((c) => c.key === key)!.text(g)}</span> : null
     }
   }
   const setFilterIn = (set: React.Dispatch<React.SetStateAction<DenseFilters>>) => (key: string, next: DenseColumnFilter | null) => {
@@ -1083,7 +1105,7 @@ export function VendorApPage() {
               size="sm"
               tabs={TABS.map(({ key, label }) => ({ key, label, count: counts[key] }))}
               active={activeTab}
-              onSelect={(key) => { setActiveTab(key as 'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE'); setPageSize(PAGE_STEP) }}
+              onSelect={(key) => { setActiveTab(key as 'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT'); setPageSize(PAGE_STEP) }}
             />
           )}
           <ClearFiltersButton
@@ -1102,6 +1124,7 @@ export function VendorApPage() {
               <RefreshCw size={13} /> Re-read {blankRows.length} blank
             </TmsButton>
           )}
+          {byVendor && <TmsButton size="sm" variant="primary" data-testid="add-vendor" onClick={() => setProfileFor('')}>Add vendor</TmsButton>}
           <TmsButton size="sm" variant="secondary" onClick={refreshAll}>Refresh</TmsButton>
           {byVendor ? (
             <ColumnsButton sharedWithAll={vendorPrefs.layoutSharedWithAll} catalog={vendorCols} columns={vendorPrefs.columns} widths={vendorPrefs.widths} pinned={vendorPrefs.pinned} onApply={(next) => vendorPrefs.applyLayout({ ...next, replaceWidths: true })} />
@@ -1131,11 +1154,7 @@ export function VendorApPage() {
               onFilterChange={setFilterIn(setVendorFilters)}
               onReorder={(from, to) => vendorPrefs.setColumns(reorderKeys(vendorPrefs.columns, from, to))}
               onResize={vendorPrefs.setWidth}
-              onRowClick={(g) => {
-                setSearch(g.key === '' ? '' : g.vendor)
-                setView('bills')
-                setActiveTab('ALL')
-              }}
+              onRowClick={(g) => { if (g.key !== '') setProfileFor(g.vendor) }}
               empty={emptyText}
             />
           ) : (
@@ -1187,6 +1206,22 @@ export function VendorApPage() {
           onReopen={() => handleReopen(detailItem)}
           onDelete={() => handleDelete(detailItem)}
           getAttachmentUrl={getAttachmentUrl}
+        />
+      )}
+
+      {profileFor !== null && (
+        <VendorProfileDialog
+          key={profileFor}
+          profile={profileFor ? findVendorProfile(vendorProfiles.profiles, profileFor) : null}
+          vendorName={profileFor}
+          payables={items}
+          onClose={() => setProfileFor(null)}
+          onSave={async (input) => {
+            const existing = profileFor ? findVendorProfile(vendorProfiles.profiles, profileFor) : null
+            if (existing) await vendorProfiles.update(existing.id, input)
+            else await vendorProfiles.create(input)
+          }}
+          onOpenBills={(vendor) => { setProfileFor(null); setSearch(vendor); setView('bills'); setActiveTab('ALL') }}
         />
       )}
 

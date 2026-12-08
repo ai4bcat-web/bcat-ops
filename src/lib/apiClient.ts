@@ -21,7 +21,7 @@ import { fileContentType } from '@/lib/disputeFiles'
 import { fixOfRow, loadPingKey, type TrackingFix } from '@/lib/trackingPings'
 import type { FixedExpenseInput } from './driverPay'
 import type { DispatchConversation, DispatchMessage } from './dispatch'
-import type { VendorPayable, VendorApAttachment, VendorPayableDetails, VendorPayment } from '@/types/vendorAp'
+import type { VendorPayable, VendorApAttachment, VendorPayableDetails, VendorPayment, VendorProfile } from '@/types/vendorAp'
 import type {
   CustomerRecord, LocationRecord, Division, TmsSettings, GeocodeResult, AutocompleteSuggestion,
   LocationMergePreview, LocationMergeJob, ImportJob,
@@ -71,6 +71,7 @@ import { parseTrackingPrefs, type TrackingPrefsOverride } from '@/lib/trackingPr
 import { parseDetentionFlag, type DetentionFlagInput } from '@/lib/detentionFlag'
 import { parseTonuFlag, type TonuFlagInput } from '@/lib/tonuFlag'
 import { parseToVoidFlag, type ToVoidFlagInput } from '@/lib/toVoidFlag'
+import { vendorKey } from '@/lib/vendorStatement'
 import { parseInvoiceHold, type InvoiceHoldInput } from '@/lib/invoiceHold'
 import { batchByIndex, batchByIndexPairs, batchGet, setDefaultGraphqlRunner } from '@/lib/aliasBatch'
 import { costMonthIds, parseJsonField, toMeta, toMonthRow, type CostManualEntry, type CostMeta, type CostMonthRow } from '@/lib/costToRun'
@@ -1167,10 +1168,49 @@ export async function deleteFactoringItem(id: string): Promise<void> {
   })
 }
 
+// ── Vendor profiles (Ryne 2026-12-08) ────────────────────────────────────────
+const VENDOR_PROFILE_FIELDS = `
+  id name nameKey aliases paymentMethod autopayAmountCents autopayDay paidBy payableTo payableToNote grokbotAutoSend isMaintenance
+  contactEmail notes archivedAt createdAt updatedAt
+`
+
+export async function listVendorProfiles(): Promise<VendorProfile[]> {
+  const items: VendorProfile[] = []
+  let nextToken: string | null = null
+  do {
+    const result = await client.graphql({
+      query: `query ListVendorProfiles($nextToken: String) { listVendorProfiles(limit: 1000, nextToken: $nextToken) { items { ${VENDOR_PROFILE_FIELDS} } nextToken } }`,
+      variables: { nextToken },
+    }) as { data: { listVendorProfiles: { items: (VendorProfile | null)[]; nextToken?: string | null } } }
+    const page = result.data.listVendorProfiles
+    for (const item of page.items) if (item) items.push(item)
+    nextToken = page.nextToken ?? null
+  } while (nextToken)
+  return items
+}
+
+export type VendorProfileInput = Partial<Omit<VendorProfile, 'id' | 'createdAt' | 'updatedAt' | 'nameKey'>> & { name: string }
+
+export async function createVendorProfile(input: VendorProfileInput): Promise<VendorProfile> {
+  const result = await client.graphql({
+    query: `mutation CreateVendorProfile($input: CreateVendorProfileInput!) { createVendorProfile(input: $input) { ${VENDOR_PROFILE_FIELDS} } }`,
+    variables: { input: { ...input, nameKey: vendorKey(input.name) } },
+  }) as { data: { createVendorProfile: VendorProfile } }
+  return result.data.createVendorProfile
+}
+
+export async function updateVendorProfile(id: string, patch: Partial<VendorProfileInput>): Promise<VendorProfile> {
+  const result = await client.graphql({
+    query: `mutation UpdateVendorProfile($input: UpdateVendorProfileInput!) { updateVendorProfile(input: $input) { ${VENDOR_PROFILE_FIELDS} } }`,
+    variables: { input: { id, ...patch, ...(patch.name ? { nameKey: vendorKey(patch.name) } : {}) } },
+  }) as { data: { updateVendorProfile: VendorProfile } }
+  return result.data.updateVendorProfile
+}
+
 // ── Vendor accounts payable ──────────────────────────────────────────────────
 
 const VENDOR_PAYABLE_FIELDS = `
-  id status source sourceInvoiceId sourceMessageId subject vendor invoiceNumber
+  id status source statementPayableId sourceInvoiceId sourceMessageId subject vendor invoiceNumber
   amount invoiceDate dueDate vendorEmail confirmationSentAt confirmationSentTo extractedAt extractionNote description fromEmail attachments receivedAt payAsap
   paymentMethod paymentDate paymentReference paidBy paidAt apInboxItemId apInboxSourceUrl createdAt updatedAt
 `
@@ -6862,7 +6902,7 @@ export async function deleteMaintenanceTask(id: string): Promise<void> {
 // ── Maintenance invoices ──────────────────────────────────────────────────────────
 
 const MAINT_INVOICE_FIELDS = `
-  id equipmentId date vendor description amount invoiceNumber paymentMethod paymentDate assignee source status reviewedBy externalId createdAt updatedAt
+  id equipmentId date vendor description amount invoiceNumber paymentMethod paymentDate assignee source status reviewedBy externalId vendorPayableId createdAt updatedAt
 `
 
 export async function listMaintenanceInvoices(): Promise<MaintenanceInvoice[]> {

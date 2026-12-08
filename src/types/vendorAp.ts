@@ -1,4 +1,4 @@
-export type VendorPayableStatus = 'NEED_TO_PAY' | 'DONE'
+export type VendorPayableStatus = 'NEED_TO_PAY' | 'DONE' | 'STATEMENT'
 export type VendorPayableSource = 'MAINTENANCE' | 'EMAIL'
 
 export interface VendorApAttachment {
@@ -14,6 +14,8 @@ export interface VendorPayable {
   payAsap?: boolean | null
   status: VendorPayableStatus
   source: VendorPayableSource
+  /** The statement e-mail this row was split out of. */
+  statementPayableId?: string | null
   sourceInvoiceId?: string | null
   sourceMessageId?: string | null
   subject: string
@@ -66,4 +68,32 @@ export interface VendorPayment {
   paymentReference?: string | null
   /** Email the vendor a confirmation (when an address is on file). Default true. */
   notifyVendor?: boolean
+}
+
+export type VendorPayMethod = 'ACH' | 'CREDIT_CARD' | 'AUTOPAY_FIXED'
+export const VENDOR_PAY_METHOD_LABEL: Record<VendorPayMethod, string> = {
+  ACH: 'ACH',
+  CREDIT_CARD: 'Credit card',
+  AUTOPAY_FIXED: 'Auto pay (fixed monthly)',
+}
+
+/** A vendor's profile: how it is paid, who pays it, who the money goes to (Ryne 2026-12-08). */
+export interface VendorProfile {
+  id: string
+  name: string
+  nameKey: string
+  aliases?: string[] | null
+  paymentMethod?: VendorPayMethod | null
+  autopayAmountCents?: number | null
+  autopayDay?: number | null
+  paidBy?: string | null
+  payableTo?: string | null
+  payableToNote?: string | null
+  grokbotAutoSend?: boolean | null
+  isMaintenance?: boolean | null
+  contactEmail?: string | null
+  notes?: string | null
+  archivedAt?: string | null
+  createdAt: string
+  updatedAt: string
 }
