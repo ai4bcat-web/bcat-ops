@@ -71,6 +71,7 @@ import { parseTrackingPrefs, type TrackingPrefsOverride } from '@/lib/trackingPr
 import { parseDetentionFlag, type DetentionFlagInput } from '@/lib/detentionFlag'
 import { parseTonuFlag, type TonuFlagInput } from '@/lib/tonuFlag'
 import { parseToVoidFlag, type ToVoidFlagInput } from '@/lib/toVoidFlag'
+import { parseInvoiceHold, type InvoiceHoldInput } from '@/lib/invoiceHold'
 import { batchByIndex, batchByIndexPairs, batchGet, setDefaultGraphqlRunner } from '@/lib/aliasBatch'
 import { costMonthIds, parseJsonField, toMeta, toMonthRow, type CostManualEntry, type CostMeta, type CostMonthRow } from '@/lib/costToRun'
 import { LOAD_WORKFLOW_STATUSES } from '@/lib/shipmentStatus'
@@ -2485,6 +2486,9 @@ let shipmentsHaveTonu = true
 // To-void flag (Ryne 2026-11-18): one JSON field. Own flag, same reason.
 const SHIPMENT_TO_VOID_FIELDS = ['toVoidFlag']
 let shipmentsHaveToVoid = true
+// Invoice hold (Ryne 2026-12-08): one JSON field. Own flag, same reason.
+const SHIPMENT_INVOICE_HOLD_FIELDS = ['invoiceHold']
+let shipmentsHaveInvoiceHold = true
 /** AppSync hands the AWSJSON back as a string, the Lambda bundle as an object: normalise both so consumers see `TrackingPrefsOverride | null`. */
 function withParsedPrefs<T>(result: T): T {
   const fix = (row: unknown) => {
@@ -2499,6 +2503,9 @@ function withParsedPrefs<T>(result: T): T {
     }
     if (row && typeof row === 'object' && 'toVoidFlag' in row) {
       row.toVoidFlag = parseToVoidFlag(row.toVoidFlag)
+    }
+    if (row && typeof row === 'object' && 'invoiceHold' in row) {
+      row.invoiceHold = parseInvoiceHold(row.invoiceHold)
     }
   }
   if (Array.isArray(result)) result.forEach(fix)
@@ -2525,6 +2532,7 @@ async function readShipments<T>(run: (fields: string) => Promise<T>): Promise<T>
         shipmentsHaveDetention ? SHIPMENT_DETENTION_FIELDS.join(' ') : '',
         shipmentsHaveTonu ? SHIPMENT_TONU_FIELDS.join(' ') : '',
         shipmentsHaveToVoid ? SHIPMENT_TO_VOID_FIELDS.join(' ') : '',
+        shipmentsHaveInvoiceHold ? SHIPMENT_INVOICE_HOLD_FIELDS.join(' ') : '',
         shipmentsHaveRevTag ? SHIPMENT_REV_FIELDS.join(' ') : '',
         shipmentsHaveCoverage ? SHIPMENT_COVERAGE_FIELDS.join(' ') : '',
         shipmentsHaveAssignment ? SHIPMENT_ASSIGNMENT_FIELDS.join(' ') : '',
@@ -2553,6 +2561,10 @@ async function readShipments<T>(run: (fields: string) => Promise<T>): Promise<T>
       }
       if (shipmentsHaveToVoid && fieldNamed(SHIPMENT_TO_VOID_FIELDS, err)) {
         shipmentsHaveToVoid = false
+        continue
+      }
+      if (shipmentsHaveInvoiceHold && fieldNamed(SHIPMENT_INVOICE_HOLD_FIELDS, err)) {
+        shipmentsHaveInvoiceHold = false
         continue
       }
       if (shipmentsHaveTrackingPrefs && fieldNamed(SHIPMENT_TRACKING_PREFS_FIELDS, err)) {
@@ -7809,6 +7821,9 @@ export interface SquareActionResult {
 }
 
 /** Make the Square customer, order and DRAFT invoice. Nothing reaches the payer. Safe to repeat: it resumes. */
+/** Put a shipment on invoice hold (or take it off with `hold: null`). While held it cannot be invoiced, factored or e-mailed. The Lambda stamps who and when. */
+export const setInvoiceHold = (input: { shipmentId: string; hold: InvoiceHoldInput | null }) =>
+  financeAction<{ shipmentId: string; invoiceHold: unknown }>('SET_INVOICE_HOLD', input)
 export const createSquareInvoice = (input: { shipmentId: string }) => financeAction<SquareActionResult>('SQUARE_CREATE_INVOICE', input)
 /** Publish the draft: Square e-mails the payer and BCAT Ops writes the invoice. */
 export const sendSquareInvoice = (input: { shipmentId: string }) => financeAction<SquareActionResult>('SQUARE_SEND_INVOICE', input)

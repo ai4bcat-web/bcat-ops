@@ -57,7 +57,7 @@ import { EditCustomerBillingDialog } from '@/features/shipments/form/EditCustome
 import { ChangeInvoiceMethodDialog } from './components/ChangeInvoiceMethodDialog'
 import { canChangeMethod, INVOICE_METHOD_SYNCED_EVENT, isMethodPinned, methodForLoad } from '@/lib/invoiceMethod'
 import {
-  batchGenerateInvoices, getTmsSettings, graphqlErrorText, markInvoiced, setOtrOffset, voidInvoice,
+  batchGenerateInvoices, getTmsSettings, graphqlErrorText, markInvoiced, setOtrOffset, setInvoiceHold, voidInvoice,
 } from '@/lib/apiClient'
 import { NeedsReviewList } from '@/features/finance/NeedsReview'
 import { openReviewCount, useNeedsReview } from '@/features/finance/useNeedsReview'
@@ -80,6 +80,8 @@ import {
 } from './arQueue'
 import { CreditMemoDialog } from './components/CreditMemoDialog'
 import { ReasonDialog } from './components/ReasonDialog'
+import { InvoiceHoldDialog } from './components/InvoiceHoldDialog'
+import { parseInvoiceHold, invoiceHoldTooltip, type InvoiceHold, type InvoiceHoldInput } from '@/lib/invoiceHold'
 import { useCustomerPaymentFacts, type CustomerPaymentFacts } from '@/hooks/useCustomerPaymentFacts'
 import { PAYMENT_METHOD_LABEL, averageDaysToPay, daysToPayText, settlementOf } from '@/lib/daysToPay'
 import { SendToFactorDialog } from './components/SendToFactorDialog'
@@ -125,6 +127,7 @@ type ArDialog =
   | { kind: 'changeCustomer'; invoice: InvoiceRecord }
   | { kind: 'changeMethod'; invoice: InvoiceRecord }
   | { kind: 'editAmount'; invoice: InvoiceRecord }
+  | { kind: 'hold'; row: ArQueueRow }
   | { kind: 'why'; pro: string; reason: string; customerId?: string | null; shipmentId?: string | null; row?: ArQueueRow }
   | { kind: 'docs'; row: ArQueueRow }
   | { kind: 'editCustomer'; customerId: string }
@@ -212,6 +215,8 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
   const markEdited = (invoiceId: string) => setEditedIds((prev) => new Set(prev).add(invoiceId))
   const [reportsOpen, setReportsOpen] = useState<AccountingReportKind | 'menu' | null>(null)
   const [busy, setBusy] = useState(false)
+  // Invoice holds set or released this session, ahead of the next shipment read (Ryne 2026-12-08).
+  const [holdOverrides, setHoldOverrides] = useState<Map<string, InvoiceHold | null>>(new Map())
   const canRelease = useBillingGrant()
   const authUser = useAuthUser()
   // Voiding is an admin act (owner or ADMIN); Invoicing access alone does not include it.
@@ -365,6 +370,23 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
   const closeAndRefresh = () => {
     setDialog(null)
     void refreshAll()
+  }
+
+  /** The hold on a row's shipment: this session's change first, else what the shipment read carried. */
+  const holdOf = (row: ArQueueRow): InvoiceHold | null =>
+    holdOverrides.has(row.shipmentId) ? holdOverrides.get(row.shipmentId) ?? null : parseInvoiceHold(lookups.shipmentsById.get(row.shipmentId)?.invoiceHold)
+  const applyHold = (row: ArQueueRow, hold: InvoiceHoldInput | null) => {
+    setBusy(true)
+    setInvoiceHold({ shipmentId: row.shipmentId, hold })
+      .then((r) => {
+        setHoldOverrides((prev) => new Map(prev).set(row.shipmentId, parseInvoiceHold(r.invoiceHold)))
+        // A held row cannot stay picked.
+        if (hold) setSelected((prev) => prev.filter((id) => id !== row.orderId))
+        toast.success(hold ? `${row.shipmentNumber ?? 'Shipment'} is on hold` : `${row.shipmentNumber ?? 'Shipment'} hold removed`)
+        setDialog(null)
+      })
+      .catch((e: unknown) => toast.error(graphqlErrorText(e) || 'Could not change the hold'))
+      .finally(() => setBusy(false))
   }
 
   // A POD or rate confirmation was replaced, deleted or uploaded: the chips, the "Why?" reasons and the Factor button re-read.
@@ -599,6 +621,9 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
       onEditCustomer: (customerId: string) => setDialog({ kind: 'editCustomer', customerId }),
       onChangeMethod: (inv) => setDialog({ kind: 'changeMethod', invoice: inv }),
       onEditAmount: (inv) => setDialog({ kind: 'editAmount', invoice: inv }),
+      holdOf,
+      onHold: (row: ArQueueRow) => setDialog({ kind: 'hold', row }),
+      onReleaseHold: (row: ArQueueRow) => applyHold(row, null),
       editedIds,
       onReview: (invs) => setDialog({ kind: 'review', invoices: invs }),
       onEdit: (inv) => setDialog({ kind: 'edit', invoice: inv }),
@@ -861,6 +886,14 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
           }}
         />
       )}
+      {dialog?.kind === 'hold' && (
+        <InvoiceHoldDialog
+          pro={String(dialog.row.shipmentNumber ?? dialog.row.orderId)}
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={(hold) => applyHold(dialog.row, hold)}
+        />
+      )}
       {dialog?.kind === 'squareSend' && (() => {
         const car = squareByShipment.get(dialog.row.shipmentId)
         return (
@@ -1036,7 +1069,7 @@ function queueView({
   status, noBuy, rows, groupBy, groupControl, banner, asOf, busy, canRelease, selected, factorByItemId, customerById,
   attachmentPlans, boardById, shipmentsById, months, month, paidLoading, onMonth, onSelect, invoiceErrors, invoicesRunning, onRetryInvoice, onBatchGenerate, onMarkInvoiced, squareFor, squareBusyId, onSquareAction, onReview, onEdit,
   onStatement, onPastDue, onOtrOffset, paymentFacts,
-  factorReadiness, onBatchFactor, onWhy, onDocs, onEditCustomer, onChangeMethod, onEditAmount, editedIds,
+  factorReadiness, onBatchFactor, onWhy, onDocs, onEditCustomer, onChangeMethod, onEditAmount, editedIds, holdOf, onHold, onReleaseHold,
 }: {
   status: ArQueueStatus
   /** Customers OTR has ever refused (staff-only column; never on a customer-facing document). */
@@ -1087,6 +1120,10 @@ function queueView({
   onEditAmount: (invoice: InvoiceRecord) => void
   /** Invoices whose amount was changed this session. */
   editedIds: ReadonlySet<string>
+  /** Ready to invoice: the invoice hold on the row's shipment, or null (Ryne 2026-12-08). */
+  holdOf: (row: ArQueueRow) => InvoiceHold | null
+  onHold: (row: ArQueueRow) => void
+  onReleaseHold: (row: ArQueueRow) => void
   onReview: (invoices: InvoiceRecord[]) => void
   onEdit: (invoice: InvoiceRecord) => void
   /** Invoiced, grouped by customer: e-mail that customer's aging report from the group header. */
@@ -1143,6 +1180,8 @@ function queueView({
    * API itself takes (Ryne 2026-11-16). Any other load keeps its own rule. The reason is shown beside the box, not only on hover.
    */
   const selectBlocked = (row: ArQueueRow): string | null => {
+    const hold = row.status === 'READY' ? holdOf(row) : null
+    if (hold) return `On hold: ${hold.reason}. Take the hold off to invoice it.`
     if (row.reasons.length > 0) return row.reasons.join('; ')
     const r = readinessOf(row)
     if (row.factorItem && !r) return 'Checking whether it is ready to factor…'
@@ -1222,7 +1261,7 @@ function queueView({
     dateCol<ArQueueRow>('due', 'Due', (row) => row.dueAt),
     moneyCol<ArQueueRow>('amount', 'Amount', (row) => row.amountCents),
     moneyCol<ArQueueRow>('balance', 'Balance', (row) => row.balanceCents),
-    { key: 'status', header: 'Status', group: 'Invoice', text: (row) => arStatusText(row, throughOtr(row), formatCents), filter: 'multi', optionsOf: (row) => opt(arStatusText({ ...row, shortPaid: false }, throughOtr(row), formatCents)) },
+    { key: 'status', header: 'Status', group: 'Invoice', text: (row) => (row.status === 'READY' && holdOf(row) ? 'On hold' : arStatusText(row, throughOtr(row), formatCents)), filter: 'multi', optionsOf: (row) => opt(row.status === 'READY' && holdOf(row) ? 'On hold' : arStatusText({ ...row, shortPaid: false }, throughOtr(row), formatCents)) },
     { key: 'sent', header: 'Sent', group: 'Invoice', text: sentText, sortValue: (row) => row.sentAt ?? '' },
     {
       key: 'age', header: 'Days since invoice', group: 'Invoice', align: 'right',
@@ -1362,7 +1401,23 @@ function queueView({
         if (profit == null) return <span className="tms-muted" title="Carrier pay not on file yet">—</span>
         return <span className="font-medium" title="Internal: customer rate − carrier pay. Never shown to the customer." style={profit < 0 ? { color: 'var(--tms-badge-red)' } : undefined}>{formatCents(profit)}</span>
       }
-      case 'status':
+      case 'status': {
+        const held = row.status === 'READY' ? holdOf(row) : null
+        if (held) {
+          return (
+            <span className="flex items-center gap-1">
+              <TmsBadge tone="orange" data-testid="ar-on-hold" title={invoiceHoldTooltip(held, formatDay)}>On hold</TmsBadge>
+              <span style={{ color: 'var(--tms-badge-orange)' }}>{held.reason}</span>
+              {canRelease && row.shipmentId && (
+                <button type="button" className="tms-link" data-testid="ar-release-hold" title="Take the hold off so it can be invoiced" disabled={busy} onClick={(e) => { e.stopPropagation(); onReleaseHold(row) }}>Remove hold</button>
+              )}
+            </span>
+          )
+        }
+        const holdLink = row.status === 'READY' && canRelease && row.shipmentId
+          ? <button type="button" className="tms-link" data-testid="ar-hold" title="Keep this from being invoiced until the hold is removed" onClick={(e) => { e.stopPropagation(); onHold(row) }}>Hold</button>
+          : null
+        const base = ((): ReactNode => {
         if (row.shortPaid) {
           const history = paymentsText(row)
           return <TmsBadge tone="orange" title={history || undefined} data-testid="ar-partially-paid">Partially paid · {formatCents(row.balanceCents)} open</TmsBadge>
@@ -1410,6 +1465,9 @@ function queueView({
           )
         }
         return <TmsBadge tone={row.status === 'PAID' ? 'green' : row.status === 'INVOICED' ? 'blue' : 'gray'}>{AR_QUEUE_STATUS_LABEL[row.status]}</TmsBadge>
+        })()
+        return holdLink ? <span className="flex items-center gap-2">{base}{holdLink}</span> : base
+      }
       case 'sent':
         if (!row.invoiceId) return <span className="tms-muted">—</span>
         if (row.sentAt) return <span title={row.sentTo ?? undefined}>✓ {formatDay(row.sentAt)}{row.sentCount > 1 ? ` (${row.sentCount}×)` : ''}</span>

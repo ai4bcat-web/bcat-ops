@@ -21,6 +21,7 @@ import type { DriverSmsTarget, TrackingMethod, TrackingMode, TrackingPrefsOverri
 import type { DetentionFlag } from '../lib/detentionFlag'
 import type { TonuFlag } from '../lib/tonuFlag'
 import type { ToVoidFlag } from '../lib/toVoidFlag'
+import type { InvoiceHold } from '../lib/invoiceHold'
 export type { DriverSmsTarget, TrackingMethod, TrackingMode, TrackingPrefsOverride } from '../lib/trackingPrefs'
 export type { RateViewAnswer } from '../lib/integrations/rateView'
 // Step AL: the Carrier Sales inbox shapes ride ShipmentMessage.offer and SpotSettings. Type-only cycle.
@@ -2012,6 +2013,8 @@ export interface ShipmentRecord {
   tonuFlag?: TonuFlag | null
   /** To-void review flag (Ryne 2026-11-18); null = not flagged. Parse with `parseToVoidFlag`. */
   toVoidFlag?: ToVoidFlag | null
+  /** Invoice hold (Ryne 2026-12-08); null = not on hold. Parse with `parseInvoiceHold`. */
+  invoiceHold?: InvoiceHold | null
   /** Step AJ. Per-shipment tracking override; absent/null = inherit the customer (`effectiveTrackingPrefs`). */
   trackingPrefs?: TrackingPrefsOverride | null
   createdBy: string

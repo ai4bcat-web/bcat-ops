@@ -92,6 +92,7 @@ import {
   submitPayPeriod,
 } from './commissions'
 import { clearFinanceReview, setDeliveredDate } from './financeReview'
+import { setInvoiceHold } from './invoiceHold'
 import { accountingAccessMessage, hasAccountingPage } from '../../../src/lib/accountingAccess'
 import {
   ADMIN_GROUP,
@@ -114,6 +115,7 @@ type Action =
   | 'MARK_SENT'
   | 'MARK_INVOICED'
   | 'SET_OTR_OFFSET'
+  | 'SET_INVOICE_HOLD'
   | 'VOID_INVOICE'
   | 'VOID_OTR_DELETED_INVOICE'
   | 'RELEASE_DEAD_OTR_SUBMISSION'
@@ -288,6 +290,7 @@ function accountingPagesFor(action: Action): readonly string[] {
   // Making the Square DRAFT is bookkeeping for a shipment just built (nothing reaches the payer); sending, canceling and syncing are Invoicing's.
   if (action === 'SQUARE_CREATE_INVOICE' || action === 'SQUARE_SAVE_DETAILS') return ['invoicing', 'loadReview']
   if (action === 'CLEAR_FINANCE_REVIEW' || action === 'SET_DELIVERED_DATE') return ['invoicing', 'carrierPay']
+  if (action === 'SET_INVOICE_HOLD') return ['invoicing', 'loadReview']
   if (action === 'SEND_TO_FACTOR' || action === 'SYNC_FACTORING_CHANGE' || action === 'SETTLE_FACTORED_INVOICES' || action === 'MOVE_TO_MANUAL_INVOICE' || action === 'SET_INVOICE_METHOD' || action === 'CLEAR_FACTORED_FLAG' || action === 'SYNC_CUSTOMER_METHOD') return ['invoicing', 'factoring']
   if (COMMISSION_ACTIONS[action]) return ['commissions']
   if (AP_ACTIONS[action]) return ['carrierPay']
@@ -351,6 +354,8 @@ export const handler = async (event: AppSyncEvent): Promise<Row> => {
       return markInvoiceSent(input, caller)
     case 'MARK_INVOICED':
       return markInvoiced(input, caller)
+    case 'SET_INVOICE_HOLD':
+      return setInvoiceHold(input, caller)
     case 'SET_OTR_OFFSET':
       return setOtrOffset(input, caller)
     case 'SQUARE_CREATE_INVOICE':

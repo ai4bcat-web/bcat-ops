@@ -20,6 +20,7 @@ import {
   type ReleaseGateResult,
 } from '../../../src/lib/releaseGate'
 import { assertNotSquareInvoiced } from '../../../src/lib/invoiceDelivery'
+import { assertNotOnInvoiceHold } from '../../../src/lib/invoiceHold'
 import { isFactoredLoad } from '../../../src/lib/factorBilling'
 import { isAutoShipperCustomer } from '../../../src/lib/reviewRequirements'
 import { factorGapsAtCreate, factoringPoNumber, routeEnds } from '../../../src/lib/factorReadyAtCreate'
@@ -148,6 +149,7 @@ export async function sendToFactor(input: Row, caller: Caller): Promise<Row> {
     throw new Error('Auto shipper invoices are never factored. Invoice it through Square or manually.')
   }
   assertNotSquareInvoiced(shipmentRow as unknown as { revDivision?: string | null }, 'sending it to the factor')
+  assertNotOnInvoiceHold(shipmentRow, 'sending it to the factor')
 
   const order = orderRow as unknown as OrderRecord
   const shipment = shipmentRow as unknown as ShipmentRecord

@@ -58,6 +58,7 @@ import { loadReleaseGateInput } from '../_shared/releaseGateInput'
 import { isCustomerUnresolved, unresolvedCustomerMessage } from '../../../src/lib/customerResolution'
 import { assetRateConTenders, canEmailTo, evaluateDocGate, gateLoadIds, isOwnFleetLoad } from '../../../src/lib/shipmentDocuments'
 import { loadExtraDocTypes } from '../../../src/lib/loadRequiredDocs'
+import { assertNotOnInvoiceHold } from '../../../src/lib/invoiceHold'
 import {
   assertNotSquareInvoiced,
   customerPacketIds,
@@ -523,6 +524,7 @@ export async function generateInvoice(input: Row, caller: Caller, opts: { extern
 
   const context = await readOrderContext(orderId)
   if (!opts.external) assertNotSquareInvoiced(context.shipment, 'invoicing it')
+  assertNotOnInvoiceHold(context.shipment, 'invoicing it')
   const skipPdf = opts.external === true && isSquareInvoiced(context.shipment)
   assertCustomerResolved(context, 'invoicing it')
   const gate = docGateFor(context)
@@ -1144,6 +1146,7 @@ export async function emailInvoice(input: Row, caller: Caller): Promise<Row> {
 
   const context = await readOrderContext(invoice0(row).orderId)
   assertNotSquareInvoiced(context.shipment, 'e-mailing its invoice')
+  assertNotOnInvoiceHold(context.shipment, 'e-mailing its invoice')
   // Never send a stale document: a renumbered invoice or changed lines re-render the PDF first.
   const invoice = await freshPdfInvoice(invoice0(row), context, caller)
   const to = emailList(input.to, 'to').length > 0
@@ -1296,6 +1299,7 @@ export async function markInvoiceSent(input: Row, caller: Caller): Promise<Row> 
   const row = await getById(INVOICE_TABLE_NAME, invoiceId)
   if (!row) throw new Error(`Invoice not found: ${invoiceId}`)
   if (row.status === 'VOID') throw new Error('That invoice is void')
+  assertNotOnInvoiceHold(await getById(SHIPMENT_TABLE_NAME, String(row.shipmentId ?? '')), 'marking its invoice sent')
 
   const now = nowIso()
   // `sentAt` means SES accepted the message. Marking an invoice sent by hand records

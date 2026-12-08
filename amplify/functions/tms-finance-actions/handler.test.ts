@@ -1355,7 +1355,7 @@ describe('VOID_INVOICE', () => {
     expect(invoice).toMatchObject({ status: 'VOID', voidReason: 'duplicate' })
     expect(invoice.arOpen).toBeUndefined()
     expect(table(TABLES.order).get(ORDER_ID)).toMatchObject({ arStatus: 'UNBILLED' })
-    expect(table(TABLES.order).get(ORDER_ID)!.invoiceId).toBeUndefined()
+    expect(table(TABLES.order).get(ORDER_ID)!.invoiceId ?? null).toBeNull()
     expect(table(TABLES.financials).get(LOAD_ID)!.frozenAt).toBeUndefined()
   })
 
@@ -1398,7 +1398,7 @@ describe('VOID_INVOICE', () => {
       await call('VOID_OTR_DELETED_INVOICE', { invoiceId, reason: 'Deleted invoice 99123 at OTR' })
       expect(table(TABLES.invoice).get(invoiceId)).toMatchObject({ status: 'VOID', voidReason: 'Deleted invoice 99123 at OTR' })
       expect(table(TABLES.order).get(ORDER_ID)).toMatchObject({ arStatus: 'UNBILLED' })
-      expect(table(TABLES.order).get(ORDER_ID)!.invoiceId).toBeUndefined()
+      expect(table(TABLES.order).get(ORDER_ID)!.invoiceId ?? null).toBeNull()
       expect(table(TABLES.financials).get(LOAD_ID)!.frozenAt).toBeUndefined()
       const row = table(TABLES.factoring).get('S000001-1')!
       expect(row.status).toBe('ARCHIVED')
@@ -2006,6 +2006,33 @@ describe('review regressions', () => {
     // `sentAt` means SES accepted it. Nothing did.
     expect(invoice.sentAt).toBeUndefined()
     expect(invoice.sentCount).toBe(0)
+  })
+
+  describe('Invoice hold (SET_INVOICE_HOLD)', () => {
+    it('stamps who and when, needs a reason, and takes the hold off with null', async () => {
+      await expect(call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: { note: 'x' } })).rejects.toThrow(/say why/)
+      await expect(call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID })).rejects.toThrow(/hold is required/)
+      const out = (await call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: { reason: 'Waiting for detention rate confirmation' } })) as { invoiceHold: Row }
+      expect(out.invoiceHold).toMatchObject({ reason: 'Waiting for detention rate confirmation' })
+      expect(table(TABLES.shipment).get(SHIPMENT_ID)!.invoiceHold).toMatchObject({ heldBy: expect.any(String), heldAt: expect.any(String) })
+      await call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: null })
+      expect(table(TABLES.shipment).get(SHIPMENT_ID)!.invoiceHold).toBeUndefined()
+    })
+
+    it('refuses to invoice a held shipment, and invoices it once the hold is off', async () => {
+      await call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: { reason: 'Waiting for detention rate confirmation' } })
+      await expect(call('GENERATE_INVOICE', { orderId: ORDER_ID })).rejects.toThrow(/INVOICE_HOLD/)
+      expect(table(TABLES.order).get(ORDER_ID)!.invoiceId ?? null).toBeNull()
+      await call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: null })
+      const { invoiceId } = await generate()
+      expect(invoiceId).toBeTruthy()
+    })
+
+    it('refuses to mark an existing invoice sent while its shipment is held', async () => {
+      const { invoiceId } = await generate()
+      await call('SET_INVOICE_HOLD', { shipmentId: SHIPMENT_ID, hold: { reason: 'Customer dispute' } })
+      await expect(call('MARK_SENT', { invoiceId, note: 'faxed' })).rejects.toThrow(/INVOICE_HOLD/)
+    })
   })
 
   describe('OTR offset flag (SET_OTR_OFFSET)', () => {
