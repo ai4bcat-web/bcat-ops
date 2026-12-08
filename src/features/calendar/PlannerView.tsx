@@ -1035,10 +1035,19 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
     for (const [day, arr] of map) {
       arr.sort(cmp)
       const { rows, firstByDriver } = groupRowsByDriver(arr, driverOf, (e) => e.load.daySlot)
+      // A driver with no colour picked by hand gets the next free colour of the day, so
+      // every driver on a day reads differently and all of one driver's loads match.
+      const autoByDriver = new Map<string, ColorKey>()
       map.set(day, rows.map((e) => {
         const d = driverOf(e)
-        const first = d ? firstByDriver.get(d) : undefined
-        return first && first !== e ? { ...e, groupColorKey: ownColorOf(first) } : e
+        if (!d) return e
+        const first = firstByDriver.get(d) ?? e
+        let color = ownColorOf(first)
+        if (!color) {
+          if (!autoByDriver.has(d)) autoByDriver.set(d, LOAD_HIGHLIGHT_PALETTE[autoByDriver.size % LOAD_HIGHLIGHT_PALETTE.length].key)
+          color = autoByDriver.get(d)!
+        }
+        return { ...e, groupColorKey: color }
       }))
     }
 
