@@ -6,7 +6,7 @@
  * changed with the re-skin: the same `useVendorPayables` hook, the same confirmations,
  * the same admin-only delete of a queue row (which never touches the source invoice).
  */
-import { useMemo, useState, useCallback, useRef } from 'react'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Loader2, AlertCircle, Trash2, Check, RotateCcw,
@@ -27,6 +27,9 @@ import { useVendorPayables } from '@/hooks/useVendorPayables'
 import { useVendorProfiles } from '@/hooks/useVendorProfiles'
 import { findVendorProfile, sameVendor } from '@/lib/vendorStatement'
 import { VendorProfileDialog } from './VendorProfileDialog'
+import { VendorBillPreview } from './VendorBillPreview'
+import { missingFields, missingLabels, needsReview } from '@/lib/vendorApMissing'
+import './vendorReview.css'
 import { rereadVendorPayable } from '@/lib/apiClient'
 import { findVendorApDuplicates } from '@/lib/vendorApDuplicates'
 import { needsDetails } from '@/lib/vendorApBlank'
@@ -63,6 +66,7 @@ const TABS = [
   { key: 'NEED_TO_PAY' as const, label: 'Need to pay' },
   { key: 'QUICKPAY' as const, label: 'Quickpay' },
   { key: 'DONE' as const, label: 'Done' },
+  { key: 'REVIEW' as const, label: 'Needs details' },
   { key: 'STATEMENT' as const, label: 'Statements' },
 ] as const
 
@@ -272,8 +276,14 @@ function DetailsDialog({
   onReopen,
   onDelete,
   getAttachmentUrl,
+  onReread,
+  onSaveNext,
 }: {
   item: VendorPayable
+  /** Read the invoice again and fill the blank columns. */
+  onReread?: () => Promise<void> | void
+  /** Open the next bill that still needs details; absent when there is none. */
+  onSaveNext?: () => void
   loading: boolean
   error: string | null
   pendingIds: Set<string>
@@ -298,10 +308,24 @@ function DetailsDialog({
   const [vendorEmail, setVendorEmail] = useState(item.vendorEmail ?? '')
   const [description, setDescription] = useState(item.description ?? '')
   const [saving, setSaving] = useState(false)
+  const [rereading, setRereading] = useState(false)
+  // What is still blank, as typed right now: the highlight clears as each one is filled in.
+  const liveMissing = isEmail && item.status === 'NEED_TO_PAY' ? missingFields({ vendor, invoiceNumber, amount, dueDate }) : []
+
+  // A re-read fills the blanks on the row: bring them into the form without touching anything typed.
+  /* eslint-disable react-hooks/set-state-in-effect -- the form is local state seeded from the row; a re-read fills blanks after mount */
+  useEffect(() => {
+    setVendor((cur) => cur || (item.vendor ?? ''))
+    setInvoiceNumber((cur) => cur || (item.invoiceNumber ?? ''))
+    setAmount((cur) => cur || (item.amount != null ? (item.amount / 100).toFixed(2) : ''))
+    setInvoiceDate((cur) => cur || (item.invoiceDate ?? ''))
+    setDueDate((cur) => cur || (item.dueDate ?? ''))
+  }, [item.vendor, item.invoiceNumber, item.amount, item.invoiceDate, item.dueDate])
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const locked = fullLoaded === false || isPending || saving
 
-  const submitDetails = async (e: React.FormEvent) => {
+  const submitDetails = async (e: React.FormEvent, thenNext = false) => {
     e.preventDefault()
     const cents = parseDollars(amount)
     if (cents === 'invalid') {
@@ -319,6 +343,7 @@ function DetailsDialog({
         vendorEmail: vendorEmail.trim() || null,
         description: description.trim() || null,
       })
+      if (thenNext) onSaveNext?.()
     } finally {
       setSaving(false)
     }
@@ -328,7 +353,7 @@ function DetailsDialog({
     <TmsDialog
       open
       onOpenChange={(open) => { if (!open) onClose() }}
-      className="tms-dialog-wide"
+      className={isEmail ? 'tms-dialog-xl' : 'tms-dialog-wide'}
       title={`${item.payAsap ? 'PAY ASAP · ' : ''}${item.subject || '(no subject)'}`}
       description={`${item.source} · ${formatReceivedAt(item.receivedAt)} · from ${item.fromEmail || 'unknown sender'}`}
       footer={
@@ -337,6 +362,11 @@ function DetailsDialog({
             <TmsButton type="submit" form="details-form" variant="primary" disabled={locked} style={{ marginRight: 'auto' }}>
               {saving && <Loader2 size={13} />}
               Save details
+            </TmsButton>
+          )}
+          {isEmail && onSaveNext && (
+            <TmsButton data-testid="save-next" onClick={(e) => void submitDetails(e as unknown as React.FormEvent, true)} disabled={locked}>
+              Save &amp; next bill needing details
             </TmsButton>
           )}
           {item.status === 'NEED_TO_PAY' ? (
@@ -374,16 +404,33 @@ function DetailsDialog({
         )}
 
         {isEmail ? (
+          <div className="vendor-review" data-testid="vendor-review">
+            <VendorBillPreview
+              attachments={item.attachments}
+              emailBody={item.emailBody}
+              fromEmail={item.fromEmail}
+              subject={item.subject}
+              receivedLabel={formatReceivedAt(item.receivedAt)}
+              loading={loading}
+              getAttachmentUrl={getAttachmentUrl}
+            />
+            <div className="vendor-review-form">
+          {liveMissing.length > 0 && (
+            <TmsAlert tone="orange" title={`Still needed: ${missingLabels(liveMissing).join(', ')}`}>
+              <span data-testid="missing-banner">Find {liveMissing.length === 1 ? 'it' : 'them'} in the invoice on the left and fill {liveMissing.length === 1 ? 'it' : 'them'} in.</span>
+              {onReread && <> <button type="button" className="tms-link" data-testid="reread" disabled={rereading || locked} onClick={() => { setRereading(true); void Promise.resolve(onReread()).finally(() => setRereading(false)) }}>{rereading ? 'Reading…' : 'Read it again'}</button></>}
+            </TmsAlert>
+          )}
           <Section title="Invoice details">
             <form id="details-form" onSubmit={submitDetails} style={{ display: 'grid', gap: 14 }}>
               <div className="tms-grid tms-grid-2">
-                <TmsField label="Vendor" htmlFor="ap-vendor">
+                <TmsField label="Vendor" htmlFor="ap-vendor" className={liveMissing.includes('vendor') ? 'vendor-review-missing' : undefined} error={liveMissing.includes('vendor') ? 'Missing' : undefined}>
                   <TmsInput id="ap-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} disabled={locked} />
                 </TmsField>
-                <TmsField label="Invoice #" htmlFor="ap-invoice">
+                <TmsField label="Invoice #" htmlFor="ap-invoice" className={liveMissing.includes('invoiceNumber') ? 'vendor-review-missing' : undefined} error={liveMissing.includes('invoiceNumber') ? 'Missing' : undefined}>
                   <TmsInput id="ap-invoice" value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} disabled={locked} />
                 </TmsField>
-                <TmsField label="Amount ($)" htmlFor="ap-amount">
+                <TmsField label="Amount ($)" htmlFor="ap-amount" className={liveMissing.includes('amount') ? 'vendor-review-missing' : undefined} error={liveMissing.includes('amount') ? 'Missing' : undefined}>
                   <TmsInput
                     id="ap-amount"
                     inputMode="decimal"
@@ -396,7 +443,7 @@ function DetailsDialog({
                 <TmsField label="Invoice date" htmlFor="ap-date">
                   <TmsInput id="ap-date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} disabled={locked} />
                 </TmsField>
-                <TmsField label="Due date" htmlFor="ap-due">
+                <TmsField label="Due date" htmlFor="ap-due" className={liveMissing.includes('dueDate') ? 'vendor-review-missing' : undefined} error={liveMissing.includes('dueDate') ? 'Missing' : undefined}>
                   <TmsInput id="ap-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={locked} />
                 </TmsField>
                 <TmsField label="Vendor email (payment confirmations)" htmlFor="ap-vendor-email">
@@ -415,6 +462,8 @@ function DetailsDialog({
               </TmsField>
             </form>
           </Section>
+            </div>
+          </div>
         ) : (
           <Section title="Invoice details">
             <TmsMetaList
@@ -438,7 +487,7 @@ function DetailsDialog({
           </Section>
         )}
 
-        <Section title="Original message">
+        {!isEmail && <Section title="Original message">
           <div style={{ display: 'grid', gap: 6 }}>
             <div className="tms-muted" style={{ fontSize: 12 }}>
               From: {item.fromEmail || '—'} · Received: {formatReceivedAt(item.receivedAt)}
@@ -474,9 +523,9 @@ function DetailsDialog({
               <p className="tms-muted" style={{ fontSize: 13 }}>No message body available.</p>
             )}
           </div>
-        </Section>
+        </Section>}
 
-        <AttachmentList attachments={item.attachments} getAttachmentUrl={getAttachmentUrl} />
+        {!isEmail && <AttachmentList attachments={item.attachments} getAttachmentUrl={getAttachmentUrl} />}
 
         {item.apInboxSourceUrl && (
           <p className="tms-muted" style={{ fontSize: 13 }} data-testid="ap-inbox-vendor-source">
@@ -709,7 +758,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   /** The vendor whose profile is open: its name as the bills spell it ('' = a new vendor). */
   const [profileFor, setProfileFor] = useState<string | null>(null)
   // Opens on what is still owed: a paid row leaves this view, which is what "mark done" should look like.
-  const [activeTab, setActiveTab] = useState<'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT'>('NEED_TO_PAY')
+  const [activeTab, setActiveTab] = useState<'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT' | 'REVIEW'>('NEED_TO_PAY')
   const [detailId, setDetailId] = useState<string | null>(null)
   const [detailFull, setDetailFull] = useState<VendorPayable | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -784,6 +833,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     QUICKPAY: items.filter((i) => i.payAsap && i.status === 'NEED_TO_PAY').length,
     DONE: items.filter((i) => i.status === 'DONE').length,
     STATEMENT: items.filter((i) => i.status === 'STATEMENT').length,
+    REVIEW: items.filter(needsReview).length,
   }), [items])
 
   // The same bill twice: later copies go red so an admin can delete them.
@@ -795,7 +845,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
 
   const filtered = useMemo(() => {
     return filterBySource(items, source)
-      .filter((item) => activeTab === 'ALL' ? item.status !== 'STATEMENT' : (activeTab === 'QUICKPAY' ? item.payAsap === true && item.status === 'NEED_TO_PAY' : item.status === activeTab))
+      .filter((item) => activeTab === 'ALL' ? item.status !== 'STATEMENT' : activeTab === 'REVIEW' ? needsReview(item) : (activeTab === 'QUICKPAY' ? item.payAsap === true && item.status === 'NEED_TO_PAY' : item.status === activeTab))
       .filter((item) => matchesSearch(item, search))
       // Quickpay is a work queue: the one waiting longest is paid first. Every other tab shows the newest first.
       .sort((a, b) => (activeTab === 'QUICKPAY' ? -1 : 1) * (new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()))
@@ -959,6 +1009,9 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             ) : (
               <span style={{ fontWeight: 600 }}>—</span>
             )}
+            {item.vendor && needsReview(item) ? (
+              <span style={{ marginLeft: 6 }} title="Open the bill to find these on the invoice"><TmsBadge tone="orange">Missing {missingLabels(missingFields(item)).join(', ')}</TmsBadge></span>
+            ) : null}
             {duplicates.has(item.id) ? (
               <span
                 style={{ fontSize: 11, fontWeight: 600, marginLeft: 6, color: 'var(--tms-badge-red)' }}
@@ -1067,6 +1120,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   const totalCount = byVendor ? vendorRows.length : billRows.length
 
   const blankRows = useMemo(() => items.filter(needsDetails), [items])
+  // Save & next: the next bill in view that still has blanks.
+  const nextToReview = useMemo(() => (detailItem ? filtered.find((i) => i.id !== detailItem.id && needsReview(i)) ?? null : null), [filtered, detailItem])
   // One at a time: each reading is a model call that answers when it is done, and the page should say which row is being read.
   const handleReread = useCallback(async (targets: VendorPayable[]) => {
     let attempted = 0
@@ -1137,7 +1192,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
               size="sm"
               tabs={TABS.map(({ key, label }) => ({ key, label, count: counts[key] }))}
               active={activeTab}
-              onSelect={(key) => { setActiveTab(key as 'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT'); setPageSize(PAGE_STEP) }}
+              onSelect={(key) => { setActiveTab(key as 'ALL' | 'NEED_TO_PAY' | 'QUICKPAY' | 'DONE' | 'STATEMENT' | 'REVIEW'); setPageSize(PAGE_STEP) }}
             />
           )}
           <ClearFiltersButton
@@ -1238,6 +1293,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
           onReopen={() => handleReopen(detailItem)}
           onDelete={() => handleDelete(detailItem)}
           getAttachmentUrl={getAttachmentUrl}
+          onReread={detailItem.source === 'EMAIL' && detailItem.status === 'NEED_TO_PAY' ? () => handleReread([detailItem]).then(() => reloadDetails()) : undefined}
+          onSaveNext={nextToReview ? () => openDetails(nextToReview) : undefined}
         />
       )}
 

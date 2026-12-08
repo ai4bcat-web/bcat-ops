@@ -34,8 +34,8 @@ vi.mock('@/hooks/useVendorProfiles', () => ({ useVendorProfiles: () => ({ profil
 vi.mock('@/hooks/useVendorPayables', () => ({
   useVendorPayables: () => ({
     items, loading: false, error: null, pendingIds: new Set<string>(), refresh,
-    getPayableDetails: vi.fn(), updateDetails: vi.fn(), recordPayment: vi.fn(), reopenPayable: vi.fn(),
-    removePayable: vi.fn(), getAttachmentUrl: vi.fn(),
+    getPayableDetails: vi.fn(async (id: string) => items.find((i) => i.id === id)), updateDetails: vi.fn(), recordPayment: vi.fn(), reopenPayable: vi.fn(),
+    removePayable: vi.fn(), getAttachmentUrl: vi.fn(async () => 'https://example.test/file.pdf'),
   }),
 }))
 vi.mock('@/lib/apiClient', () => ({ rereadVendorPayable: reread }))
@@ -63,7 +63,21 @@ describe('blank e-mailed invoices', () => {
   it('shows the subject and a Needs details mark where the vendor is blank', () => {
     render(<MemoryRouter><VendorApPage /></MemoryRouter>)
     expect(screen.getByText('Fwd: Invoices Available [000111]')).toBeTruthy()
-    expect(screen.getAllByText('Needs details')).toHaveLength(2)
+    // The tab of the same name is not a mark on a row.
+    expect(screen.getAllByText('Needs details').filter((el) => !el.closest('[role="tab"]'))).toHaveLength(2)
+  })
+
+  it('a bill with blanks opens beside its e-mail, says what is still needed, and the Needs details tab lists it (Ryne 2026-12-08)', async () => {
+    render(<MemoryRouter><VendorApPage /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('tab', { name: /Needs details/ }))
+    expect(screen.queryByText('Fake read bill')).toBeNull()
+    fireEvent.click(screen.getByText('Fwd: Invoices Available [000111]'))
+    expect(await screen.findByTestId('vendor-review')).toBeTruthy()
+    expect(screen.getByTestId('vendor-bill-preview')).toBeTruthy()
+    expect(screen.getByText(/Still needed: vendor, invoice #, amount, due date/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Amount ($)'), { target: { value: '125.00' } })
+    expect(screen.getByText(/Still needed: vendor, invoice #, due date/)).toBeTruthy()
+    expect(screen.getByTestId('save-next')).toBeTruthy()
   })
 
   it('reads one row again from its own button, without opening the row', async () => {

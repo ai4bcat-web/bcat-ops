@@ -1,0 +1,8 @@
+/* The bill review dialog (Ryne 2026-12-08): the e-mail beside the details, like the Intake review. */
+.vendor-review { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.vendor-review-preview { display: grid; gap: 8px; min-width: 0; }
+.vendor-review-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.vendor-review-body { font-family: inherit; white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.5; color: var(--tms-muted); background: var(--tms-card); padding: 12px; border-radius: var(--tms-radius); border: 1px solid var(--tms-border); margin: 0; max-height: 200px; overflow-y: auto; }
+.vendor-review-form { display: grid; gap: 14px; min-width: 0; }
+.vendor-review .vendor-review-missing input { border-color: var(--tms-badge-orange); background: var(--tms-badge-orange-tint); }
+@media (max-width: 900px) { .vendor-review { grid-template-columns: minmax(0, 1fr); } }
