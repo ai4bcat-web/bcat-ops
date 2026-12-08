@@ -422,7 +422,7 @@ export function InvoicesPage() {
     <TmsScrollPage
       className="tms-tablet-cards"
       title="Invoices"
-      subtitle="Repairs from repairs@bcatcorp.com land in the Review Queue · post to add them to the list"
+      subtitle="Invoices from maintenance vendors land in the Review Queue · allocate each to a truck, then post it to add it to the list"
       actions={<>
         <button style={{ display: 'flex', alignItems: 'center', gap: 6, height: 34, padding: '0 14px', background: 'var(--tms-bg)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 13, fontWeight: 500, color: 'var(--tms-text-2)', cursor: 'pointer', fontFamily: 'inherit' }}>
           Export
@@ -512,10 +512,10 @@ export function InvoicesPage() {
               </p>
               <p className="text-xs text-muted-foreground">
                 {tab === 'queue'
-                  ? 'New invoices from repairs@bcatcorp.com land here for review before posting.'
+                  ? 'Invoices from maintenance vendors (tagged on the Vendors page) land here for you to allocate before posting.'
                   : tab === 'archived'
                     ? 'Archived invoices are hidden from the list and the P&L. Restore one to bring it back.'
-                    : 'Invoices arrive in the Review Queue from repairs@bcatcorp.com, or add one manually.'}
+                    : 'Invoices from maintenance vendors arrive in the Review Queue, or add one manually.'}
               </p>
             </div>
           ) : (
@@ -571,7 +571,7 @@ export function InvoicesPage() {
                       <td style={{ ...tdBase, textAlign: 'right', fontFamily: 'var(--font-mono)', fontWeight: 600, whiteSpace: 'nowrap' }}>{formatCents(inv.amount)}</td>
                       <td style={{ ...tdBase, textAlign: 'right', whiteSpace: 'nowrap' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 2, justifyContent: 'flex-end' }}>
-                          {tab !== 'archived' && !inv.paymentDate && (
+                          {tab !== 'archived' && !inv.paymentDate && !inv.vendorPayableId && (
                             <button
                               aria-label={`Send invoice ${inv.invoiceNumber || inv.id} to Vendor AP`}
                               title="Send this invoice row to Vendor AP for payment"

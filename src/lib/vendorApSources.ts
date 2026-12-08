@@ -16,7 +16,7 @@ function daysFrom(today: string, date: string): number {
 }
 
 function isOpen(item: VendorPayable): boolean {
-  return item.status !== 'DONE'
+  return item.status === 'NEED_TO_PAY'
 }
 
 function isOverdue(item: VendorPayable, today: string): boolean {

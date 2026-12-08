@@ -78,6 +78,7 @@ export interface MaintenanceInvoice {
   status?: InvoiceStatus | null     // 'PENDING' | 'POSTED' | 'ARCHIVED'; null ≈ POSTED (legacy/manual)
   reviewedBy?: string | null        // who posted/archived it
   externalId?: string | null        // stable identity of the source document (ingest dedup)
+  vendorPayableId?: string | null   // the Vendors-page payable this invoice already has
   createdAt: string
   updatedAt: string
 }

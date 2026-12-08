@@ -25,6 +25,7 @@ export function vendorApTotals(items: readonly VendorPayable[], today: string): 
   const since30 = new Date(Date.parse(`${today}T12:00:00Z`) - 30 * DAY).toISOString().slice(0, 10)
   const t: VendorApTotals = { outstandingAmount: 0, outstandingCount: 0, unvalued: 0, overdue: { count: 0, amount: 0 }, dueThisWeek: { count: 0, amount: 0 }, paidLast30: 0, nextDue: null }
   for (const it of items) {
+    if (it.status === 'STATEMENT') continue
     if (it.status === 'DONE') {
       if (it.paymentDate && it.paymentDate >= since30 && it.amount != null) t.paidLast30 += it.amount
       continue

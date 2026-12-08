@@ -106,6 +106,8 @@ const s3 = new S3Client({})
 export const WORKFLOW_RUN_TABLE_NAME = process.env.WORKFLOW_RUN_TABLE_NAME ?? ''
 export const VENDOR_PAYABLE_TABLE_NAME = process.env.TABLE_NAME ?? ''
 export const SHIPMENT_TABLE_NAME = process.env.SHIPMENT_TABLE_NAME ?? ''
+export const MAINTENANCE_INVOICE_TABLE_NAME = process.env.MAINTENANCE_INVOICE_TABLE_NAME ?? ''
+export const VENDOR_PROFILE_TABLE_NAME = process.env.VENDOR_PROFILE_TABLE_NAME ?? ''
 export const ORDER_TABLE_NAME = process.env.ORDER_TABLE_NAME ?? ''
 export const LOAD_TABLE_NAME = process.env.LOAD_TABLE_NAME ?? ''
 export const LOAD_CARRIER_TABLE_NAME = process.env.LOAD_CARRIER_TABLE_NAME ?? ''
@@ -526,6 +528,62 @@ export async function putShipmentDocument(row: Row): Promise<void> {
     Item: marshallRow({ ...row, __typename: 'ShipmentDocument' }),
     ConditionExpression: 'attribute_not_exists(id)',
   }))
+}
+
+/** Every row of a table, only the named fields. */
+async function scanFields(table: string, fields: string[]): Promise<Row[]> {
+  if (!table) return []
+  const out: Row[] = []
+  let startKey: Record<string, AttributeValue> | undefined
+  do {
+    const page = await dynamo.send(new ScanCommand({
+      TableName: table,
+      ProjectionExpression: fields.map((_, i) => `#p${i}`).join(', '),
+      ExpressionAttributeNames: Object.fromEntries(fields.map((f, i) => [`#p${i}`, f])),
+      ExclusiveStartKey: startKey,
+    }))
+    for (const item of page.Items ?? []) out.push(unmarshall(item))
+    startKey = page.LastEvaluatedKey
+  } while (startKey)
+  return out
+}
+
+/** Vendor and invoice number of every payable, to tell whether an invoice is already on file. */
+export const listVendorPayableRefs = (): Promise<Row[]> => scanFields(VENDOR_PAYABLE_TABLE_NAME, ['id', 'vendor', 'invoiceNumber', 'status'])
+/** Vendor and invoice number of every maintenance invoice. */
+export const listMaintenanceInvoiceRefs = (): Promise<Row[]> => scanFields(MAINTENANCE_INVOICE_TABLE_NAME, ['id', 'vendor', 'invoiceNumber', 'status'])
+/** Every vendor profile, for the maintenance tag. */
+export const listVendorProfiles = (): Promise<Row[]> => scanFields(VENDOR_PROFILE_TABLE_NAME, ['id', 'name', 'nameKey', 'aliases', 'isMaintenance', 'archivedAt'])
+
+/** Adds a payable the agent split out of a statement. Conditional: a retry never overwrites a row a person already started on. */
+export async function putVendorPayable(row: Row): Promise<boolean> {
+  try {
+    await dynamo.send(new PutItemCommand({
+      TableName: VENDOR_PAYABLE_TABLE_NAME,
+      Item: marshallRow({ ...row, __typename: 'VendorPayable' }),
+      ConditionExpression: 'attribute_not_exists(id)',
+    }))
+    return true
+  } catch (err) {
+    if ((err as { name?: string }).name === 'ConditionalCheckFailedException') return false
+    throw err
+  }
+}
+
+/** Adds a maintenance invoice to Jason's review queue. Conditional, so a retry never overwrites his edits. */
+export async function putMaintenanceInvoice(row: Row): Promise<boolean> {
+  if (!MAINTENANCE_INVOICE_TABLE_NAME) return false
+  try {
+    await dynamo.send(new PutItemCommand({
+      TableName: MAINTENANCE_INVOICE_TABLE_NAME,
+      Item: marshallRow({ ...row, __typename: 'MaintenanceInvoice' }),
+      ConditionExpression: 'attribute_not_exists(id)',
+    }))
+    return true
+  } catch (err) {
+    if ((err as { name?: string }).name === 'ConditionalCheckFailedException') return false
+    throw err
+  }
 }
 
 /** Blanks only — see ap/merge.ts. The one UpdateItem the agent is granted. */

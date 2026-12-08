@@ -44,6 +44,7 @@ vi.mock('@/hooks/useVendorPayables', () => ({
     getAttachmentUrl: vi.fn(),
   }),
 }))
+vi.mock('@/hooks/useVendorProfiles', () => ({ useVendorProfiles: () => ({ profiles: [], loading: false, error: null, refresh: () => {}, create: async () => ({}), update: async () => ({}) }) }))
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { email: 'staff@example.test', groups: [] }, hasPageAccess: () => false }),
 }))
@@ -95,12 +96,16 @@ describe('VendorApPage render', () => {
     expect(screen.queryByText('Fake Open Vendor')).toBeNull()
   })
 
-  it('By vendor swaps to the vendor grid and a row click drills into that vendor', () => {
+  it('Vendors swaps to the vendor grid, a row click opens the profile, and Open in Bills drills into that vendor', () => {
     render(<MemoryRouter><VendorApPage /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'By vendor' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Vendors' }))
     const grid = screen.getByRole('table', { name: 'Vendors' })
     expect(within(grid).getByRole('columnheader', { name: /Owed/ })).toBeTruthy()
+    expect(within(grid).getByRole('columnheader', { name: /Payable to/ })).toBeTruthy()
     fireEvent.click(within(grid).getByText('Fake Cheap Vendor'))
+    expect(screen.getByTestId('vendor-profile-save')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Invoices & payments' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Bills' }))
     expect(screen.getByRole('table', { name: 'Vendor bills' })).toBeTruthy()
     expect((screen.getByPlaceholderText(/Search vendor/) as HTMLInputElement).value).toBe('Fake Cheap Vendor')
   })

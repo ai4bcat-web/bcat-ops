@@ -10,6 +10,16 @@ export interface Extraction {
   dueDate: string | null
   confidence: 'high' | 'medium' | 'low'
   note: string | null
+  /** INVOICE (a bill) or STATEMENT (an account statement listing several invoices). Absent reads as INVOICE. */
+  documentType?: 'INVOICE' | 'STATEMENT'
+  /** The open invoices a STATEMENT lists, one each; empty for an invoice. */
+  statementInvoices?: Array<{
+    invoiceNumber: string | null
+    amountDollars: number | null
+    invoiceDate: string | null
+    dueDate: string | null
+    description: string | null
+  }>
 }
 
 export interface ExtractableRow {

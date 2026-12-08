@@ -2028,6 +2028,22 @@ workflowAgentFn.addToRolePolicy(new PolicyStatement({
   actions:   ['dynamodb:GetItem', 'dynamodb:Scan', 'dynamodb:UpdateItem'],
   resources: [vendorApTable.tableArn],
 }))
+// Vendor statements and maintenance vendors (Ryne 2026-12-08). A statement is split into one payable per open invoice BCAT Ops does not
+// already have: Put (conditional, so a retry never overwrites a row) on VendorPayable. An invoice from a maintenance-tagged vendor also lands
+// in Fleet > Invoices as PENDING: Put on MaintenanceInvoice. Both are checked for the invoice numbers first (Scan), and the vendor profile
+// is read (Scan) for the maintenance tag. Nothing else is writable.
+const workflowMaintenanceInvoiceTable = stageTables['MaintenanceInvoice']
+const workflowVendorProfileTable      = stageTables['VendorProfile']
+workflowAgentFn.addEnvironment('MAINTENANCE_INVOICE_TABLE_NAME', workflowMaintenanceInvoiceTable.tableName)
+workflowAgentFn.addEnvironment('VENDOR_PROFILE_TABLE_NAME',      workflowVendorProfileTable.tableName)
+workflowAgentFn.addToRolePolicy(new PolicyStatement({
+  actions:   ['dynamodb:PutItem'],
+  resources: [vendorApTable.tableArn, workflowMaintenanceInvoiceTable.tableArn],
+}))
+workflowAgentFn.addToRolePolicy(new PolicyStatement({
+  actions:   ['dynamodb:Scan'],
+  resources: [workflowMaintenanceInvoiceTable.tableArn, workflowVendorProfileTable.tableArn],
+}))
 // A carrier invoice the agent filed becomes one PENDING ShipmentDocument row that a
 // person reviews. Put only: it can add a document, never change or accept one.
 workflowAgentFn.addToRolePolicy(new PolicyStatement({

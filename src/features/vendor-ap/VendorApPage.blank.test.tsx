@@ -30,6 +30,7 @@ const items: VendorPayable[] = [
   { ...base, id: 'vp-blank-2', subject: 'Fwd: Rental Billing Invoice 000222', vendor: undefined, invoiceNumber: undefined, amount: undefined },
 ]
 
+vi.mock('@/hooks/useVendorProfiles', () => ({ useVendorProfiles: () => ({ profiles: [], loading: false, error: null, refresh: () => {}, create: async () => ({}), update: async () => ({}) }) }))
 vi.mock('@/hooks/useVendorPayables', () => ({
   useVendorPayables: () => ({
     items, loading: false, error: null, pendingIds: new Set<string>(), refresh,

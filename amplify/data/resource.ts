@@ -899,6 +899,8 @@ const schema = a.schema(stageTypes({
       // so assigning a truck cannot make reviewed/archived invoices reappear.
       // See scripts/invoiceDedup.mjs.
       externalId:    a.string(),
+      // The VendorPayable an invoice from a maintenance-tagged vendor already has on Vendors (Ryne 2026-12-08); Send to Vendor AP returns it instead of making a second.
+      vendorPayableId: a.string(),
     })
     .secondaryIndexes((index) => [index('equipmentId'), index('externalId')])
     // No client subscribes to this model (see TMS_DESIGN §12): dropping the three
@@ -3975,8 +3977,11 @@ const schema = a.schema(stageTypes({
   // invoices are validated and committed together. Direct deletes are admin-only.
   VendorPayable: a
     .model({
-      status: a.enum(['NEED_TO_PAY', 'DONE']),
+      // STATEMENT (Ryne 2026-12-08): a vendor statement. It is a record, never a bill: each invoice it lists became its own row.
+      status: a.enum(['NEED_TO_PAY', 'DONE', 'STATEMENT']),
       source: a.enum(['MAINTENANCE', 'EMAIL']),
+      // The statement e-mail this row was split out of (its invoice lines each became one row).
+      statementPayableId: a.string(),
       sourceInvoiceId: a.string(),
       sourceMessageId: a.string(),
       subject: a.string().required(),
@@ -4026,6 +4031,34 @@ const schema = a.schema(stageTypes({
     .returns(a.json())
     .authorization((allow) => [allow.authenticated()])
     .handler(a.handler.function(vendorApActions)),
+
+  // Vendor profile (Ryne 2026-12-08): how a vendor is paid, who pays them, who the money goes to, and whether it is a maintenance vendor
+  // (its invoices also land in Fleet > Invoices for Jason to allocate). Matched to payables by `nameKey` (lowercase letters and digits of
+  // the name) or any alias. Edited straight from the Vendors page.
+  VendorProfile: a
+    .model({
+      name:           a.string().required(),
+      nameKey:        a.string().required(),
+      aliases:        a.string().array(),
+      paymentMethod:  a.enum(['ACH', 'CREDIT_CARD', 'AUTOPAY_FIXED']),
+      // AUTOPAY_FIXED: the fixed monthly amount (cents) and the day of the month it draws.
+      autopayAmountCents: a.integer(),
+      autopayDay:     a.integer(),
+      paidBy:         a.string(),            // who pays this vendor (a person or the card/account used)
+      payableTo:      a.string(),            // who the payment is made out to, when it is not the vendor itself (Kriete -> Interstate Billing Service)
+      payableToNote:  a.string(),
+      grokbotAutoSend: a.boolean(),          // a label for now: Grokbot is auto-sending for this vendor
+      isMaintenance:  a.boolean(),
+      contactEmail:   a.string(),
+      notes:          a.string(),
+      archivedAt:     a.datetime(),
+    })
+    .secondaryIndexes((index) => [index('nameKey')])
+    .disableOperations(['subscriptions'])
+    .authorization((allow) => [
+      allow.authenticated().to(['create', 'read', 'update']),
+      allow.groups(['ADMIN']).to(['delete']),
+    ]),
 
   // ── JobsDone POD documents ─────────────────────────────────────────────────
   // All access is routed through the managePods custom action below. Clients never
