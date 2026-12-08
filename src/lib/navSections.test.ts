@@ -87,8 +87,8 @@ describe('buildNavSections', () => {
     }
     expect(profiles({ fleetProfilesOnly: true })).toEqual({ labels: ['Drivers', 'Assets'], to: '/profiles/drivers' })
     // Everyone else is unchanged: a rep with every grant still has no Drivers or Assets, an admin has all five.
-    expect(profiles({}).labels).toEqual(['Customers', 'Carriers', 'Locations'])
-    expect(profiles({ isAdmin: true }).labels).toEqual(['Customers', 'Carriers', 'Locations', 'Drivers', 'Assets'])
+    expect(profiles({}).labels).toEqual(['Customers', 'Carriers', 'Locations', 'Vendors'])
+    expect(profiles({ isAdmin: true }).labels).toEqual(['Customers', 'Carriers', 'Locations', 'Drivers', 'Assets', 'Vendors'])
   })
 
   it('has no Open questions entry: those moved into Accounts Receivable → Needs review (Ryne 2026-11-16)', () => {
@@ -119,11 +119,11 @@ describe('buildNavSections', () => {
     // Calendar carries Driver info, Appts, Time off and Ivan driver app in that order; Profiles holds Customers, Carriers, Locations and Drivers.
     expect(kids('Calendar')).toEqual(['Driver info', 'Appts', 'Time off', 'Ivan driver app', 'Amazon disputes'])
     expect(kids('Fleet manager')).not.toContain('Ivan driver app')
-    expect(kids('Profiles')).toEqual(['Customers', 'Carriers', 'Locations', 'Drivers', 'Assets'])
+    expect(kids('Profiles')).toEqual(['Customers', 'Carriers', 'Locations', 'Drivers', 'Assets', 'Vendors'])
     expect(kids('Fleet manager').slice(0, 5)).toEqual(['Fleet manager dashboard', 'Maintenance', 'Invoices', 'Asset documents', 'Fuel'])
     // Amazon disputes moved to Calendar; Expenses and Insurance to Company (Ryne 2026-11-14).
     for (const gone of ['Amazon disputes', 'Expenses', 'Insurance']) expect(kids('Fleet manager')).not.toContain(gone)
-    expect(kids('Accounting')).toEqual(['Accounts Receivable', 'Accounts Payable', 'Payments Received', 'Vendors'])
+    expect(kids('Accounting')).toEqual(['Accounts Receivable', 'Accounts Payable', 'Payments Received', 'Vendor payments'])
     expect(kids('Settings')).toEqual([
       'General & automation', 'Company', 'Divisions & ownership', 'Users & roles', 'Integrations', 'AI agents',
       'Spot quoter & e-mail', 'Carrier Sales', 'Commissions', 'Reports', 'Audit log', 'Compliance', 'Platform health',
@@ -431,7 +431,7 @@ describe('tmsBreadcrumb', () => {
     expect(tmsBreadcrumb('/tms/invoicing/invoices/INV-1')[1].to).toBe('/tms/invoicing')
     expect(labels('/tms/invoicing/payable')).toEqual(['Accounting', 'Accounts Payable'])
     expect(labels('/tms/invoicing/payable/bills/B-1')).toEqual(['Accounting', 'Accounts Payable', 'Bill'])
-    expect(labels('/tms/vendors')).toEqual(['Accounting', 'Vendors'])
+    expect(labels('/tms/vendors')).toEqual(['Accounting', 'Vendor payments'])
     expect(labels('/tms/invoicing/factored')).toEqual(['Accounting', 'Accounts Receivable', 'Factoring'])
   })
 

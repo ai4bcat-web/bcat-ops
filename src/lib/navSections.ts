@@ -108,7 +108,7 @@ const ACCOUNTING_CHILDREN: NavChildDef[] = [
   { to: '/tms/payments-received', label: 'Payments Received', pageKey: 'invoicing' },
   // Factoring lives inside Invoicing (the Factored view); this entry is only for Factoring-only users.
   { to: '/tms/invoicing/factored', label: 'Factoring', pageKey: 'factoring', hiddenWithPageKey: 'invoicing' },
-  { to: '/tms/vendors', label: 'Vendors', pageKey: 'vendorAp' },
+  { to: '/tms/vendors', label: 'Vendor payments', pageKey: 'vendorAp' },
 ]
 
 /** Settlements and time cards: the pages the sidebar used to list under Ivan Cartage. Same paths and page grants. */
@@ -139,6 +139,8 @@ const PROFILES_CHILDREN: NavChildDef[] = [
   { to: '/profiles/drivers', label: 'Drivers', pageKey: 'files', adminOnly: true },
   // Trucks and trailers: details, assignment and documents in one profile (tabs: Trucks | Trailers).
   { to: '/profiles/assets', label: 'Assets', pageKey: 'trucks', adminOnly: true },
+  // Every vendor as a profile: how it is paid, who pays it, payable to, maintenance tag, and its invoices and payments (Ryne 2026-12-08).
+  { to: '/profiles/vendors', label: 'Vendors', pageKey: 'vendorAp' },
 ]
 
 /**
@@ -268,7 +270,7 @@ const CRUMBS: CrumbRule[] = [
   { path: '/tms/invoicing/payable', crumbs: [ACCOUNTING, { label: 'Accounts Payable' }] },
   { path: '/tms/invoicing/payable/bills', prefix: true, crumbs: [ACCOUNTING, AP, { label: 'Bill' }] },
   { path: '/tms/payments-received', crumbs: [ACCOUNTING, { label: 'Payments Received' }] },
-  { path: '/tms/vendors', crumbs: [ACCOUNTING, { label: 'Vendors' }] },
+  { path: '/tms/vendors', crumbs: [ACCOUNTING, { label: 'Vendor payments' }] },
   { path: '/tms/invoicing/factored', crumbs: [ACCOUNTING, AR, { label: 'Factoring' }] },
   { path: '/tms/customers/billing-setup', crumbs: [{ label: 'Customers', to: '/tms/customers' }, { label: 'Billing setup' }] },
   { path: '/tms/brokerage/company/data/aljex-reconciliation', crumbs: [SETTINGS, { label: 'Company', to: '/tms/brokerage/company' }, { label: 'Aljex reconciliation' }] },

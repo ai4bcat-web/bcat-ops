@@ -266,6 +266,7 @@ export default function App() {
               <Route path="/driver-view/:driverId" element={<RequirePage page="ownerOperatorPay"><DriverAppViewPage /></RequirePage>} />
               <Route path="/disputes" element={<RequirePage page="disputes"><DisputesPage /></RequirePage>} />
               <Route path="/files" element={<RequirePage page="files"><FilesPage /></RequirePage>} />
+              <Route path="/profiles/vendors" element={<RequirePage page={['vendorAp']}><VendorApPage initialView="vendors" /></RequirePage>} />
               <Route path="/profiles/drivers" element={<RequireFleetProfiles><DriversListPage /></RequireFleetProfiles>} />
               <Route path="/profiles/drivers/new" element={<RequireFleetProfiles><NewDriverWizard /></RequireFleetProfiles>} />
               <Route path="/profiles/drivers/:id" element={<RequireFleetProfiles><DriverProfilePage /></RequireFleetProfiles>} />
