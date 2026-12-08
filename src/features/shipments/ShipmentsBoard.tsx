@@ -77,7 +77,7 @@ import {
   tenderRespond,
 } from '@/lib/apiClient'
 import { saveBlob } from '@/lib/download'
-import { exportRecords } from '@/lib/opsExports'
+import { exportAllShipments, exportRecords } from '@/lib/opsExports'
 import { activeUnits } from '@/lib/fleetActive'
 import { checkCallState } from '@/lib/checkCalls'
 import { formatCents } from '@/lib/invoiceBuild'
@@ -884,6 +884,17 @@ function BoardPane({
     toast.success(`Exported ${n} active shipments`)
   }, [allRows])
 
+  const [exportingAll, setExportingAll] = useState(false)
+  /** Every shipment ever, voided too: read from the database, not from what this page has loaded. */
+  const exportEverything = useCallback(() => {
+    setExportingAll(true)
+    toast.message('Gathering every shipment…')
+    exportAllShipments()
+      .then((n) => toast.success(`Exported ${n} shipments`))
+      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not export the shipments'))
+      .finally(() => setExportingAll(false))
+  }, [])
+
   const exportCsv = useCallback(() => {
     const csv = toCsv(filteredRows, columnKeys)
     saveBlob(new Blob([csv], { type: 'text/csv' }), `shipments-${new Date().toISOString().slice(0, 10)}.csv`)
@@ -1537,6 +1548,9 @@ function BoardPane({
         <span className="tms-dense-spacer" />
         <TmsButton size="sm" variant="secondary" data-testid="export-active-shipments" title="Every active shipment with every field" onClick={exportAllActive}>
           <Download size={14} aria-hidden="true" /> Export all active
+        </TmsButton>
+        <TmsButton size="sm" variant="secondary" data-testid="export-all-shipments" title="Every shipment ever, voided ones too, with every field" disabled={exportingAll} onClick={exportEverything}>
+          <Download size={14} aria-hidden="true" /> {exportingAll ? 'Exporting…' : 'Export all shipments'}
         </TmsButton>
         {!layoutDraft && myLayout && (
           <TmsSegmentedTabs
