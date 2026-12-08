@@ -368,6 +368,25 @@ describe('ShipmentsBoard', () => {
     expect(csv).toContain('PO-123')
   })
 
+  it('the top-bar exports use the board columns: Export displayed writes what is on screen, Export all active writes every active shipment (Ryne 2026-12-08)', async () => {
+    saveFullColumnLayout()
+    saveBlob.mockClear()
+    renderBoard('/tms/shipments', [deliveredRow('S001', { customerReference: 'PO-123' })])
+    await waitFor(() => expect(screen.getByText('S001')).toBeTruthy())
+
+    fireEvent.click(screen.getByTestId('export-displayed-shipments'))
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1))
+    const displayed = await (saveBlob.mock.calls[0][0] as Blob).text()
+    expect(displayed.split('\n')[0]).toContain('PRO #')
+    expect(displayed).toContain('PO-123')
+
+    fireEvent.click(screen.getByTestId('export-active-shipments'))
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(2))
+    const active = await (saveBlob.mock.calls[1][0] as Blob).text()
+    expect(active.split('\n')[0]).toContain('PRO #')
+    expect(saveBlob.mock.calls[1][1]).toMatch(/^active-shipments-/)
+  })
+
   it('Batch Task reports a per-row failure rather than swallowing it', async () => {
     batchShipmentTask.mockResolvedValueOnce({
       results: [
