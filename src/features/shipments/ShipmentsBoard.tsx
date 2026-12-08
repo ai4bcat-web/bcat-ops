@@ -77,7 +77,6 @@ import {
   tenderRespond,
 } from '@/lib/apiClient'
 import { saveBlob } from '@/lib/download'
-import { exportAllShipments, exportRecords } from '@/lib/opsExports'
 import { activeUnits } from '@/lib/fleetActive'
 import { checkCallState } from '@/lib/checkCalls'
 import { formatCents } from '@/lib/invoiceBuild'
@@ -878,26 +877,37 @@ function BoardPane({
     }
   }, [email, list, columnTemplates, refreshTemplates, setLayoutMode])
 
-  /** Every active shipment (the Active list, ignoring this page's tab, filters and columns) with every stored field. */
+  const stamp = () => new Date().toISOString().slice(0, 10)
+  /** Every active shipment (the Active list, ignoring this page's tab and filters) in the board's columns. */
   const exportAllActive = useCallback(() => {
-    const n = exportRecords('active-shipments', allRows.filter((r) => inShipmentList(r, 'active')))
-    toast.success(`Exported ${n} active shipments`)
-  }, [allRows])
+    const rows = allRows.filter((r) => inShipmentList(r, 'active'))
+    saveBlob(new Blob([toCsv(rows, columnKeys)], { type: 'text/csv' }), `active-shipments-${stamp()}.csv`)
+    toast.success(`Exported ${rows.length} active shipments`)
+  }, [allRows, columnKeys])
 
+  // Every shipment ever, voided too, in the board's columns (Ryne 2026-12-08). The board's own projection (drivers, equipment, carriers,
+  // invoice status) is what makes those columns, so the full read goes through the same hook and the file is written once it lands.
   const [exportingAll, setExportingAll] = useState(false)
-  /** Every shipment ever, voided too: read from the database, not from what this page has loaded. */
+  const { shipments: everythingRows, loading: everythingLoading, error: everythingError } = useShipments(exportingAll ? { kind: 'all' } : { kind: 'ids', ids: [] })
+  const everythingWithStatus = useRowsWithInvoiceStatus(everythingRows as ShipmentRow[], exportingAll)
   const exportEverything = useCallback(() => {
     setExportingAll(true)
     toast.message('Gathering every shipment…')
-    exportAllShipments()
-      .then((n) => toast.success(`Exported ${n} shipments`))
-      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : 'Could not export the shipments'))
-      .finally(() => setExportingAll(false))
   }, [])
+  // The file is written when the read finishes; each state write is in the promise chain, not synchronous in the effect body.
+  useEffect(() => {
+    if (!exportingAll || everythingLoading) return
+    if (everythingError) { toast.error(everythingError); void Promise.resolve().then(() => setExportingAll(false)); return }
+    if (everythingWithStatus.length === 0) return
+    saveBlob(new Blob([toCsv(everythingWithStatus, columnKeys)], { type: 'text/csv' }), `all-shipments-${stamp()}.csv`)
+    toast.success(`Exported ${everythingWithStatus.length} shipments`)
+    void Promise.resolve().then(() => setExportingAll(false))
+  }, [exportingAll, everythingLoading, everythingError, everythingWithStatus, columnKeys])
 
   const exportCsv = useCallback(() => {
     const csv = toCsv(filteredRows, columnKeys)
     saveBlob(new Blob([csv], { type: 'text/csv' }), `shipments-${new Date().toISOString().slice(0, 10)}.csv`)
+    toast.success(`Exported ${filteredRows.length} displayed shipments`)
   }, [filteredRows, columnKeys])
 
   // Batch task actions. Everything but the CSV runs on the server: one call, one
@@ -1546,10 +1556,13 @@ function BoardPane({
         )}
         <ClearFiltersButton count={clearFilterCount} onClear={clearFilters} />
         <span className="tms-dense-spacer" />
-        <TmsButton size="sm" variant="secondary" data-testid="export-active-shipments" title="Every active shipment with every field" onClick={exportAllActive}>
+        <TmsButton size="sm" variant="secondary" data-testid="export-displayed-shipments" title="Only the shipments on screen now (your tab, filters and search), in the columns shown" onClick={exportCsv}>
+          <Download size={14} aria-hidden="true" /> Export displayed
+        </TmsButton>
+        <TmsButton size="sm" variant="secondary" data-testid="export-active-shipments" title="Every active shipment, in the columns shown" onClick={exportAllActive}>
           <Download size={14} aria-hidden="true" /> Export all active
         </TmsButton>
-        <TmsButton size="sm" variant="secondary" data-testid="export-all-shipments" title="Every shipment ever, voided ones too, with every field" disabled={exportingAll} onClick={exportEverything}>
+        <TmsButton size="sm" variant="secondary" data-testid="export-all-shipments" title="Every shipment ever, voided ones too, in the columns shown" disabled={exportingAll} onClick={exportEverything}>
           <Download size={14} aria-hidden="true" /> {exportingAll ? 'Exporting…' : 'Export all shipments'}
         </TmsButton>
         {!layoutDraft && myLayout && (
