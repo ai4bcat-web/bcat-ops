@@ -4,7 +4,7 @@
  * tab swaps to the paid rows.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { VendorPayable } from '@/types/vendorAp'
 
@@ -44,7 +44,8 @@ vi.mock('@/hooks/useVendorPayables', () => ({
     getAttachmentUrl: vi.fn(),
   }),
 }))
-vi.mock('@/hooks/useVendorProfiles', () => ({ useVendorProfiles: () => ({ profiles: [], loading: false, error: null, refresh: () => {}, create: async () => ({}), update: async () => ({}) }) }))
+const profileApi = vi.hoisted(() => ({ create: vi.fn(async () => ({})), update: vi.fn(async () => ({})), profiles: [] as unknown[] }))
+vi.mock('@/hooks/useVendorProfiles', () => ({ useVendorProfiles: () => ({ profiles: profileApi.profiles, loading: false, error: null, refresh: () => {}, create: profileApi.create, update: profileApi.update }) }))
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { email: 'staff@example.test', groups: [] }, hasPageAccess: () => false }),
 }))
@@ -108,6 +109,13 @@ describe('VendorApPage render', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open in Bills' }))
     expect(screen.getByRole('table', { name: 'Vendor bills' })).toBeTruthy()
     expect((screen.getByPlaceholderText(/Search vendor/) as HTMLInputElement).value).toBe('Fake Cheap Vendor')
+  })
+
+  it('tags a vendor as maintenance from a bill, making its profile when it has none', async () => {
+    profileApi.create.mockClear()
+    render(<MemoryRouter><VendorApPage /></MemoryRouter>)
+    fireEvent.click(screen.getAllByLabelText(/Maintenance vendor: Fake Open Vendor/)[0])
+    await waitFor(() => expect(profileApi.create).toHaveBeenCalledWith({ name: 'Fake Open Vendor', isMaintenance: true }))
   })
 
   it('keeps Mark done on an unpaid row', () => {
