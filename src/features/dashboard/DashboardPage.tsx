@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Package, DollarSign, CalendarClock,
+  Package, DollarSign, Fuel,
   RefreshCw, Plus, Wrench, Sparkles,
 } from 'lucide-react'
 import type { RevenueSplit, LoadsSplit } from '@/lib/revenueByFleet'
@@ -17,7 +17,8 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { useAuth } from '@/hooks/useAuth'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useLegacyDashboardKpis, type DateRangeKey } from './useLegacyDashboardKpis'
-import { useBatoryApptCount } from './useBatoryApptCount'
+import { useFuelTransactions } from '@/hooks/useFuelTransactions'
+import { fuelSpend } from '@/lib/fuelSpend'
 import { BrokerageSection } from './BrokerageDashboardPage'
 import { LazyWidget } from './LazyWidget'
 import { Sparkline, type TrendPoint } from './Sparkline'
@@ -35,6 +36,7 @@ import { maintenanceMoM } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
 const cents = dashCents
+const money0 = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ })
 
 
@@ -116,13 +118,24 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
   )
 }
 
-/** Batory stops still on the appointment ladder: a count and one line, the same shell as its neighbours. */
-function BatoryCard({ count }: { count: number | null }) {
-  if (count === null) return <KpiSkeleton label="Batory appts to book" />
+/** Fuel spend this week and this month to date, each against the same days before (fuel card transactions). */
+function FuelCard() {
+  const { transactions, loading } = useFuelTransactions()
+  const f = useMemo(() => fuelSpend(transactions, todayIso()), [transactions])
+  if (loading && transactions.length === 0) return <KpiSkeleton label="Fuel" />
+  const chip = (cur: number, prev: number) => ({ text: `${cur >= prev ? '+' : '−'}${money0(Math.abs(cur - prev))}`, dir: (cur > prev ? 'down' : cur < prev ? 'up' : 'neutral') as 'up' | 'down' | 'neutral' })
+  const w = chip(f.week, f.lastWeekSame)
+  const m = chip(f.month, f.lastMonthSame)
   return (
-    <DashCard label="Batory appts to book" icon={<CalendarClock size={16} />} accent="var(--tms-badge-orange)">
-      <Headline value={count} caption={count > 0 ? 'Stops still on the Batory ladder' : 'All booked'} />
-      <CalendarClock aria-hidden className="dash-watermark" size={120} strokeWidth={1.25} />
+    <DashCard label="Fuel" icon={<Fuel size={16} />} accent="var(--tms-badge-orange)">
+      <Headline value={money0(f.week)} delta={w.text} deltaDir={w.dir} caption="This week · vs same days last week" />
+      <DashChips>
+        <DashChip color="var(--tms-chart-9)" label="Last week" value={money0(f.lastWeekTotal)} />
+        <DashChip color="var(--tms-badge-orange)" label="Month to date" value={money0(f.month)} />
+      </DashChips>
+      <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>
+        Month <span style={{ color: m.dir === 'down' ? 'var(--tms-badge-red)' : m.dir === 'up' ? 'var(--tms-badge-green)' : undefined }}>{m.text}</span> vs same days last month ({money0(f.lastMonthSame)})
+      </div>
     </DashCard>
   )
 }
@@ -171,7 +184,6 @@ export function DashboardPage() {
   const kpi = useLegacyDashboardKpis(rangeKey)
   const metrics = kpi.kpis
   const kpiFinal = kpi.state !== 'loading'
-  const needsAppt = useBatoryApptCount()
   const trend = useLegacyTrend()
   // Loads and Revenue count a load on the day it was delivered (the Finances rule); say so on each card.
   const compare = `${kpi.compareLabel} · by delivery date`
@@ -250,7 +262,7 @@ export function DashboardPage() {
           <div
             className="dash-stack"
             data-testid="legacy-kpis-all"
-            data-state={kpiFinal && needsAppt !== null ? kpi.state : 'loading'}
+            data-state={kpi.state}
             data-source={kpi.source ?? ''}
             data-asof={kpi.asOf ?? ''}
             data-kpi-flips={kpi.flips}
@@ -289,7 +301,7 @@ export function DashboardPage() {
                   ) : <KpiSkeleton label="Revenue" />}
                 </Cell>
               </div>
-              <Cell><BatoryCard count={needsAppt} /></Cell>
+              {(isAdmin || hasPageAccess('fuel')) && <Cell><FuelCard /></Cell>}
               <Cell><MaintenanceCard /></Cell>
             </div>
 
