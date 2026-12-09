@@ -411,3 +411,6 @@
 .dash-cell-local { align-content: start; }
 .dash-cell-local > * { flex: none; }
 .dash-cell-local > .dash-card { height: auto !important; }
+
+/* Anchor for the trend-line tooltip; the tiles' own absolute placement (above) wins by specificity. */
+.kpi-sparkline { position: relative; }

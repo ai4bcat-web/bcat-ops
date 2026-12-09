@@ -37,7 +37,7 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
   const area = `${solid} L${xy[solidEnd][0].toFixed(1)} ${H - PAD_Y} L${xy[0][0].toFixed(1)} ${H - PAD_Y} Z`
 
   return (
-    <div data-testid="kpi-sparkline" style={{ position: 'relative' }} onMouseLeave={() => setHover(null)}>
+    <div data-testid="kpi-sparkline" className="kpi-sparkline" onMouseLeave={() => setHover(null)}>
       {hover !== null && (
         <div
           role="tooltip"
