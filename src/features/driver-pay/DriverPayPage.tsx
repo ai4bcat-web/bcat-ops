@@ -234,7 +234,7 @@ export function DriverPayPage({ week, onWeek, viewSwitch, initialDriverId = null
     >
 
       <div className="tms-pay-page" style={{ padding: '20px 32px 40px', maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <PayrollCadenceBanner />
+        <PayrollCadenceBanner weekStart={periodStart} />
         {pay.loading && pay.rows.length === 0 && <div style={{ color: 'var(--tms-muted)', fontSize: 14, padding: 40, textAlign: 'center' }}>Loading…</div>}
 
         {!pay.loading && pay.rows.length === 0 && (
