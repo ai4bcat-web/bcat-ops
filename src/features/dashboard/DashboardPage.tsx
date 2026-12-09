@@ -309,20 +309,18 @@ export function DashboardPage() {
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
 
-            {/* Truck locations (ELD map) next to the local drivers revenue and cost share. The map is positions only; the cost share is internal money, same access as AR/AP. */}
-            {(hasPageAccess('loads') || hasPageAccess('tms') || isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-              <div className="dash-charts">
-                {(hasPageAccess('loads') || hasPageAccess('tms')) && (
-                  <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="truck-map"><TruckLocationsCard /></LazyWidget></div>
-                )}
+            {/* Truck locations (ELD map) on the left; on the right the local drivers revenue and cost share with the driver leaderboard (hours for Ivan local, gross for owner-operators and the box truck) filling the space under it (Ryne 2026-12-09). The map is positions only; the cost share is internal money, same access as AR/AP. */}
+            <div className="dash-charts">
+              {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+                <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="truck-map"><TruckLocationsCard /></LazyWidget></div>
+              )}
+              <div className="dash-cell dash-cell-local" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
-                  <div className="dash-cell dash-cell-local"><LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget></div>
+                  <LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget>
                 )}
+                <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
               </div>
-            )}
-
-            {/* Driver leaderboard, full width, right under the map and cost share row (Ryne 2026-12-01): hours (Ivan local), gross (owner-operators, box truck). */}
-            <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
+            </div>
 
             {/* Open loads right now, by where each one is (the board's working set). Anyone who works loads. */}
             {(hasPageAccess('loads') || hasPageAccess('tms')) && (
