@@ -401,3 +401,13 @@
 
 /* The department(s) a card covers, under its title. */
 .dash-card-dept { margin-top: 1px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tms-muted); }
+
+/*
+ * The truck map and the right column (leaderboard over cost share) each take the height their content needs: the map
+ * card no longer stretches to the taller column (no white space under it), and the right column's cards are never
+ * squeezed into the map's height, so neither is cut off (Ryne 2026-12-09).
+ */
+.dash-charts > .dash-cell-map { align-self: start; }
+.dash-cell-local { align-content: start; }
+.dash-cell-local > * { flex: none; }
+.dash-cell-local > .dash-card { height: auto !important; }
