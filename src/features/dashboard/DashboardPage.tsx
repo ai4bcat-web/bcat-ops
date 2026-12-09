@@ -15,7 +15,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useLegacyDashboardKpis, type DateRangeKey } from './useLegacyDashboardKpis'
 import { useFuelTransactions } from '@/hooks/useFuelTransactions'
-import { fuelSpend } from '@/lib/fuelSpend'
+import { fuelSpend, fuelingTrucks, fuelTrend, type FuelFleet } from '@/lib/fuelSpend'
 import { BrokerageSection } from './BrokerageDashboardPage'
 import { LazyWidget } from './LazyWidget'
 import { Sparkline, type TrendPoint } from './Sparkline'
@@ -117,10 +117,26 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
   )
 }
 
+const FUEL_FLEETS: { key: FuelFleet; label: string; color: string }[] = [
+  { key: 'LOCAL', label: 'Ivan drivers', color: FLEET_COLORS.IVAN },
+  { key: 'BOX_TRUCK', label: 'Box trucks', color: FLEET_COLORS.BOX_TRUCK },
+  { key: 'OTHER', label: 'Other', color: FLEET_COLORS.UNASSIGNED },
+]
+
 /** Fuel spend this week and this month to date, each against the same days before (fuel card transactions). */
 function FuelCard() {
   const { transactions, loading } = useFuelTransactions()
+  const equipment = useAppStore((st) => st.equipment)
   const f = useMemo(() => fuelSpend(transactions, todayIso()), [transactions])
+  const trend = useMemo(() => fuelTrend(transactions, todayIso()), [transactions])
+  const trucks = useMemo(() => {
+    const byId = new Map(equipment.map((e) => [e.id, e]))
+    const byUnit = new Map(equipment.filter((e) => e.type === 'truck').map((e) => [e.unitNumber, e]))
+    return fuelingTrucks(transactions, todayIso(), (t) => {
+      const e = (t.truckId ? byId.get(t.truckId) : undefined) ?? (t.unitNumber ? byUnit.get(t.unitNumber) : undefined)
+      return e?.fleetGroup === 'LOCAL' ? 'LOCAL' : e?.fleetGroup === 'BOX_TRUCK' || e?.fleetGroup === 'AMAZON' ? 'BOX_TRUCK' : null
+    })
+  }, [transactions, equipment])
   if (loading && transactions.length === 0) return <KpiSkeleton label="Fuel" />
   const chip = (cur: number, prev: number) => ({ text: `${cur >= prev ? '+' : '−'}${money0(Math.abs(cur - prev))}`, dir: (cur > prev ? 'down' : cur < prev ? 'up' : 'neutral') as 'up' | 'down' | 'neutral' })
   const w = chip(f.week, f.lastWeekSame)
@@ -128,6 +144,12 @@ function FuelCard() {
   return (
     <DashCard label="Fuel" dept="Ivan Cartage" icon={<Fuel size={16} />} accent="var(--tms-badge-orange)">
       <Headline value={money0(f.week)} delta={w.text} deltaDir={w.dir} caption="This week · vs same days last week" />
+      <Sparkline points={trend} label="Fuel" format={money0} color="var(--tms-badge-orange)" />
+      <SplitBar parts={FUEL_FLEETS.map((fl) => ({ key: fl.key, value: trucks.byFleet[fl.key], color: fl.color, title: `${fl.label}: ${trucks.byFleet[fl.key]}` }))} />
+      <DashChips>
+        {FUEL_FLEETS.filter((fl) => trucks.byFleet[fl.key] > 0).map((fl) => <DashChip key={fl.key} color={fl.color} label={fl.label} value={trucks.byFleet[fl.key]} />)}
+      </DashChips>
+      <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{trucks.total} truck{trucks.total === 1 ? '' : 's'} fueled this week</div>
       <DashChips>
         <DashChip color="var(--tms-chart-9)" label="Last week" value={money0(f.lastWeekTotal)} />
         <DashChip color="var(--tms-badge-orange)" label="Month to date" value={money0(f.month)} />

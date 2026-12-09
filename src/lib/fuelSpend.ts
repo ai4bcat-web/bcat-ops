@@ -41,3 +41,40 @@ export function fuelSpend(txs: FuelTx[], today: string): FuelSpend {
   }
   return out
 }
+
+export type FuelFleet = 'LOCAL' | 'BOX_TRUCK' | 'OTHER'
+export interface FuelingTrucks { total: number; byFleet: Record<FuelFleet, number> }
+
+/**
+ * Distinct trucks with a fuel purchase since the week began (Sunday) through `today`, by fleet.
+ * `fleetOf` maps a transaction to its truck's key and fleet; transactions it cannot place count under OTHER by unit/card.
+ */
+export function fuelingTrucks(txs: (FuelTx & { truckId?: string; unitNumber?: string; cardNumber?: string })[], today: string, fleetOf: (t: { truckId?: string; unitNumber?: string }) => FuelFleet | null): FuelingTrucks {
+  const weekStart = addDays(today, -parse(today).getUTCDay())
+  const seen = new Map<string, FuelFleet>()
+  for (const t of txs) {
+    if (!isFuelSpend(t) || t.transactionDate < weekStart || t.transactionDate > today) continue
+    const key = t.truckId ?? (t.unitNumber ? `u:${t.unitNumber}` : t.cardNumber ? `c:${t.cardNumber}` : null)
+    if (!key || seen.has(key)) continue
+    seen.set(key, fleetOf(t) ?? 'OTHER')
+  }
+  const byFleet: Record<FuelFleet, number> = { LOCAL: 0, BOX_TRUCK: 0, OTHER: 0 }
+  for (const f of seen.values()) byFleet[f]++
+  return { total: seen.size, byFleet }
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Fuel spend per month for the last `n` months, the current one to date and marked partial. */
+export function fuelTrend(txs: FuelTx[], today: string, n = 6) {
+  const [y, m] = today.split('-').map(Number)
+  const out: { month: string; label: string; value: number; partial?: boolean }[] = []
+  for (let k = n - 1; k >= 0; k--) {
+    const d = new Date(y, m - 1 - k, 1)
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    let value = 0
+    for (const t of txs) if (isFuelSpend(t) && t.transactionDate.startsWith(month) && (k > 0 || t.transactionDate <= today)) value += t.amount
+    out.push({ month, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, value, partial: k === 0 })
+  }
+  return out
+}
