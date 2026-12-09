@@ -2,7 +2,7 @@
  * Operations Dashboard top cards: one module system (Ryne 2026-11-16: "make the cards uniform in size and fit the
  * screen better").
  *
- *   tiles  = the four KPI cards (Total loads, Revenue, Broker covered, Batory appts): equal width, one height.
+ *   tiles  = the four KPI cards (Total loads, Revenue, Batory appts, Maintenance): equal width, one height.
  *   panels = the four money/ops cards (Accounts receivable, Accounts payable, Delivery to review, Vendor bills):
  *            equal width, one height.
  *

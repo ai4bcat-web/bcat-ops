@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Package, DollarSign, CalendarClock,
-  RefreshCw, Plus, Handshake, Sparkles,
+  RefreshCw, Plus, Wrench, Sparkles,
 } from 'lucide-react'
 import type { RevenueSplit, LoadsSplit } from '@/lib/revenueByFleet'
 import { TZ } from '@/lib/date'
@@ -29,25 +29,28 @@ import { DashCard, DashChip, DashChips, Headline, SplitBar } from './DashCard'
 import { OpenLoadsStrip } from './OpenLoadsStrip'
 import { TruckLocationsCard } from './TruckLocationsCard'
 import { dashCents } from './dashFormat'
+import { useAppStore } from '@/store/useAppStore'
+import { isPosted } from '@/lib/invoiceStatus'
+import { maintenanceMoM } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
 const cents = dashCents
+const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ })
 
-const signed = (n: number, fmt: (v: number) => string) => `${n >= 0 ? '+' : '−'}${fmt(Math.abs(n))}`
-const dirOf = (n: number): 'up' | 'down' | 'neutral' => (n > 0 ? 'up' : n < 0 ? 'down' : 'neutral')
 
-function BrokerCoveredCard({ count, countDelta, revenue, revenueDelta, sublabel, trend }: {
-  count: number; countDelta: number; revenue: number; revenueDelta: number; sublabel: string; trend?: TrendPoint[]
-}) {
+/** Maintenance spend this month to date against the same days last month (posted repair/vendor invoices by invoice date). */
+function MaintenanceCard() {
+  const invoices = useAppStore((s) => s.maintenanceInvoices)
+  const m = useMemo(() => maintenanceMoM(invoices.filter(isPosted), todayIso()), [invoices])
+  const up = m.delta > 0
   return (
-    <DashCard label="Broker covered" icon={<Handshake size={16} />} accent="var(--tms-badge-purple)">
-      <Headline value={<>{count} <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--tms-muted)' }}>loads</span></>} delta={signed(countDelta, String)} deltaDir={dirOf(countDelta)} />
-      {trend && <Sparkline points={trend} label="Broker-covered loads" format={(v) => `${v} load${v === 1 ? '' : 's'}`} color="var(--tms-badge-purple)" />}
+    <DashCard label="Maintenance" icon={<Wrench size={16} />} accent="var(--tms-badge-purple)">
+      <Headline value={cents(m.mtd)} delta={`${m.delta >= 0 ? '+' : '−'}${cents(Math.abs(m.delta))}`} deltaDir={up ? 'down' : m.delta < 0 ? 'up' : 'neutral'} caption="Month to date" />
       <DashChips>
-        <DashChip color="var(--tms-badge-purple)" label="Revenue" value={cents(revenue)} />
-        <DashChip color="var(--tms-chart-9)" label="Change" value={<span style={{ color: revenueDelta > 0 ? 'var(--tms-badge-green)' : revenueDelta < 0 ? 'var(--tms-badge-red)' : undefined }}>{signed(revenueDelta, cents)}</span>} />
+        <DashChip color="var(--tms-chart-9)" label="Same days last month" value={cents(m.lastSamePeriod)} />
+        <DashChip color="var(--tms-badge-purple)" label="Last month total" value={cents(m.lastMonthTotal)} />
       </DashChips>
-      <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{sublabel}</div>
+      <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{m.invoices} posted invoice{m.invoices === 1 ? '' : 's'} this month</div>
     </DashCard>
   )
 }
@@ -170,7 +173,7 @@ export function DashboardPage() {
   const kpiFinal = kpi.state !== 'loading'
   const needsAppt = useBatoryApptCount()
   const trend = useLegacyTrend()
-  // Loads, Revenue and Broker covered count a load on the day it was delivered (the Finances rule); say so on each card.
+  // Loads and Revenue count a load on the day it was delivered (the Finances rule); say so on each card.
   const compare = `${kpi.compareLabel} · by delivery date`
 
   const navigate = useNavigate()
@@ -253,7 +256,7 @@ export function DashboardPage() {
             data-kpi-flips={kpi.flips}
           >
             <div className="dash-tiles">
-              {/* Loads, Revenue and Broker covered come from the rollup together; `display: contents` keeps them grid items. */}
+              {/* Loads and Revenue come from the rollup together; `display: contents` keeps them grid items. */}
               <div
                 data-testid="legacy-kpis"
                 data-state={kpi.state}
@@ -285,20 +288,9 @@ export function DashboardPage() {
                     />
                   ) : <KpiSkeleton label="Revenue" />}
                 </Cell>
-                <Cell>
-                  {metrics ? (
-                    <BrokerCoveredCard
-                      count={metrics.brokerLoads}
-                      countDelta={metrics.brokerLoadsDelta}
-                      revenue={metrics.brokerRevenue}
-                      revenueDelta={metrics.brokerRevenueDelta}
-                      sublabel={compare}
-                      trend={trend?.broker}
-                    />
-                  ) : <KpiSkeleton label="Broker Covered" />}
-                </Cell>
               </div>
               <Cell><BatoryCard count={needsAppt} /></Cell>
+              <Cell><MaintenanceCard /></Cell>
             </div>
 
             <div className="dash-panels">

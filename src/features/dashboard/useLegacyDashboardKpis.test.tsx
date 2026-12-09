@@ -279,7 +279,7 @@ describe('DashboardPage', () => {
     render(<MemoryRouter><DashboardPage /></MemoryRouter>)
     const kpis = screen.getByTestId('legacy-kpis')
     expect(kpis).toHaveAttribute('data-state', 'loading')
-    expect(kpis.querySelectorAll('[aria-busy="true"]')).toHaveLength(3)
+    expect(kpis.querySelectorAll('[aria-busy="true"]')).toHaveLength(2)
     expect(screen.getByTestId('legacy-kpis-all')).toHaveAttribute('data-state', 'loading')
     expect(screen.queryByText('Total Loads')).toBeInTheDocument() // skeleton label only
     expect(screen.queryByTestId('widget-YearProfitWidget')).toBeNull()
