@@ -32,7 +32,7 @@ import { TruckLocationsCard } from './TruckLocationsCard'
 import { dashCents } from './dashFormat'
 import { useAppStore } from '@/store/useAppStore'
 import { isPosted } from '@/lib/invoiceStatus'
-import { maintenanceMoM } from '@/lib/maintenanceMoM'
+import { maintenanceMoM, maintenanceTrend } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 
 const cents = dashCents
@@ -44,10 +44,12 @@ const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ })
 function MaintenanceCard() {
   const invoices = useAppStore((s) => s.maintenanceInvoices)
   const m = useMemo(() => maintenanceMoM(invoices.filter(isPosted), todayIso()), [invoices])
+  const trend = useMemo(() => maintenanceTrend(invoices.filter(isPosted), todayIso()), [invoices])
   const up = m.delta > 0
   return (
-    <DashCard label="Maintenance" icon={<Wrench size={16} />} accent="var(--tms-badge-purple)">
+    <DashCard label="Maintenance" dept="Ivan Cartage" icon={<Wrench size={16} />} accent="var(--tms-badge-purple)">
       <Headline value={cents(m.mtd)} delta={`${m.delta >= 0 ? '+' : '−'}${cents(Math.abs(m.delta))}`} deltaDir={up ? 'down' : m.delta < 0 ? 'up' : 'neutral'} caption="Month to date" />
+      <Sparkline points={trend} label="Maintenance" format={cents} color="var(--tms-badge-purple)" />
       <DashChips>
         <DashChip color="var(--tms-chart-9)" label="Same days last month" value={cents(m.lastSamePeriod)} />
         <DashChip color="var(--tms-badge-purple)" label="Last month total" value={cents(m.lastMonthTotal)} />
@@ -76,7 +78,7 @@ function RevenueCard({ split, delta, deltaDir, sublabel, connected, trend }: {
 }) {
   const shown = split.byBucket.filter((b) => b.revenue > 0)
   return (
-    <DashCard label="Revenue" icon={<DollarSign size={16} />} accent="var(--tms-badge-green)">
+    <DashCard label="Revenue" dept="Ivan Cartage" icon={<DollarSign size={16} />} accent="var(--tms-badge-green)">
       <Headline value={connected ? cents(split.total) : '$0'} delta={connected ? delta : undefined} deltaDir={deltaDir} caption={sublabel} />
       {trend && <Sparkline points={trend} label="Revenue" format={cents} color="var(--tms-badge-green)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.revenue, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${cents(b.revenue)}` }))} />
@@ -107,7 +109,7 @@ function LoadsCard({ split, delta, deltaDir, sublabel, trend }: {
 }) {
   const shown = split.byBucket.filter((b) => b.loads > 0)
   return (
-    <DashCard label="Total loads" icon={<Package size={16} />} accent="var(--tms-chart-1)">
+    <DashCard label="Total loads" dept="Ivan Cartage" icon={<Package size={16} />} accent="var(--tms-chart-1)">
       <Headline value={split.total} delta={delta} deltaDir={deltaDir} caption={sublabel} />
       {trend && <Sparkline points={trend} label="Total loads" format={(v) => `${v} loads`} color="var(--tms-chart-1)" />}
       <SplitBar parts={shown.map((b) => ({ key: b.bucket, value: b.loads, color: FLEET_COLORS[b.bucket], title: `${b.label}: ${b.loads}` }))} />
@@ -127,7 +129,7 @@ function FuelCard() {
   const w = chip(f.week, f.lastWeekSame)
   const m = chip(f.month, f.lastMonthSame)
   return (
-    <DashCard label="Fuel" icon={<Fuel size={16} />} accent="var(--tms-badge-orange)">
+    <DashCard label="Fuel" dept="Ivan Cartage" icon={<Fuel size={16} />} accent="var(--tms-badge-orange)">
       <Headline value={money0(f.week)} delta={w.text} deltaDir={w.dir} caption="This week · vs same days last week" />
       <DashChips>
         <DashChip color="var(--tms-chart-9)" label="Last week" value={money0(f.lastWeekTotal)} />
