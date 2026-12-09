@@ -309,16 +309,16 @@ export function DashboardPage() {
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
             </div>
 
-            {/* Truck locations (ELD map) on the left; on the right the local drivers revenue and cost share with the driver leaderboard (hours for Ivan local, gross for owner-operators and the box truck) filling the space under it (Ryne 2026-12-09). The map is positions only; the cost share is internal money, same access as AR/AP. */}
+            {/* Truck locations (ELD map) on the left; on the right the local drivers revenue and cost share under the driver leaderboard (hours for Ivan local, gross for owner-operators and the box truck) (Ryne 2026-12-09). The map is positions only; the cost share is internal money, same access as AR/AP. */}
             <div className="dash-charts">
               {(hasPageAccess('loads') || hasPageAccess('tms')) && (
                 <div className="dash-cell dash-cell-map"><LazyWidget enabled={kpiFinal} minHeight={250} label="truck-map"><TruckLocationsCard /></LazyWidget></div>
               )}
               <div className="dash-cell dash-cell-local" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
                 {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
                   <LazyWidget enabled={kpiFinal} minHeight={250} label="local-fleet-cost-share"><LocalFleetCostShareCard /></LazyWidget>
                 )}
-                <LazyWidget enabled={kpiFinal} minHeight={420} label="driver-leaderboard"><DriverLeaderboardWidget /></LazyWidget>
               </div>
             </div>
 

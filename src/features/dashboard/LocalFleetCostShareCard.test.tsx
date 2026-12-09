@@ -36,7 +36,6 @@ describe('LocalFleetCostShareCard', () => {
 
   it('marks the running month as to date and flags a month whose costs pass its revenue', () => {
     render(<LocalFleetCostShareCard />)
-    expect(screen.getByText(/current month is to date/i)).toBeTruthy()
     expect(screen.getByText(/Over revenue · costs 115%/)).toBeTruthy()
     expect(screen.getByText(/costs not on file/)).toBeTruthy()
   })
@@ -69,8 +68,8 @@ describe('LocalFleetCostShareCard', () => {
     expect(screen.getByRole('tooltip').textContent).toContain('Profit')
   })
 
-  it('says what the rings and the left-over slice mean', () => {
+  it('carries no footnote under the pies (removed to make room, Ryne 2026-12-09)', () => {
     render(<LocalFleetCostShareCard />)
-    expect(screen.getByText(/Each pie is the month's revenue/)).toBeTruthy()
+    expect(screen.queryByText(/Each pie is the month's revenue/)).toBeNull()
   })
 })

@@ -121,7 +121,6 @@ export function LocalFleetCostShareCard() {
   const openRow = rows.find((r) => r.key === open)
   const hasData = rows.some((r) => r.revenue > 0)
   const latest = [...rows].reverse().find((r) => r.revenue > 0 && !r.noCosts)
-  const flagged = rows.filter((r) => r.lowEntry.length > 0)
 
   return (
     <DashCard label="Local drivers · revenue and cost share" icon={<Truck size={15} />} hint="One pie per month of local fleet revenue: fuel, driver pay and maintenance, and the profit left" testId="local-fleet-cost-share" ariaBusy={loading && !hasData}>
@@ -170,16 +169,6 @@ export function LocalFleetCostShareCard() {
         </div>
       )}
       {openRow && anchor ? <MonthTooltip row={openRow} anchor={anchor} /> : null}
-      <div style={{ fontSize: 11.5, color: 'var(--tms-muted)', display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <div>Each pie is the month's revenue. Profit is what remains after fuel, driver pay and maintenance, before other costs.</div>
-        {rows.some((r) => r.partial) && <div>The current month is to date and drawn lighter.</div>}
-        {rows.some((r) => r.noCosts && r.revenue > 0) && <div>Earlier months show a grey pie: costs were not on file.</div>}
-        {flagged.map((r) => (
-          <div key={r.key} style={{ color: 'var(--tms-badge-orange)' }}>
-            {r.month}: {r.lowEntry.map((k) => LABELS[k].toLowerCase()).join(' and ')} looks incomplete, so its share reads low and the profit looks better than it is.
-          </div>
-        ))}
-      </div>
     </DashCard>
   )
 }
