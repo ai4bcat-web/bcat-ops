@@ -14,7 +14,6 @@ vi.mock('@/lib/apiClient', async (orig) => ({ ...(await orig<typeof import('@/li
 const mobile = vi.hoisted(() => ({ value: false }))
 vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => mobile.value }))
 vi.mock('@/hooks/useLoads', async (orig) => ({ ...(await orig<typeof import('@/hooks/useLoads')>()), useEnsureLoadRange: () => true }))
-vi.mock('./PerMileKpis', () => ({ PerMileKpis: () => null }))
 
 import { DriverLeaderboardWidget } from './DriverLeaderboardWidget'
 import { useAppStore } from '@/store/useAppStore'

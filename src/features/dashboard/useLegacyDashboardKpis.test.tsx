@@ -29,10 +29,8 @@ vi.mock('./DeliveryToReviewCard', () => ({ DeliveryToReviewCard: () => <div data
 vi.mock('./LocalFleetCostShareCard', () => ({ LocalFleetCostShareCard: () => <div data-testid="widget-LocalFleetCostShareCard" /> }))
 vi.mock('./YearProfitWidget', () => { return { YearProfitWidget: () => <div data-testid="widget-YearProfitWidget" /> } })
 vi.mock('./DriverLeaderboardWidget', () => { return { DriverLeaderboardWidget: () => <div data-testid="widget-DriverLeaderboardWidget" /> } })
-vi.mock('./DieselPriceWidget', () => { return { DieselPriceWidget: () => <div data-testid="widget-DieselPriceWidget" /> } })
 vi.mock('./ComplianceAlertsWidget', () => { return { ComplianceAlertsWidget: () => <div data-testid="widget-ComplianceAlertsWidget" /> } })
 vi.mock('./BrokerageDashboardPage', () => { return { BrokerageSection: () => <div data-testid="widget-BrokerageSection" /> } })
-vi.mock('./RepairInvoicesWidget', () => { return { RepairInvoicesWidget: () => <div data-testid="widget-RepairInvoicesWidget" /> } })
 vi.mock('./AccountingSection', () => ({ ReceivablesCard: () => <div data-testid="widget-ReceivablesCard" />, PayablesCard: () => <div data-testid="widget-PayablesCard" /> }))
 
 const { useAppStore } = await import('@/store/useAppStore')
