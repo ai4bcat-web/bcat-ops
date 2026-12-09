@@ -31,3 +31,13 @@ describe('payCadence', () => {
     expect(ny).toMatchObject({ nextPayDate: '2027-01-06', periodStart: '2026-12-27', periodEnd: '2027-01-02' })
   })
 })
+
+describe('weekPayDates', () => {
+  it('pays the Nov 22 week on Wed Dec 9 and lands it Fri Dec 11', async () => {
+    const { weekPayDates } = await import('./payrollCadence')
+    const d = weekPayDates('2026-11-22')
+    expect(d.payDate).toBe('2026-12-09')
+    expect(d.arrivalDate).toBe('2026-12-11')
+    expect(d.label).toBe('Payroll runs every Wednesday · This week is paid Wed Dec 9 · Arrives in account Fri Dec 11')
+  })
+})

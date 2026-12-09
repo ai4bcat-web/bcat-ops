@@ -435,7 +435,7 @@ export function OwnerOperatorPayPage({ week, onWeek, viewSwitch, initialDriverId
     >
 
       <div className="tms-pay-page" style={{ padding: '20px 32px 40px', maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <PayrollCadenceBanner />
+        <PayrollCadenceBanner weekStart={periodStart} />
         {pay.loading && pay.rows.length === 0 && <div style={{ color: 'var(--tms-muted)', fontSize: 14, padding: 40, textAlign: 'center' }}>Loading…</div>}
         {pay.error && <div style={{ color: 'var(--tms-badge-red)', fontSize: 13, padding: 12, border: '1px solid var(--tms-badge-red)', borderRadius: 8, background: 'var(--tms-badge-red-tint)' }}>{pay.error}</div>}
         {!pay.loading && !pay.podsKnown && <PodCheckUnavailable />}

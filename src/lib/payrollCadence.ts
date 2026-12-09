@@ -44,3 +44,19 @@ export function payCadence(now: Date): PayCadence {
   ].join(' · ')
   return { nextPayDate, isToday, periodStart, periodEnd, label }
 }
+
+/** A settlement week (Sunday start) is paid on the Wednesday 17 days after that Sunday (11 days after it closes). */
+export const SETTLEMENT_PAY_OFFSET_DAYS = 17
+/** The money lands in the bank two days after the pay date (Friday). */
+export const ARRIVAL_LAG_DAYS = 2
+
+export interface WeekPayDates { weekStart: string; weekEnd: string; payDate: string; arrivalDate: string; label: string }
+
+/** Pay date and bank-arrival date for the settlement week opening on `weekStart` (YYYY-MM-DD Sunday). */
+export function weekPayDates(weekStart: string): WeekPayDates {
+  const weekEnd = shift(weekStart, 6)
+  const payDate = shift(weekStart, SETTLEMENT_PAY_OFFSET_DAYS)
+  const arrivalDate = shift(payDate, ARRIVAL_LAG_DAYS)
+  const label = `Payroll runs every Wednesday · This week is paid ${dayLabel(payDate)} · Arrives in account ${dayLabel(arrivalDate)}`
+  return { weekStart, weekEnd, payDate, arrivalDate, label }
+}
