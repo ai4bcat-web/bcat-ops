@@ -18,7 +18,6 @@ import { useAppStore } from '@/store/useAppStore'
 import { useLoads, useEnsureLoadRange } from '@/hooks/useLoads'
 import { formatApptTime } from '@/lib/date'
 import { driverLocationOf, type DriverLocation } from '@/lib/driverLocation'
-import { PerMileKpis } from './PerMileKpis'
 import { DriverLocationCell } from './DriverLocationCell'
 
 /** "Thu 10/16 · 14:30 · Indianapolis, IN" — when and where the truck goes empty. */
@@ -225,9 +224,6 @@ export function DriverLeaderboardWidget() {
           </div>
         ))}
       </div>
-
-      {/* The money behind the miles, in the same section: cost, revenue and profit per mile this month. */}
-      <PerMileKpis embedded />
     </div>
   )
 }

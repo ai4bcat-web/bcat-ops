@@ -7,13 +7,10 @@ import {
 import type { RevenueSplit, LoadsSplit } from '@/lib/revenueByFleet'
 import { TZ } from '@/lib/date'
 import { ComplianceAlertsWidget } from './ComplianceAlertsWidget'
-import { RepairInvoicesWidget } from './RepairInvoicesWidget'
 import { VendorApCard } from './VendorApCard'
 import { DriverLeaderboardWidget } from './DriverLeaderboardWidget'
 import { YearProfitWidget } from './YearProfitWidget'
 import { LocalFleetCostShareCard } from './LocalFleetCostShareCard'
-import { DieselPriceWidget } from './DieselPriceWidget'
-import { useIsMobile } from '@/hooks/useIsMobile'
 import { useAuth } from '@/hooks/useAuth'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useLegacyDashboardKpis, type DateRangeKey } from './useLegacyDashboardKpis'
@@ -195,8 +192,6 @@ export function DashboardPage() {
   // The assistant's door is the same as the dashboards' (owner, ADMIN or the TMS page); the Lambda enforces it again.
   const canAsk = isAdmin || hasPageAccess('tms')
   const [askOpen, setAskOpen] = useState(false)
-  const isMobile = useIsMobile()
-  const col1 = isMobile ? '1fr' : undefined   // stack any multi-col row on mobile
 
   const now = new Date()
   const dateLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' })
@@ -350,14 +345,8 @@ export function DashboardPage() {
         {/* ── Brokerage (BCAT Logistics): right under the top cards ─ */}
         <LazyWidget enabled={kpiFinal} minHeight={420} label="brokerage"><BrokerageSection /></LazyWidget>
 
-        {/* ── Current diesel price (fleet average, week-over-week) ──────────── */}
-        <LazyWidget enabled={kpiFinal} minHeight={160} label="diesel-price"><DieselPriceWidget /></LazyWidget>
-
-        {/* ── Compliance alerts + recent repair invoices ────────────────────── */}
-        <div style={{ display: 'grid', gridTemplateColumns: col1 ?? '1fr 1fr', gap: 16 }}>
-          <LazyWidget enabled={kpiFinal} minHeight={260} label="compliance-alerts"><ComplianceAlertsWidget /></LazyWidget>
-          <LazyWidget enabled={kpiFinal} minHeight={260} label="repair-invoices"><RepairInvoicesWidget /></LazyWidget>
-        </div>
+        {/* ── Compliance alerts ─────────────────────────────────────────────── */}
+        <LazyWidget enabled={kpiFinal} minHeight={260} label="compliance-alerts"><ComplianceAlertsWidget /></LazyWidget>
       </div>
     </TmsScrollPage>
   )
