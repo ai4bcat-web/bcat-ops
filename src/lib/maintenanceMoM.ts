@@ -24,3 +24,20 @@ export function maintenanceMoM(invoices: { date?: string; amount: number }[], to
   }
   return { mtd, lastSamePeriod, lastMonthTotal, delta: mtd - lastSamePeriod, invoices: count }
 }
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Maintenance per month for the last `n` months ending with the one `today` is in (that one to date, flagged partial). */
+export function maintenanceTrend(invoices: { date?: string; amount: number }[], today: string, n = 6) {
+  const [y, m] = today.split('-').map(Number)
+  const out: { month: string; label: string; value: number; partial?: boolean }[] = []
+  for (let k = n - 1; k >= 0; k--) {
+    const d = new Date(y, m - 1 - k, 1)
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const current = k === 0
+    let value = 0
+    for (const i of invoices) if (i.date && i.date.startsWith(month) && (!current || i.date <= today)) value += i.amount
+    out.push({ month, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`, value, partial: current })
+  }
+  return out
+}

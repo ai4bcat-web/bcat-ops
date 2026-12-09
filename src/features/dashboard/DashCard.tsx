@@ -7,8 +7,10 @@ import type { CSSProperties, ReactNode } from 'react'
 
 const NUM: CSSProperties = { fontVariantNumeric: 'tabular-nums' }
 
-export function DashCard({ label, icon, hint, accent, onOpen, testId, ariaBusy, children }: {
+export function DashCard({ label, dept, icon, hint, accent, onOpen, testId, ariaBusy, children }: {
   label: string
+  /** The department(s) the figures cover, e.g. "Ivan Cartage" or "BCAT + IVAN". */
+  dept?: string
   icon: ReactNode
   hint?: string
   /** Colour of the icon tile (a CSS colour or token); the tile is tinted from it. Defaults to the primary blue. */
@@ -34,7 +36,10 @@ export function DashCard({ label, icon, hint, accent, onOpen, testId, ariaBusy, 
     >
       <div className="dash-card-body" style={{ display: 'flex', flexDirection: 'column', height: '100%', boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div className="dash-card-label" title={hint}>{label}</div>
+          <div style={{ minWidth: 0 }}>
+            <div className="dash-card-label" title={hint}>{label}</div>
+            {dept && <div className="dash-card-dept" data-testid="dash-card-dept">{dept}</div>}
+          </div>
           <div className="dash-card-icon">{icon}</div>
         </div>
         {children}

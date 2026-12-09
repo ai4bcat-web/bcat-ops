@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { Sparkline, type TrendPoint } from './Sparkline'
 import { legacyTrendFrom } from './useLegacyTrend'
@@ -24,6 +24,19 @@ describe('Sparkline', () => {
     expect(screen.queryByTestId('kpi-sparkline-partial')).not.toBeInTheDocument()
     rerender(<Sparkline points={pts(false).slice(0, 1)} label="Loads" format={String} />)
     expect(screen.queryByTestId('kpi-sparkline')).not.toBeInTheDocument()
+  })
+})
+
+describe('Sparkline hover', () => {
+  it('shows the month, year and amount of the nearest point', () => {
+    render(<Sparkline points={pts(true)} label="Loads" format={(v) => `$${v}`} />)
+    expect(screen.queryByTestId('kpi-sparkline-tip')).not.toBeInTheDocument()
+    fireEvent.mouseMove(screen.getByRole('img'), { clientX: 0 })
+    expect(screen.getByTestId('kpi-sparkline-tip')).toHaveTextContent('Sep 2026 · $100')
+    fireEvent.mouseMove(screen.getByRole('img'), { clientX: 10000 })
+    expect(screen.getByTestId('kpi-sparkline-tip')).toHaveTextContent('Nov 2026 · $20 so far')
+    fireEvent.mouseLeave(screen.getByTestId('kpi-sparkline'))
+    expect(screen.queryByTestId('kpi-sparkline-tip')).not.toBeInTheDocument()
   })
 })
 

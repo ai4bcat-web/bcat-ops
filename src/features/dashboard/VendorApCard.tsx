@@ -23,7 +23,7 @@ export function VendorApCard({ onOpen }: { onOpen: () => void }) {
     { label: 'Paid last 30 days', count: null, amount: totals.paidLast30, color: 'var(--tms-badge-green)' },
   ]
   return (
-    <DashCard label="Vendor bills" hint="Vendor (non-carrier) bills from Vendors. Carrier pay is Accounts payable." icon={<Receipt size={16} />} accent="var(--tms-badge-orange)" onOpen={onOpen}>
+    <DashCard label="Vendor bills" dept="BCAT + IVAN" hint="Vendor (non-carrier) bills from Vendors. Carrier pay is Accounts payable." icon={<Receipt size={16} />} accent="var(--tms-badge-orange)" onOpen={onOpen}>
       <Headline
         value={loading && items.length === 0 ? '—' : cents(totals.outstandingAmount)}
         caption={`to pay · ${totals.outstandingCount} invoice${totals.outstandingCount === 1 ? '' : 's'}${totals.unvalued ? ` · ${totals.unvalued} without an amount` : ''}${totals.nextDue ? ` · next due ${totals.nextDue}` : ''}`}

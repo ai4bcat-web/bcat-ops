@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 
 export interface TrendPoint { month: string; label: string; value: number; /** The month still in progress: drawn dashed with an open dot. */ partial?: boolean }
 
@@ -19,6 +19,7 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
   label: string
 }) {
   const gradId = useId().replace(/:/g, '')
+  const [hover, setHover] = useState<number | null>(null)
   if (points.length < 2) return null
   const values = points.map((p) => p.value)
   const lo = Math.min(...values)
@@ -36,8 +37,30 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
   const area = `${solid} L${xy[solidEnd][0].toFixed(1)} ${H - PAD_Y} L${xy[0][0].toFixed(1)} ${H - PAD_Y} Z`
 
   return (
-    <div data-testid="kpi-sparkline">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, month over month: ${points.map((p) => `${p.label} ${format(p.value)}${p.partial ? ' (to date)' : ''}`).join(', ')}`} style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
+    <div data-testid="kpi-sparkline" style={{ position: 'relative' }} onMouseLeave={() => setHover(null)}>
+      {hover !== null && (
+        <div
+          role="tooltip"
+          data-testid="kpi-sparkline-tip"
+          style={{
+            position: 'absolute', bottom: '100%', zIndex: 5, pointerEvents: 'none', whiteSpace: 'nowrap',
+            left: `${(xy[hover][0] / W) * 100}%`, transform: `translateX(${hover === 0 ? '0' : hover === last ? '-100%' : '-50%'})`,
+            padding: '3px 8px', borderRadius: 6, fontSize: 11.5, lineHeight: '16px', fontVariantNumeric: 'tabular-nums',
+            background: 'var(--tms-text)', color: 'var(--tms-card)', boxShadow: 'var(--tms-shadow-md, 0 2px 8px var(--tms-border))',
+          }}
+        >
+          <b>{points[hover].label}</b> · {format(points[hover].value)}{points[hover].partial ? ' so far' : ''}
+        </div>
+      )}
+      <svg
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          const vx = ((e.clientX - r.left) / (r.width || 1)) * W
+          let best = 0
+          for (let i = 1; i < xy.length; i++) if (Math.abs(xy[i][0] - vx) < Math.abs(xy[best][0] - vx)) best = i
+          setHover(best)
+        }}
+        viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, month over month: ${points.map((p) => `${p.label} ${format(p.value)}${p.partial ? ' (to date)' : ''}`).join(', ')}`} style={{ display: 'block', width: '100%', height: 'auto', overflow: 'visible' }}>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={color} stopOpacity={0.32} />
@@ -51,9 +74,7 @@ export function Sparkline({ points, format, color = 'var(--tms-chart-1)', label 
           const p = points[i]
           const isLast = i === last
           return (
-            <circle key={p.month} cx={px} cy={py} r={isLast ? 3.2 : 2} fill={isLast && p.partial ? 'var(--tms-card)' : color} stroke={color} strokeWidth={isLast ? 2 : 0}>
-              <title>{`${p.label}: ${format(p.value)}${p.partial ? ' so far (month in progress)' : ''}`}</title>
-            </circle>
+            <circle key={p.month} cx={px} cy={py} r={hover === i ? 4 : isLast ? 3.2 : 2} fill={isLast && p.partial ? 'var(--tms-card)' : color} stroke={color} strokeWidth={isLast ? 2 : 0} />
           )
         })}
       </svg>

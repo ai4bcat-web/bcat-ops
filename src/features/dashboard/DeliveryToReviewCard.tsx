@@ -88,6 +88,7 @@ export function DeliveryToReviewCard() {
     <DashboardSummaryCard
       testId="delivery-to-review-card"
       title="Delivery → Load review"
+      dept="BCAT + IVAN"
       icon={<Timer size={15} />}
       headline={null}
       headlineText={loading ? '…' : thisWeek?.avgDays == null ? '—' : `${thisWeek.avgDays.toFixed(1)} days`}

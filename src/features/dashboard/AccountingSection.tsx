@@ -88,6 +88,7 @@ export function ReceivablesCard() {
   return (
     <DashboardSummaryCard
       title="Accounts receivable"
+      dept="BCAT + IVAN"
       icon={<Landmark size={15} />}
       headline={loading ? null : s.openCents}
       sublabel={`open · ${n(s.openCount, 'invoice')}`}
@@ -115,6 +116,7 @@ export function PayablesCard() {
   return (
     <DashboardSummaryCard
       title="Accounts payable"
+      dept="BCAT + IVAN"
       icon={<Truck size={15} />}
       headline={m.open.loading ? null : s.open.cents}
       sublabel={`open · ${n(s.open.count, 'bill')}`}

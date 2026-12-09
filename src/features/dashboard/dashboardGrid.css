@@ -398,3 +398,6 @@
 /* Tables: small uppercase-free headers and tighter rows. */
 .dash-page .tms-card:not(.dash-card) table th { padding: 5px 10px !important; font-size: 10.5px !important; font-weight: 700 !important; letter-spacing: 0.03em; color: var(--tms-muted) !important; background: color-mix(in srgb, var(--tms-text) 3%, var(--tms-card)) !important; }
 .dash-page .tms-card:not(.dash-card) table td { padding: 5px 10px !important; font-size: 12px !important; }
+
+/* The department(s) a card covers, under its title. */
+.dash-card-dept { margin-top: 1px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tms-muted); }

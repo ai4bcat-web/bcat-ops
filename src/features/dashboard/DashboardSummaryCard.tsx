@@ -55,8 +55,9 @@ function Row({ row }: { row: DashboardSummaryRow }) {
 
 const GROUP_LABEL = { fontSize: 11.5, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--tms-muted)', marginBottom: 7 } as const
 
-export function DashboardSummaryCard({ title, icon, headline, headlineText, sublabel, share, rows, groups = [], groupsBeside = false, extra, accent, note, onOpen, testId }: {
+export function DashboardSummaryCard({ title, dept, icon, headline, headlineText, sublabel, share, rows, groups = [], groupsBeside = false, extra, accent, note, onOpen, testId }: {
   title: string
+  dept?: string
   icon: ReactNode
   /** Cents; null while loading. */
   headline: number | null
@@ -77,7 +78,7 @@ export function DashboardSummaryCard({ title, icon, headline, headlineText, subl
   testId?: string
 }) {
   return (
-    <DashCard label={title} icon={icon} accent={accent} onOpen={onOpen} testId={testId}>
+    <DashCard label={title} dept={dept} icon={icon} accent={accent} onOpen={onOpen} testId={testId}>
       <Headline value={headlineText ?? (headline == null ? '—' : dashCents(headline))} caption={sublabel} />
       {share && <ShareBar part={share.part} whole={share.whole} color={share.color} label={share.label} />}
       <div
