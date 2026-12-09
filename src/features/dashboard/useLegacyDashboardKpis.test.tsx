@@ -17,6 +17,7 @@ vi.mock('@/lib/dashboardRollupClient', async (orig) => ({
   readRollupRows,
 }))
 vi.mock('@/lib/apiClient', () => ({}))
+vi.mock('@/hooks/useFuelTransactions', () => ({ useFuelTransactions: () => ({ transactions: [], loading: false, error: null }) }))
 vi.mock('@/hooks/useFactoringItems', () => ({ useFactoringItems: () => ({ items: [], loading: false }) }))
 vi.mock('@/hooks/useOpenInvoices', () => ({ useOpenInvoices: () => ({ invoices: [], loading: false, error: null, refresh: vi.fn() }) }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ hasPageAccess: () => true }) }))
