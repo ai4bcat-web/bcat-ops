@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
+import { useAppStore } from '@/store/useAppStore'
 import { MobileLoadAgenda } from './MobileLoadAgenda'
 import type { Driver, Load } from '@/types'
 
@@ -69,5 +70,48 @@ describe('MobileLoadAgenda grouped by driver', () => {
     const [john, jason] = blocks()
     expect(john.rows[0]).toContain('to Jason Smith')
     expect(jason.rows[0]).toContain('from John Brittich')
+  })
+})
+
+describe('MobileLoadAgenda edit mode', () => {
+  const drivers = [
+    { id: 'john', name: 'John Brittich', type: 'LOCAL', fleetGroup: 'IVAN', active: true },
+    { id: 'jason', name: 'Jason Smith', type: 'LOCAL', fleetGroup: 'IVAN', active: true },
+  ] as unknown as Driver[]
+  const mk = (id: string, pro: string, hour: number) => load({
+    id, aljexId: pro, pickupDriverId: 'john', deliveryDriverId: 'john', daySlot: null,
+    pickupAppt: `2026-11-16T${hour}:00:00Z`, deliveryAppt: `2026-11-16T${hour + 2}:00:00Z`,
+    stops: [
+      { id: `${id}-p`, type: 'pickup', appt: `2026-11-16T${hour}:00:00Z`, driverId: 'john' },
+      { id: `${id}-d`, type: 'delivery', appt: `2026-11-16T${hour + 2}:00:00Z`, driverId: 'john' },
+    ],
+  } as Partial<Load>)
+  const updateLoad = vi.fn().mockResolvedValue(undefined)
+  beforeEach(() => { updateLoad.mockClear(); useAppStore.setState({ updateLoad } as never) })
+
+  it('hides the editors until Edit is pressed', () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[mk('a', '20146', 12)]} />)
+    expect(screen.queryByTestId('calendar-list-edit')).toBeNull()
+    fireEvent.click(screen.getByTestId('calendar-list-edit-toggle'))
+    expect(screen.getByTestId('calendar-list-edit')).toBeTruthy()
+  })
+
+  it('moves a load down by renumbering the driver\'s day', async () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[mk('a', '20146', 12), mk('b', '20220', 15)]} />)
+    fireEvent.click(screen.getByTestId('calendar-list-edit-toggle'))
+    fireEvent.click(screen.getAllByTestId('calendar-list-move-down')[0])
+    await waitFor(() => expect(updateLoad).toHaveBeenCalledTimes(2))
+    expect(updateLoad).toHaveBeenCalledWith('b', { daySlot: 1 })
+    expect(updateLoad).toHaveBeenCalledWith('a', { daySlot: 2 })
+  })
+
+  it('assigns another driver through the stops', async () => {
+    render(<MobileLoadAgenda drivers={drivers} days={[day(16)]} loads={[mk('a', '20146', 12)]} />)
+    fireEvent.click(screen.getByTestId('calendar-list-edit-toggle'))
+    fireEvent.change(screen.getByTestId('calendar-list-driver-select'), { target: { value: 'jason' } })
+    await waitFor(() => expect(updateLoad).toHaveBeenCalled())
+    const [id, patch] = updateLoad.mock.calls[0] as [string, { stops: { driverId: string }[] }]
+    expect(id).toBe('a')
+    expect(patch.stops.map((s) => s.driverId)).toEqual(['jason', 'jason'])
   })
 })

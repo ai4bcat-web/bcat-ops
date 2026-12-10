@@ -290,7 +290,7 @@ export function CalendarPage() {
           ) : (
           <CalendarPaperworkProvider loads={visibleLoads}>
           {phone ? (
-            <MobileLoadAgenda loads={visibleLoads} drivers={drivers} days={phoneDays} />
+            <MobileLoadAgenda loads={visibleLoads} drivers={drivers} days={phoneDays} availabilities={availabilities} />
           ) : (
             <PlannerView
               loads={visibleLoads}

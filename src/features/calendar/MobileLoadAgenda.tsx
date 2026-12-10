@@ -1,4 +1,9 @@
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { ChevronDown, ChevronUp, Pencil } from 'lucide-react'
+import { useLoads } from '@/hooks/useLoads'
+import { assignDriver } from './assignDriver'
+import type { DriverAvailability } from '@/lib/apiClient'
 import { useAppStore } from '@/store/useAppStore'
 import { apptTimeLabel } from '@/lib/date'
 import { splitIntoSections } from './fleetSections'
@@ -14,10 +19,12 @@ import type { Load, Driver } from '@/types'
  * worked, so several drivers fit on one screen. Nothing is cut off and every line wraps. A tap opens the load the same way a tap on
  * a Day row does (its shipment when it has one). Every day shown is listed, empty ones included, unless `skipEmptyDays` is set.
  */
-export function MobileLoadAgenda({ loads, drivers, days, skipEmptyDays = false }: {
-  loads: Load[]; drivers: Driver[]; days: readonly Date[]; skipEmptyDays?: boolean
+export function MobileLoadAgenda({ loads, drivers, days, skipEmptyDays = false, availabilities = [] }: {
+  loads: Load[]; drivers: Driver[]; days: readonly Date[]; skipEmptyDays?: boolean; availabilities?: readonly DriverAvailability[]
 }) {
   const [showUnscheduled, setShowUnscheduled] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const { updateLoad } = useLoads()
   const driverById = useMemo(() => new Map(drivers.map((d) => [d.id, d])), [drivers])
   const groups = useMemo(() => days.map((d) => {
     const dayStr = chicagoDateStr(d.toISOString()) ?? ''
@@ -28,10 +35,26 @@ export function MobileLoadAgenda({ loads, drivers, days, skipEmptyDays = false }
   const oneDay = days.length === 1
 
   const nameOf = (id: string | null | undefined) => (id ? (driverById.get(id)?.name ?? 'Driver') : 'Unassigned')
-  const row = (e: DriverEntry, order?: number) => <AgendaRow key={e.key} entry={e} order={order} nameOf={nameOf} />
+  const activeDrivers = useMemo(() => drivers.filter((d) => d.active), [drivers])
+  const row = (e: DriverEntry, order?: number, block?: DriverEntry[], dayStr?: string) => (
+    <AgendaRow
+      key={e.key} entry={e} order={order} nameOf={nameOf}
+      edit={editing ? { drivers: activeDrivers, availabilities, updateLoad, block, dayStr } : undefined}
+    />
+  )
 
   return (
     <div style={{ height: '100%', overflowY: 'auto' }} data-testid="calendar-list">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderBottom: '1px solid var(--tms-border)', background: 'var(--tms-card)' }}>
+        <span style={{ fontSize: 11.5, color: 'var(--tms-muted)' }}>{editing ? 'Pick a driver or move a load up or down.' : 'Tap a load to open it.'}</span>
+        <button
+          type="button" data-testid="calendar-list-edit-toggle" aria-pressed={editing} onClick={() => setEditing((v) => !v)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36, padding: '0 12px', borderRadius: 8, fontSize: 12.5, fontWeight: 600, cursor: 'pointer',
+            border: '1px solid var(--tms-border)', background: editing ? 'var(--tms-primary)' : 'var(--tms-bg)', color: editing ? 'var(--tms-on-primary)' : 'var(--tms-text-2)' }}
+        >
+          <Pencil size={14} /> {editing ? 'Done' : 'Edit'}
+        </button>
+      </div>
       {unscheduled.length > 0 && (
         <div>
           <button
@@ -58,7 +81,7 @@ export function MobileLoadAgenda({ loads, drivers, days, skipEmptyDays = false }
             <div key={s.key}>
               <div style={subHead}>{s.label} · {s.entries.length}</div>
               {s.key === 'UNASSIGNED'
-                ? s.entries.map((e) => row(e))
+                ? s.entries.map((e) => row(e, undefined, undefined, g.dayStr))
                 : groupByDriver(s.entries).map((block) => {
                   const color = getColor(driverById.get(block.driverId)?.colorKey).dot
                   return (
@@ -67,7 +90,7 @@ export function MobileLoadAgenda({ loads, drivers, days, skipEmptyDays = false }
                         <span>{nameOf(block.driverId)}</span>
                         <span style={{ fontWeight: 500, color: 'var(--tms-muted)' }}>{block.entries.length} load{block.entries.length === 1 ? '' : 's'}</span>
                       </h3>
-                      {block.entries.map((e, i) => row(e, i + 1))}
+                      {block.entries.map((e, i) => row(e, i + 1, block.entries, g.dayStr))}
                     </section>
                   )
                 })}
@@ -99,12 +122,21 @@ const sectionHead: React.CSSProperties = {
   fontSize: 12, fontWeight: 600, color: 'var(--tms-text-2)', borderBottom: '1px solid var(--tms-border)',
 }
 
-function AgendaRow({ entry, order, nameOf }: { entry: DriverEntry; order?: number; nameOf: (id: string | null | undefined) => string }) {
+interface RowEdit {
+  drivers: Driver[]
+  availabilities: readonly DriverAvailability[]
+  updateLoad: (id: string, patch: Partial<Load>) => Promise<unknown> | unknown
+  /** The driver's loads this day, in the order shown; the up/down buttons renumber them. */
+  block?: DriverEntry[]
+  dayStr?: string
+}
+
+function AgendaRow({ entry, order, nameOf, edit }: { entry: DriverEntry; order?: number; nameOf: (id: string | null | undefined) => string; edit?: RowEdit }) {
   const { load: l, role, handoffTo, handoffFrom } = entry
   const pu = role === 'delivery' ? (handoffFrom ? `from ${nameOf(handoffFrom)}` : 'Yard') : apptTimeLabel(l.pickupAppt, l.pickupApptType, l.pickupApptEnd)
   const de = role === 'pickup' ? (handoffTo ? `to ${nameOf(handoffTo)}` : 'Yard') : apptTimeLabel(l.deliveryAppt, l.deliveryApptType, l.deliveryApptEnd)
   const status = loadStatusText(l)
-  return (
+  const card = (
     <button
       type="button"
       onClick={() => useAppStore.getState().setSelectedLoad(l.id, 'view')}
@@ -129,6 +161,58 @@ function AgendaRow({ entry, order, nameOf }: { entry: DriverEntry; order?: numbe
         </span>
       </span>
     </button>
+  )
+  if (!edit) return card
+  return (
+    <div>
+      {card}
+      <RowEditor entry={entry} edit={edit} />
+    </div>
+  )
+}
+
+/** The phone's edit strip under a load: who drives it, and where it sits in that driver's day. */
+function RowEditor({ entry, edit }: { entry: DriverEntry; edit: RowEdit }) {
+  const { load, role } = entry
+  const [busy, setBusy] = useState(false)
+  const current = (role === 'delivery' ? load.deliveryDriverId : load.pickupDriverId) ?? ''
+  const block = edit.block
+  const at = block ? block.findIndex((b) => b.key === entry.key) : -1
+  const pick = async (driverId: string) => {
+    setBusy(true)
+    const ok = await assignDriver({ load, role, day: edit.dayStr, driverId: driverId || null, drivers: edit.drivers, timeOff: edit.availabilities, updateLoad: edit.updateLoad })
+    setBusy(false)
+    if (ok) toast.success(driverId ? `Assigned to ${edit.drivers.find((d) => d.id === driverId)?.name ?? 'driver'}` : 'Unassigned')
+  }
+  const move = async (delta: -1 | 1) => {
+    if (!block || at < 0) return
+    const to = at + delta
+    if (to < 0 || to >= block.length) return
+    const next = [...block]
+    ;[next[at], next[to]] = [next[to], next[at]]
+    setBusy(true)
+    try {
+      // The Day board orders a driver's loads by slot number, so renumber the whole run 1..n.
+      await Promise.all(next.map((b, i) => (b.load.daySlot === i + 1 ? null : edit.updateLoad(b.load.id, { daySlot: i + 1 }))))
+    } catch { /* the store already told the user what was refused */ } finally { setBusy(false) }
+  }
+  const arrow: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 44, borderRadius: 8, border: '1px solid var(--tms-border)', background: 'var(--tms-bg)', color: 'var(--tms-text)', cursor: 'pointer' }
+  return (
+    <div data-testid="calendar-list-edit" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 10px 8px', background: 'var(--tms-bg)', borderBottom: '1px solid var(--tms-border)' }}>
+      <select
+        aria-label="Driver" data-testid="calendar-list-driver-select" value={current} disabled={busy} onChange={(e) => { void pick(e.target.value) }}
+        style={{ flex: 1, minWidth: 0, minHeight: 44, padding: '0 8px', borderRadius: 8, border: '1px solid var(--tms-border)', background: 'var(--tms-card)', color: 'var(--tms-text)', fontSize: 16 }}
+      >
+        <option value="">Unassigned</option>
+        {edit.drivers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+      </select>
+      {block && block.length > 1 && (
+        <>
+          <button type="button" aria-label="Move up" data-testid="calendar-list-move-up" disabled={busy || at <= 0} onClick={() => { void move(-1) }} style={{ ...arrow, opacity: at <= 0 ? 0.4 : 1 }}><ChevronUp size={18} /></button>
+          <button type="button" aria-label="Move down" data-testid="calendar-list-move-down" disabled={busy || at < 0 || at >= block.length - 1} onClick={() => { void move(1) }} style={{ ...arrow, opacity: at >= block.length - 1 ? 0.4 : 1 }}><ChevronDown size={18} /></button>
+        </>
+      )}
+    </div>
   )
 }
 
