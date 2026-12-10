@@ -1,0 +1,37 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { VendorQuickEdit } from './VendorQuickEdit'
+import { groupByVendor } from '@/lib/vendorApSources'
+import type { VendorPayable, VendorProfile } from '@/types/vendorAp'
+
+const profile = { id: 'p1', name: 'Vanguard Truck Leasing', nameKey: 'vanguardtruckleasing', aliases: [], paymentMethod: null, payableTo: null } as unknown as VendorProfile
+
+describe('VendorQuickEdit', () => {
+  it('saves how they are paid and who it is payable to', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    expect((screen.getByTestId('vendor-quick-save') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'ACH' } })
+    fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Service' } })
+    fireEvent.click(screen.getByTestId('vendor-quick-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Service' }))
+  })
+
+  it('offers to make the other spellings one vendor', async () => {
+    const onMerge = vi.fn().mockResolvedValue(3)
+    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={['Vanguard', 'Vanguard Truck Leasing (Interstate Billing Services, Inc.)']} onSave={vi.fn()} onMerge={onMerge} onOpenProfile={vi.fn()} />)
+    expect(screen.getByTestId('vendor-spellings').textContent).toContain('Interstate Billing Services')
+    fireEvent.click(screen.getByTestId('vendor-merge'))
+    await waitFor(() => expect(onMerge).toHaveBeenCalled())
+  })
+})
+
+describe('groupByVendor with one vendor name', () => {
+  const bill = (id: string, vendor: string): VendorPayable => ({ id, vendor, status: 'NEED_TO_PAY', source: 'EMAIL', amount: 1000, receivedAt: '2026-12-01T00:00:00Z' } as unknown as VendorPayable)
+  it('collapses spellings a profile covers into one row', () => {
+    const rows = groupByVendor([bill('a', 'Vanguard'), bill('b', 'Vanguard Truck Leasing (Interstate Billing Services, Inc.)'), bill('c', 'Lyons Truck Parts')], '2026-12-10', (v) => (v?.toLowerCase().startsWith('vanguard') ? 'Vanguard Truck Leasing' : undefined))
+    expect(rows.map((r) => r.vendor).sort()).toEqual(['Lyons Truck Parts', 'Vanguard Truck Leasing'])
+    expect(rows.find((r) => r.vendor === 'Vanguard Truck Leasing')?.openCount).toBe(2)
+  })
+})
