@@ -31,7 +31,7 @@ import { VendorQuickEdit } from './VendorQuickEdit'
 import { VendorBillPreview } from './VendorBillPreview'
 import { missingFields, missingLabels, needsReview } from '@/lib/vendorApMissing'
 import './vendorReview.css'
-import { rereadVendorPayable } from '@/lib/apiClient'
+import { rereadVendorPayable, sendVendorRemittance } from '@/lib/apiClient'
 import { findVendorApDuplicates } from '@/lib/vendorApDuplicates'
 import { needsDetails } from '@/lib/vendorApBlank'
 import {
@@ -661,26 +661,50 @@ function PaymentDialog({
   )
 }
 
-function BulkPaymentDialog({ items, open, onClose, onPay, remitOf }: {
-  remitOf: (item: VendorPayable) => string
+export interface BulkRemittance { payee: string; ids: string[]; to: string[] }
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const splitEmails = (v: string): string[] => v.split(/[,;\s]+/).map((e) => e.trim()).filter(Boolean)
+
+function BulkPaymentDialog({ items, open, onClose, onPay, payeeOf }: {
   items: VendorPayable[]
   open: boolean
   onClose: () => void
-  onPay: (items: VendorPayable[], payment: { method: string; reference: string | null; notify: boolean }) => Promise<void>
+  onPay: (items: VendorPayable[], payment: { method: string; reference: string | null; remittances: BulkRemittance[] }) => Promise<void>
+  /** Who a bill is paid to and the addresses on file for them (the pay-to's remittance first, then the vendor's). */
+  payeeOf: (item: VendorPayable) => { payee: string; known: string[] }
 }) {
   const [method, setMethod] = useState('')
   const [reference, setReference] = useState('')
-  const [notify, setNotify] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  // Per pay-to: whether to send a remittance and where. Typed over the address on file; absent = the default.
+  const [sendOverride, setSendOverride] = useState<Record<string, boolean>>({})
+  const [emailOverride, setEmailOverride] = useState<Record<string, string>>({})
+  const groups = useMemo(() => {
+    const m = new Map<string, { payee: string; known: string[]; items: VendorPayable[]; cents: number }>()
+    for (const i of items) {
+      const { payee, known } = payeeOf(i)
+      const g = m.get(payee) ?? { payee, known: [], items: [], cents: 0 }
+      for (const k of known) if (!g.known.includes(k)) g.known.push(k)
+      g.items.push(i)
+      g.cents += i.amount ?? 0
+      m.set(payee, g)
+    }
+    return [...m.values()].sort((x, y) => y.cents - x.cents)
+  }, [items, payeeOf])
   if (!open || items.length === 0) return null
   const total = items.reduce((n, i) => n + (i.amount ?? 0), 0)
-  const withEmail = items.filter((i) => (remitOf(i) || i.vendorEmail || i.fromEmail || '').trim().length > 0).length
+  const emailOf = (g: { payee: string; known: string[] }) => emailOverride[g.payee] ?? g.known[0] ?? ''
+  const sendOf = (g: { payee: string; known: string[] }) => sendOverride[g.payee] ?? (g.known.length > 0)
+  const badAddress = groups.some((g) => sendOf(g) && (splitEmails(emailOf(g)).length === 0 || !splitEmails(emailOf(g)).every((e) => EMAIL_RE.test(e))))
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!method) { toast.error('Pick how they were paid'); return }
+    if (badAddress) { toast.error('Check the remittance e-mail addresses'); return }
     setSubmitting(true)
     try {
-      await onPay(items, { method, reference: reference.trim() || null, notify })
+      const remittances = groups.filter(sendOf).map((g) => ({ payee: g.payee, ids: g.items.map((i) => i.id), to: splitEmails(emailOf(g)) }))
+      await onPay(items, { method, reference: reference.trim() || null, remittances })
       onClose()
     } finally { setSubmitting(false) }
   }
@@ -688,14 +712,14 @@ function BulkPaymentDialog({ items, open, onClose, onPay, remitOf }: {
     <TmsDialog
       open={open}
       onOpenChange={(v) => { if (!v && !submitting) onClose() }}
-      title={`Mark ${items.length} bill${items.length === 1 ? '' : 's'} paid`}
-      description={`${formatAmount(total)} across ${new Set(items.map((i) => i.vendor ?? '')).size} vendor${new Set(items.map((i) => i.vendor ?? '')).size === 1 ? '' : 's'}`}
+      title={`Mark ${items.length} bill${items.length === 1 ? '' : 's'} paid · ${formatAmount(total)}`}
+      description={`${groups.length} pay-to${groups.length === 1 ? '' : 's'}`}
       footer={
         <>
           <TmsButton onClick={onClose} disabled={submitting}>Cancel</TmsButton>
           <TmsButton type="submit" form="bulk-payment-form" variant="primary" data-testid="bulk-pay-save" disabled={submitting}>
             {submitting && <Loader2 size={13} />}
-            Mark paid
+            Mark paid · {formatAmount(total)}
           </TmsButton>
         </>
       }
@@ -712,17 +736,35 @@ function BulkPaymentDialog({ items, open, onClose, onPay, remitOf }: {
         <TmsField label="Reference / check #" htmlFor="bulk-pay-reference">
           <TmsInput id="bulk-pay-reference" placeholder="Optional, applied to every bill" value={reference} onChange={(e) => setReference(e.target.value)} disabled={submitting} />
         </TmsField>
-        <div style={{ maxHeight: 160, overflow: 'auto', fontSize: 12.5, display: 'grid', gap: 2 }}>
-          {items.map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}><span>{i.vendor || 'Unknown vendor'} · {i.invoiceNumber || 'No invoice #'}</span><span>{formatAmount(i.amount)}</span></div>)}
+        <div style={{ display: 'grid', gap: 10, maxHeight: 320, overflow: 'auto' }}>
+          {groups.map((g) => (
+            <div key={g.payee} data-testid="bulk-group" style={{ border: '1px solid var(--tms-border)', borderRadius: 8, padding: 10, display: 'grid', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontWeight: 600 }}>
+                <span>{g.payee} · {g.items.length} bill{g.items.length === 1 ? '' : 's'}</span>
+                <span>{formatAmount(g.cents)}</span>
+              </div>
+              <div style={{ fontSize: 12, display: 'grid', gap: 1 }} className="tms-muted">
+                {g.items.map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}><span>{i.vendor !== g.payee ? `${i.vendor || 'Unknown vendor'} · ` : ''}{i.invoiceNumber || 'No invoice #'}</span><span>{formatAmount(i.amount)}</span></div>)}
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                <input type="checkbox" aria-label={`Send remittance to ${g.payee}`} checked={sendOf(g)} onChange={(e) => setSendOverride((p) => ({ ...p, [g.payee]: e.target.checked }))} disabled={submitting} />
+                <span>Send a remittance e-mail for these {g.items.length} bill{g.items.length === 1 ? '' : 's'}</span>
+              </label>
+              {sendOf(g) && (
+                <div style={{ display: 'grid', gap: 4 }}>
+                  <TmsInput aria-label={`Remittance e-mail for ${g.payee}`} value={emailOf(g)} placeholder="type an e-mail address (commas for several)" onChange={(e) => setEmailOverride((p) => ({ ...p, [g.payee]: e.target.value }))} disabled={submitting} />
+                  {g.known.length > 0 ? (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', fontSize: 12 }}>
+                      <span className="tms-muted">On file:</span>
+                      {g.known.map((k) => <button key={k} type="button" className="tms-link" onClick={() => setEmailOverride((p) => ({ ...p, [g.payee]: k }))}>{k}</button>)}
+                    </div>
+                  ) : <span className="tms-muted" style={{ fontSize: 12 }}>No address on file for {g.payee}: type one.</span>}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
-        {withEmail > 0 ? (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} disabled={submitting} />
-            <span>Email a payment notice to each pay-to's remittance address (or the vendor) with an address on file ({withEmail} of {items.length})</span>
-          </label>
-        ) : (
-          <p className="tms-muted" style={{ fontSize: 12 }}>No vendor emails on file, so no confirmations will be sent.</p>
-        )}
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, fontSize: 15 }}><span>Total</span><span data-testid="bulk-total">{formatAmount(total)}</span></div>
       </form>
     </TmsDialog>
   )
@@ -976,27 +1018,42 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     const payee = own?.payableTo ? findVendorProfile(vendorProfiles.profiles, own.payableTo) : null
     return (payee?.remitEmail ?? own?.remitEmail ?? '').trim()
   }, [vendorProfiles.profiles])
-  /** Mark several bills paid at once: one payment (method, reference) recorded on each; a failure on one does not stop the rest. */
-  const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; notify: boolean }) => {
+  /** Who a bill is paid to, and the addresses on file for them: the pay-to's remittance, the vendor's, the invoice's sender. */
+  const payeeOf = useCallback((i: VendorPayable): { payee: string; known: string[] } => {
+    const own = findVendorProfile(vendorProfiles.profiles, i.vendor)
+    const payeeProfile = own?.payableTo ? findVendorProfile(vendorProfiles.profiles, own.payableTo) : null
+    const payee = payeeProfile?.name ?? own?.payableTo ?? own?.name ?? i.vendor ?? 'Unknown vendor'
+    const known = [...new Set([...splitEmails(remitEmailFor(i.vendor)), ...splitEmails(i.vendorEmail ?? ''), ...splitEmails(i.fromEmail ?? '')].filter((e) => EMAIL_RE.test(e)))]
+    return { payee, known }
+  }, [vendorProfiles.profiles, remitEmailFor])
+
+  /** Mark several bills paid at once: one payment (method, reference) recorded on each, then one remittance e-mail per pay-to. A failure on one bill does not stop the rest. */
+  const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; remittances: BulkRemittance[] }) => {
     const paidIds = new Set<string>()
     const failed: string[] = []
     for (const i of list) {
       try {
-        await recordPayment(i.id, {
-          paymentMethod: p.method,
-          paymentReference: p.reference,
-          notifyVendor: p.notify && (remitEmailFor(i.vendor) || i.vendorEmail || i.fromEmail || '').trim().length > 0,
-        })
+        // The remittance goes out once per pay-to below, so the single-bill notice is off.
+        await recordPayment(i.id, { paymentMethod: p.method, paymentReference: p.reference, notifyVendor: false })
         paidIds.add(i.id)
       } catch (err) {
         failed.push(`${i.vendor || 'Unknown'} ${i.invoiceNumber || ''}: ${err instanceof Error ? err.message : 'failed'}`.trim())
       }
     }
     setSelectedIds((prev) => new Set([...prev].filter((id) => !paidIds.has(id))))
-    const done = paidIds.size
-    if (done > 0) toast.success(`${done} bill${done === 1 ? '' : 's'} marked paid`)
+    if (paidIds.size > 0) toast.success(`${paidIds.size} bill${paidIds.size === 1 ? '' : 's'} marked paid`)
     if (failed.length > 0) toast.error(`${failed.length} could not be marked paid: ${failed.slice(0, 3).join('; ')}`)
-  }, [recordPayment, remitEmailFor])
+    for (const r of p.remittances) {
+      const ids = r.ids.filter((id) => paidIds.has(id))
+      if (ids.length === 0) continue
+      try {
+        await sendVendorRemittance(ids, r.to, r.payee)
+        toast.success(`Remittance sent to ${r.to.join(', ')} for ${r.payee}`)
+      } catch (err) {
+        toast.error(`${r.payee}: paid, but the remittance e-mail was not sent: ${err instanceof Error ? err.message : 'failed'}`)
+      }
+    }
+  }, [recordPayment])
 
   const handleReopen = useCallback(
     async (item: VendorPayable) => {
@@ -1375,8 +1432,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
           {!byVendor && selectedPayable.length > 0 && (
             <div data-testid="bulk-bar" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <strong>{selectedPayable.length} selected</strong>
-              <span className="tms-muted">{formatAmount(selectedPayable.reduce((n, i) => n + (i.amount ?? 0), 0))}</span>
-              <TmsButton size="sm" variant="primary" data-testid="bulk-pay" onClick={() => setBulkPayOpen(true)}>Mark paid</TmsButton>
+              <strong data-testid="bulk-total-bar" style={{ fontSize: 15 }}>Total {formatAmount(selectedPayable.reduce((n, i) => n + (i.amount ?? 0), 0))}</strong>
+              <TmsButton size="sm" variant="primary" data-testid="bulk-pay" onClick={() => setBulkPayOpen(true)}>Mark paid · pay &amp; send remittance</TmsButton>
               <TmsButton size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Clear</TmsButton>
             </div>
           )}
@@ -1486,7 +1543,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         />
       )}
 
-      <BulkPaymentDialog items={selectedPayable} open={bulkPayOpen} onClose={() => setBulkPayOpen(false)} onPay={handleBulkPay} remitOf={(i) => remitEmailFor(i.vendor)} />
+      <BulkPaymentDialog items={selectedPayable} open={bulkPayOpen} onClose={() => setBulkPayOpen(false)} onPay={handleBulkPay} payeeOf={payeeOf} />
       <PaymentDialog
         key={paymentItem?.id}
         remitTo={paymentItem ? remitEmailFor(paymentItem.vendor) : undefined}
