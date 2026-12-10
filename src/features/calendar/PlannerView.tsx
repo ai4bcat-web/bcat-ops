@@ -22,7 +22,7 @@ import { TimeOffProvider, useTimeOff } from './TimeOffContext'
 import { paperworkShortLabel, paperworkStatusLine } from '@/lib/paperworkLocation'
 import { GripVertical, X, Plus, Pencil, CheckCircle, Circle, AlertCircle } from 'lucide-react'
 import { addDays, formatDayHeader, formatApptTime, formatDateShort, needLabel, apptHasTime, PENDING_LABEL } from '@/lib/date'
-import { getColor, LOAD_HIGHLIGHT_PALETTE, getHighlightHex } from '@/lib/driverColors'
+import { getColor, getHighlightHex, assignDriverColors, LOAD_HIGHLIGHT_PALETTE } from '@/lib/driverColors'
 import { useAppStore } from '@/store/useAppStore'
 import { useLoads } from '@/hooks/useLoads'
 import { updateStop, getStops } from '@/lib/stops'
@@ -1010,19 +1010,18 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
     for (const [day, arr] of map) {
       arr.sort(cmp)
       const { rows, firstByDriver } = groupRowsByDriver(arr, driverOf, (e) => e.load.daySlot)
-      // A driver with no colour picked by hand gets the next free colour of the day, so
-      // every driver on a day reads differently and all of one driver's loads match.
-      const autoByDriver = new Map<string, ColorKey>()
+      // Every driver on a day gets a colour of their own. A colour picked by hand is kept (first driver to hold it);
+      // a driver without one (or whose pick another driver already holds) gets the first free colour from the palette,
+      // starting at a spot fixed by their id so they usually wear the same colour day after day.
+      const colorByDriver = assignDriverColors(
+        [...new Set(rows.map(driverOf).filter((d): d is string => !!d))],
+        (d) => ownColorOf(firstByDriver.get(d)!),
+      )
       const seen = new Map<string, Map<string, number>>()
       map.set(day, rows.map((e) => {
         const d = driverOf(e)
         if (!d) return e
-        const first = firstByDriver.get(d) ?? e
-        let color = ownColorOf(first)
-        if (!color) {
-          if (!autoByDriver.has(d)) autoByDriver.set(d, LOAD_HIGHLIGHT_PALETTE[autoByDriver.size % LOAD_HIGHLIGHT_PALETTE.length].key)
-          color = autoByDriver.get(d)!
-        }
+        const color = colorByDriver.get(d)!
         // The number shown is the load's place in the driver's stack (1, 2, 3…), so two loads never both read 1 and none reads "–".
         // (one load's pickup and delivery rows for the same driver share one number)
         const places = seen.get(d) ?? new Map<string, number>()

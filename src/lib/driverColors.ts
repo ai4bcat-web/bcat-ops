@@ -62,3 +62,25 @@ export function getHighlightHex(colorKey?: ColorKey | null): string | null {
   if (!colorKey || colorKey === 'broker') return null
   return LOAD_HIGHLIGHT_PALETTE.find((p) => p.key === colorKey)?.hex ?? null
 }
+
+/** One colour per driver for a day: hand-picked colours first, then the first free palette colour from a spot fixed by the driver's id. */
+export function assignDriverColors(driverIds: readonly string[], pickedOf: (driverId: string) => ColorKey | null): Map<string, ColorKey> {
+  const palette = LOAD_HIGHLIGHT_PALETTE.map((p) => p.key)
+  const out = new Map<string, ColorKey>()
+  const taken = new Set<ColorKey>()
+  for (const d of driverIds) {
+    const picked = pickedOf(d)
+    if (picked && palette.includes(picked) && !taken.has(picked)) { out.set(d, picked); taken.add(picked) }
+  }
+  for (const d of driverIds) {
+    if (out.has(d)) continue
+    let h = 0
+    for (const ch of d) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+    let color = palette[h % palette.length]
+    for (let i = 0; i < palette.length && taken.has(color); i++) color = palette[(h + i + 1) % palette.length]
+    out.set(d, color)
+    taken.add(color)
+  }
+  return out
+}
+
