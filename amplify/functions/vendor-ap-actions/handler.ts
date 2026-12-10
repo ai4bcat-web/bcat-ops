@@ -11,7 +11,7 @@ import {
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb'
 import { AdminGetUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider'
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2'
-import { paymentConfirmationEmail } from '../../../src/lib/paymentConfirmation'
+import { paymentConfirmationEmail, remittanceEmail } from '../../../src/lib/paymentConfirmation'
 import { sameVendor } from '../../../src/lib/vendorStatement'
 import type { VendorPayable, VendorPayableStatus } from '../../../src/types/vendorAp'
 
@@ -64,7 +64,7 @@ interface AppSyncEvent {
   identity?: AppSyncIdentity | null
 }
 
-type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'ROUTE_MAINTENANCE_VENDOR'
+type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'ROUTE_MAINTENANCE_VENDOR' | 'SEND_REMITTANCE'
 
 interface ActionResult {
   item: VendorPayable
@@ -897,11 +897,57 @@ export const handler = async (event: AppSyncEvent): Promise<ActionResult> => {
     }
     case 'REOPEN':
       return reopenAction({ id: event.arguments.id, input })
+    case 'SEND_REMITTANCE':
+      return sendRemittanceAction(input) as unknown as ActionResult
     case 'ROUTE_MAINTENANCE_VENDOR':
       return routeMaintenanceVendorAction(input) as unknown as ActionResult
     default:
       throw new Error(`Unknown action: ${action}`)
   }
+}
+
+/**
+ * One remittance e-mail for several paid bills (Ryne 2026-12-10): the addresses are typed or come from the pay-to's profile.
+ * Every bill must already be paid. Records who was told on each bill. Refuses, with the reason, when nothing could be sent.
+ */
+async function sendRemittanceAction(input: Record<string, unknown>): Promise<{ sent: number; to: string[] }> {
+  if (!FROM_ADDRESS) throw new Error('E-mail is not set up here, so the remittance was not sent')
+  const ids = Array.isArray(input.ids) ? input.ids.filter((x): x is string => typeof x === 'string') : []
+  const to = (Array.isArray(input.to) ? input.to : []).filter((e): e is string => looksLikeEmail(e)).map((e) => e.trim())
+  if (ids.length === 0) throw new Error('ids are required')
+  if (to.length === 0) throw new Error('Add at least one valid e-mail address')
+  const items: VendorPayable[] = []
+  for (const id of ids) {
+    const got = await dynamo.send(new GetItemCommand({ TableName: TABLE_NAME, Key: { id: { S: id } } }))
+    if (!got.Item) throw new Error(`Bill not found: ${id}`)
+    const item = unmarshall(got.Item) as VendorPayable
+    if (item.status !== 'DONE' || !item.paymentMethod || !item.paymentDate) throw new Error(`${item.vendor ?? 'A bill'} ${item.invoiceNumber ?? ''} is not paid yet`.replace('  ', ' '))
+    items.push(item)
+  }
+  const first = items[0]
+  const payee = typeof input.payee === 'string' && input.payee.trim() ? input.payee.trim() : (first.vendor ?? 'there')
+  const { subject, text } = remittanceEmail({
+    payee, lines: items.map((i) => ({ vendor: i.vendor, invoiceNumber: i.invoiceNumber, amountCents: i.amount })),
+    paymentMethod: first.paymentMethod!, paymentDate: first.paymentDate!, paymentReference: first.paymentReference, payer: PAYER_NAME,
+  })
+  await ses.send(new SendEmailCommand({
+    FromEmailAddress: FROM_ADDRESS,
+    ReplyToAddresses: CONFIRM_CC ? [CONFIRM_CC] : undefined,
+    Destination: { ToAddresses: to, CcAddresses: CONFIRM_CC ? [CONFIRM_CC] : undefined },
+    Content: { Simple: { Subject: { Data: subject }, Body: { Text: { Data: text } } } },
+  }))
+  const now = nowIso()
+  for (const i of items) {
+    try {
+      await dynamo.send(new UpdateItemCommand({
+        TableName: TABLE_NAME, Key: { id: { S: i.id } },
+        UpdateExpression: 'SET confirmationSentAt = :at, confirmationSentTo = :to',
+        ExpressionAttributeValues: { ':at': { S: now }, ':to': { S: to.join(', ') } },
+      }))
+    } catch (err) { console.warn('[vendor-ap-actions] could not record remittance', i.id, String(err)) }
+  }
+  console.log('[vendor-ap-actions] remittance sent', { count: items.length, to })
+  return { sent: items.length, to }
 }
 
 /**

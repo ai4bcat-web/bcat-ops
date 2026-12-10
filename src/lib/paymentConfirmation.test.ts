@@ -17,3 +17,18 @@ describe('paymentConfirmationEmail', () => {
     expect(e.text).not.toContain('Reference:')
   })
 })
+
+describe('remittanceEmail', () => {
+  it('lists each invoice and adds the total', async () => {
+    const { remittanceEmail } = await import('./paymentConfirmation')
+    const r = remittanceEmail({
+      payee: 'Interstate Billing Service', paymentMethod: 'ACH', paymentDate: '2026-12-10', paymentReference: 'R1', payer: 'BCAT Corp',
+      lines: [{ vendor: 'Vanguard Truck Leasing', invoiceNumber: '60071605', amountCents: 101470 }, { vendor: 'Kriete Truck Center', invoiceNumber: 'X1', amountCents: 60513 }],
+    })
+    expect(r.subject).toContain('2 invoices')
+    expect(r.subject).toContain('$1,619.83')
+    expect(r.text).toContain('Invoice 60071605 (Vanguard Truck Leasing): $1,014.70')
+    expect(r.text).toContain('Total: $1,619.83')
+    expect(r.text).toContain('Reference: R1')
+  })
+})

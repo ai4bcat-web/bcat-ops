@@ -1292,6 +1292,21 @@ export async function routeMaintenanceVendor(vendor: string, aliases: readonly s
   }
 }
 
+/** One remittance e-mail for several paid bills, to the addresses given. Rejects with the reason when it could not be sent. */
+export async function sendVendorRemittance(ids: readonly string[], to: readonly string[], payee: string): Promise<{ sent: number; to: string[] }> {
+  try {
+    const result = await client.graphql({
+      query: `mutation ManageVendorPayable($action: String!, $input: AWSJSON) { manageVendorPayable(action: $action, input: $input) }`,
+      variables: { action: 'SEND_REMITTANCE', input: JSON.stringify({ ids, to, payee }) },
+    }) as { data: { manageVendorPayable: string | { sent: number; to: string[] } } }
+    const raw = result.data.manageVendorPayable
+    const value = typeof raw === 'string' ? JSON.parse(raw) as { sent: number; to: string[] } : raw
+    return { sent: value?.sent ?? 0, to: value?.to ?? [] }
+  } catch (err) {
+    throw new Error(vendorApErrorMessage(err), { cause: err })
+  }
+}
+
 export async function sendMaintenanceInvoiceToVendorAp(maintenanceInvoiceId: string): Promise<{ item: VendorPayable; duplicate: boolean }> {
   return vendorPayableAction('SEND_MAINTENANCE', { maintenanceInvoiceId })
 }
