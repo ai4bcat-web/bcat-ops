@@ -70,10 +70,11 @@ export interface VendorPayment {
   notifyVendor?: boolean
 }
 
-export type VendorPayMethod = 'ACH' | 'CREDIT_CARD' | 'AUTOPAY_FIXED'
+export type VendorPayMethod = 'ACH' | 'CREDIT_CARD' | 'CREDIT_CARD_PHONE' | 'AUTOPAY_FIXED'
 export const VENDOR_PAY_METHOD_LABEL: Record<VendorPayMethod, string> = {
   ACH: 'ACH',
   CREDIT_CARD: 'Credit card',
+  CREDIT_CARD_PHONE: 'Credit card (over the phone)',
   AUTOPAY_FIXED: 'Auto pay (fixed monthly)',
 }
 

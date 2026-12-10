@@ -15,7 +15,16 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'ACH' } })
     fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Service' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Service' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Service', paidBy: null }))
+  })
+
+  it('offers card-over-the-phone and saves who pays (Ivan or BCAT)', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<VendorQuickEdit vendor="Lyons Truck Parts" profile={null} spellings={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'CREDIT_CARD_PHONE' } })
+    fireEvent.change(screen.getByLabelText('Who pays them'), { target: { value: 'Ivan' } })
+    fireEvent.click(screen.getByTestId('vendor-quick-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan' }))
   })
 
   it('offers to make the other spellings one vendor', async () => {
