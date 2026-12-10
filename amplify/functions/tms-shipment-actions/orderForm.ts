@@ -186,7 +186,7 @@ export function validateFormExtras(value: unknown, label = `${SR}.form`): Row {
   }
 
   const rates = section(f, 'rates', [
-    'customerRateType', 'customerHours', 'smrCents', 'maxRateCents', 'carrierDraft',
+    'customerRateType', 'customerHours', 'smrCents', 'maxRateCents', 'carrierDraft', 'carrierAccessorials',
   ], label)
   if (rates) {
     const draft = section(rates, 'carrierDraft', ['rateType', 'hours', 'lhRateCents', 'payPct', 'maxRateCents'], `${label}.rates`)
@@ -197,12 +197,31 @@ export function validateFormExtras(value: unknown, label = `${SR}.form`): Row {
       payPct: optionalFloat(draft.payPct, { min: 0, max: 1000, label: `${label}.rates.carrierDraft.payPct` }),
       maxRateCents: count(draft.maxRateCents, `${label}.rates.carrierDraft.maxRateCents`),
     })
+    // Accessorials the carrier will be paid, typed before a carrier is booked (no assignment to hang a charge on yet).
+    let pendingOut: Row[] | null = null
+    if (rates.carrierAccessorials != null) {
+      if (!Array.isArray(rates.carrierAccessorials)) throw new Error(`${label}.rates.carrierAccessorials must be a list`)
+      if (rates.carrierAccessorials.length > 30) throw new Error(`${label}.rates.carrierAccessorials has too many lines`)
+      pendingOut = rates.carrierAccessorials.map((raw, i) => {
+        const at = `${label}.rates.carrierAccessorials[${i}]`
+        const row = assertRecord(raw, at)
+        assertKnownKeys(row, ['code', 'label', 'release', 'note', 'amount', 'percent'], at)
+        const code = text(row.code, 60, `${at}.code`)
+        const amount = text(row.amount, 30, `${at}.amount`)
+        if (!code || !amount) throw new Error(`${at} needs a code and an amount`)
+        return compact({
+          code, label: text(row.label, 120, `${at}.label`), release: text(row.release, 60, `${at}.release`), note: text(row.note, 500, `${at}.note`),
+          amount, percent: bool(row.percent, `${at}.percent`) ? true : null,
+        })
+      })
+    }
     const ratesOut = compact({
       customerRateType: choice(rates.customerRateType, CUSTOMER_RATE_TYPES, `${label}.rates.customerRateType`),
       customerHours: count(rates.customerHours, `${label}.rates.customerHours`),
       smrCents: count(rates.smrCents, `${label}.rates.smrCents`),
       maxRateCents: count(rates.maxRateCents, `${label}.rates.maxRateCents`),
       carrierDraft: draftOut && Object.keys(draftOut).length > 0 ? draftOut : null,
+      carrierAccessorials: pendingOut && pendingOut.length > 0 ? pendingOut : null,
     })
     if (Object.keys(ratesOut).length > 0) out.rates = ratesOut
   }

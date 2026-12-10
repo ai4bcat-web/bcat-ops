@@ -29,6 +29,22 @@ describe('form → payload → form', () => {
     expect(strip(back)).toEqual(strip(values))
   })
 
+  it('keeps a carrier accessorial typed before any carrier is booked (it used to vanish on save)', () => {
+    const values = filledValues()
+    values.rates.lines = [{ id: '', carrierLineId: '', release: '', paidTo: '', code: 'TRACKING', label: '', carrierAmount: '100', customerAmount: '', note: '' }]
+    const back = valuesFromBundle(storedBundle(values), { customer: CUSTOMER })
+    expect(back.rates.lines).toHaveLength(1)
+    expect(back.rates.lines[0]).toMatchObject({ code: 'TRACKING', carrierAmount: '100', customerAmount: '' })
+  })
+
+  it('merges the unbooked carrier amount into the customer row of the same accessorial', () => {
+    const values = filledValues()
+    values.rates.lines = [{ id: '', carrierLineId: '', release: '', paidTo: '', code: 'DETENTION', label: 'Detention', carrierAmount: '75', customerAmount: '100', note: '' }]
+    const back = valuesFromBundle(storedBundle(values), { customer: CUSTOMER })
+    expect(back.rates.lines).toHaveLength(1)
+    expect(back.rates.lines[0]).toMatchObject({ code: 'DETENTION', carrierAmount: '75', customerAmount: '100' })
+  })
+
   it('round-trips an edit: change a field, save, read back only that change', () => {
     const values = filledValues()
     const first = valuesFromBundle(storedBundle(values), { customer: CUSTOMER })

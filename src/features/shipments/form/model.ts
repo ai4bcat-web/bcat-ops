@@ -750,6 +750,15 @@ export function valuesFromBundle(bundle: ShipmentBundle, ctx: BundleSeedCtx = {}
     }
   }
 
+  // Accessorials the carrier will be paid that were entered before a carrier was booked: shown on the row (beside its customer charge when it has one).
+  if (live.length === 0) {
+    for (const d of x?.rates?.carrierAccessorials ?? []) {
+      const host = lines.find((l) => !l.carrierLineId && !l.carrierAmount && l.code === d.code && l.release === str(d.release))
+      if (host) { host.carrierAmount = d.amount; if (d.percent) host.carrierMode = 'PERCENT'; continue }
+      lines.push({ id: '', carrierLineId: '', release: str(d.release), paidTo: '', code: d.code, label: str(d.label), carrierAmount: d.amount, customerAmount: '', ...(d.percent ? { carrierMode: 'PERCENT' as const } : {}), note: str(d.note) })
+    }
+  }
+
   const rateKind = (c: LoadChargeRecord | undefined): FormRateKind =>
     c?.calculatedBy === 'PER_MILE' ? 'PER_MILE' : c?.calculatedBy === 'PER_CWT' ? 'PER_CWT' : 'FLAT'
 
