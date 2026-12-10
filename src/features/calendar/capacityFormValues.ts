@@ -42,3 +42,15 @@ export function initialValues(card: CapacityCard | null, day: string): FormValue
     weightLbs: '', minRatePerMile: '', comments: '', driverId: '',
   }
 }
+
+/** `YYYY-MM-DD` n days after `day` (calendar arithmetic in UTC, so no daylight-saving drift). */
+export function shiftDay(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+
+/** The form for a copy of a card: everything the same, the dates moved to start on `day` (the span stays as long as it was). */
+export function copiedValues(card: CapacityCard, day: string): FormValues {
+  const span = Math.max(0, Math.round((Date.parse(`${card.availableTo}T00:00:00Z`) - Date.parse(`${card.availableFrom}T00:00:00Z`)) / 86_400_000))
+  return { ...initialValues(card, day), availableFrom: day, availableTo: shiftDay(day, span) }
+}

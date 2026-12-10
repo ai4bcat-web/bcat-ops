@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useInRouterContext } from 'react-router-dom'
-import { Plus, Trash2, Pencil, Check, RotateCcw, CalendarRange, CircleDollarSign, Clock, User, Ban, History, Copy } from 'lucide-react'
+import { Plus, Trash2, Pencil, Check, RotateCcw, CalendarRange, CircleDollarSign, Clock, User, Ban, History, Copy, CalendarPlus, ArrowRight } from 'lucide-react'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CapacityCardDialog } from './CapacityCardDialog'
-import { initialValues } from './capacityFormValues'
+import { shiftDay, initialValues } from './capacityFormValues'
 import { searchCities } from '@/lib/zipLookup'
 import { copyText } from './copyText'
 import { BCAT_DOT, BCAT_MC } from '@/lib/companyAuthority'
@@ -75,7 +75,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
   const { board, loading, error, save, move, cover, reopen, remove, setNoGoStates, addShots, captionShot, removeShot } = useCapacityBoard(true, userEmail)
   const [showCovered, setShowCovered] = useState(true)
   const [query, setQuery] = useState('')
-  const [dialog, setDialog] = useState<{ card: CapacityCard | null; day: string } | null>(null)
+  const [dialog, setDialog] = useState<{ card: CapacityCard | null; day: string; copyOf?: CapacityCard } | null>(null)
   const [dragOver, setDragOver] = useState<string | null>(null)
   // The card whose screenshots are open (by id, so the dialog always shows the latest copy from the board).
   const [shotsFor, setShotsFor] = useState<string | null>(null)
@@ -186,7 +186,9 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
                   {col.cards.map((card) => (
                     <CapacityCardView
                       key={card.id} card={card} day={col.day} noGoStates={noGoStates} accent={CAPACITY_ACCENTS[accents.get(card.id) ?? 0].hex} driverId={card.driverId} driverName={card.driverId ? driverName.get(card.driverId) : undefined}
-                      onEdit={() => setDialog({ card, day: col.day })} onShots={() => setShotsFor(card.id)}
+                      onEdit={() => setDialog({ card, day: col.day })}
+                      onNextDay={() => void move(card.id, col.day, shiftDay(col.day, 1))}
+                      onDuplicate={() => setDialog({ card: null, day: shiftDay(col.day, 1), copyOf: card })} onShots={() => setShotsFor(card.id)}
                       onSaveZip={async (field, zip) => (await save({ ...initialValues(card, col.day), [field]: zip }, card.id)) !== null}
                       onCover={() => void cover(card.id)} onReopen={() => void reopen(card.id)} onDelete={() => void remove(card.id)}
                     />
@@ -203,7 +205,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
         const live = dialog.card ? board.cards.find((c) => c.id === dialog.card?.id) ?? dialog.card : null
         return (
           <CapacityCardDialog
-            card={dialog.card} day={dialog.day} drivers={drivers} noGoStates={noGoStates} onSave={save} onClose={() => setDialog(null)}
+            card={dialog.card} copyOf={dialog.copyOf} day={dialog.day} drivers={drivers} noGoStates={noGoStates} onSave={save} onClose={() => setDialog(null)}
             shotsPanel={live ? (
               <CapacityShotsPanel
                 card={live} onAdd={(files) => addShots(live.id, files)}
@@ -226,7 +228,7 @@ export function CapacityBoard({ from, to, onRangeChange, drivers, phone, userEma
   )
 }
 
-function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onShots, onSaveZip, onCover, onReopen, onDelete }: {
+function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName, onEdit, onNextDay, onDuplicate, onShots, onSaveZip, onCover, onReopen, onDelete }: {
   card: CapacityCard
   day: string
   noGoStates: readonly string[]
@@ -234,6 +236,10 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
   driverId: string | undefined
   driverName: string | undefined
   onEdit: () => void
+  /** Slide the card to the next day. */
+  onNextDay: () => void
+  /** Open a copy of the card, dated the next day, to change the date (or anything) before adding. */
+  onDuplicate: () => void
   onShots: () => void
   /** Save one ZIP typed (or confirmed) on the card itself; true once the server has it. */
   onSaveZip: (field: 'originZip' | 'destinationZip', zip: string) => Promise<boolean>
@@ -317,6 +323,8 @@ function CapacityCardView({ card, day, noGoStates, accent, driverId, driverName,
           {history.length > 0 && (
             <button type="button" className="cap-btn" onClick={() => setHistoryOpen((o) => !o)} aria-label="History" aria-expanded={historyOpen} title="Who did what, and when"><History size={13} /></button>
           )}
+          <button type="button" className="cap-btn" onClick={onNextDay} aria-label="Move to next day" title="Slide this card to the next day"><ArrowRight size={13} /></button>
+          <button type="button" className="cap-btn" onClick={onDuplicate} aria-label="Duplicate card" title="Duplicate this card on another day"><CalendarPlus size={13} /></button>
           <button type="button" className="cap-btn" onClick={onEdit} aria-label="Edit card" title="Edit"><Pencil size={13} /></button>
           <button type="button" className="cap-btn cap-btn--danger" onClick={onDelete} aria-label="Delete card" title="Delete"><Trash2 size={13} /></button>
         </div>
