@@ -159,6 +159,11 @@ function AgendaRow({ entry, order, nameOf, edit }: { entry: DriverEntry; order?:
           {l.originCity || l.originName || '—'} → {l.destinationCity || l.destinationName || '—'}
           {l.customer && <span style={{ color: 'var(--tms-muted)' }}> · {l.customer}</span>}
         </span>
+        {l.pickupNumber && (
+          <span data-testid="calendar-list-pu-ref" style={{ fontSize: 11.5, color: 'var(--tms-text-2)', fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ fontWeight: 600, color: 'var(--tms-badge-blue)' }}>PU#</span> {l.pickupNumber}
+          </span>
+        )}
       </span>
     </button>
   )

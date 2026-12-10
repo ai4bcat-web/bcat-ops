@@ -24,6 +24,13 @@ describe('MobileLoadAgenda', () => {
     expect(screen.getByText('No loads')).toBeTruthy()
   })
 
+  it('shows the pickup reference number when the load has one', () => {
+    render(<MobileLoadAgenda loads={[{ ...loads[0], pickupNumber: 'PU-77421' } as Load, loads[1]]} drivers={[]} days={[day(16), day(18)]} />)
+    const refs = screen.getAllByTestId('calendar-list-pu-ref')
+    expect(refs).toHaveLength(1)
+    expect(refs[0].textContent).toContain('PU-77421')
+  })
+
   it('skips empty days for a month', () => {
     render(<MobileLoadAgenda loads={loads} drivers={[]} days={[day(16), day(17), day(18)]} skipEmptyDays />)
     expect(screen.getAllByTestId('calendar-list-day')).toHaveLength(2)
