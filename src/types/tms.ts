@@ -5139,6 +5139,11 @@ export interface AljexFormExtras {
     smrCents?: number
     maxRateCents?: number
     carrierDraft?: { rateType: string; hours?: number; lhRateCents?: number; payPct?: number; maxRateCents?: number }
+    /**
+     * Accessorials the carrier will be paid, entered before a carrier is booked (there is no assignment to hang a charge on yet).
+     * Kept here so Save changes keeps them; they become real carrier charges when the carrier is booked.
+     */
+    carrierAccessorials?: Array<{ code: string; label?: string; release?: string; note?: string; amount: string; percent?: boolean }>
   }
   carrier?: {
     loadCarrierId?: string

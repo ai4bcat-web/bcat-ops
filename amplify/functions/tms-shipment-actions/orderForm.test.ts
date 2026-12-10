@@ -131,3 +131,13 @@ describe('multi-carrier form extras and leg details', () => {
       .toThrow(/cannot confirm/)
   })
 })
+
+describe('validateFormExtras: carrier accessorials typed before a carrier is booked', () => {
+  it('keeps them and refuses an unknown key or a line with no amount', async () => {
+    const { validateFormExtras } = await import('./orderForm')
+    const ok = validateFormExtras({ v: 1, rates: { carrierAccessorials: [{ code: 'TRACKING', amount: '100', label: ' Tracking ' }] } })
+    expect(ok.rates).toEqual({ carrierAccessorials: [{ code: 'TRACKING', amount: '100', label: 'Tracking' }] })
+    expect(() => validateFormExtras({ v: 1, rates: { carrierAccessorials: [{ code: 'X', amount: '1', bogus: 1 }] } })).toThrow(/not a recognised field/)
+    expect(() => validateFormExtras({ v: 1, rates: { carrierAccessorials: [{ code: 'X' }] } })).toThrow(/needs a code and an amount/)
+  })
+})

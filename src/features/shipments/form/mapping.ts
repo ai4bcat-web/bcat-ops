@@ -225,6 +225,18 @@ export function toExtras(values: ShipmentFormValues): AljexFormExtras {
       if (pct !== undefined && Number.isFinite(pct)) d.payPct = pct
       rx.carrierDraft = d
     }
+    // The accessorials the carrier will be paid: no assignment yet, so no charge can hold them. They ride along here until it is booked.
+    const slot0 = carrierSlotsOf(values)[0]
+    const pending = rates.lines.flatMap((row) => {
+      const code = row.code.trim()
+      const k = code ? accessorialPricing(code, row.carrierMode, row.carrierAmount) : undefined
+      if (!code || k === undefined || (row.paidTo !== '' && row.paidTo !== slot0?.slot && row.paidTo !== slot0?.loadCarrierId)) return []
+      return [{
+        code, ...(row.label.trim() ? { label: row.label.trim() } : {}), ...(row.release.trim() ? { release: row.release.trim() } : {}),
+        ...(row.note.trim() ? { note: row.note.trim() } : {}), amount: row.carrierAmount.trim(), ...(row.carrierMode === 'PERCENT' ? { percent: true } : {}),
+      }]
+    })
+    if (pending.length > 0) rx.carrierAccessorials = pending
   }
   if (Object.keys(rx).length > 0) x.rates = rx
 
