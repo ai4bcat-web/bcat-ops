@@ -1171,7 +1171,7 @@ export async function deleteFactoringItem(id: string): Promise<void> {
 // ── Vendor profiles (Ryne 2026-12-08) ────────────────────────────────────────
 const VENDOR_PROFILE_FIELDS = `
   id name nameKey aliases paymentMethod autopayAmountCents autopayDay paidBy payableTo payableToNote grokbotAutoSend isMaintenance
-  contactEmail notes archivedAt createdAt updatedAt
+  contactEmail remitEmail remitAddress notes archivedAt createdAt updatedAt
 `
 
 export async function listVendorProfiles(): Promise<VendorProfile[]> {

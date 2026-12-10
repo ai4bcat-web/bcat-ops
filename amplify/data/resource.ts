@@ -4050,6 +4050,9 @@ const schema = a.schema(stageTypes({
       grokbotAutoSend: a.boolean(),          // a label for now: Grokbot is auto-sending for this vendor
       isMaintenance:  a.boolean(),
       contactEmail:   a.string(),
+      // Remittance: where the payment notice goes when a bill that is paid to this name is paid (a pay-to has its own).
+      remitEmail:     a.string(),            // one or more addresses, comma-separated
+      remitAddress:   a.string(),
       notes:          a.string(),
       archivedAt:     a.datetime(),
     })

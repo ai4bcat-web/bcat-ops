@@ -560,9 +560,12 @@ function PaymentDialog({
   pendingIds,
   onClose,
   onSubmit,
+  remitTo,
 }: {
   item: VendorPayable | null
   open: boolean
+  /** The remittance address saved for this vendor's pay-to; the payment notice goes there instead of the invoice sender. */
+  remitTo?: string
   pendingIds: Set<string>
   onClose: () => void
   onSubmit: (id: string, payment: VendorPayment) => Promise<void>
@@ -577,7 +580,7 @@ function PaymentDialog({
 
   const isPending = pendingIds.has(item.id)
   const isCorrection = item.status === 'DONE'
-  const vendorEmail = (item.vendorEmail || item.fromEmail || '').trim()
+  const vendorEmail = (remitTo || item.vendorEmail || item.fromEmail || '').trim()
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -658,7 +661,8 @@ function PaymentDialog({
   )
 }
 
-function BulkPaymentDialog({ items, open, onClose, onPay }: {
+function BulkPaymentDialog({ items, open, onClose, onPay, remitOf }: {
+  remitOf: (item: VendorPayable) => string
   items: VendorPayable[]
   open: boolean
   onClose: () => void
@@ -670,7 +674,7 @@ function BulkPaymentDialog({ items, open, onClose, onPay }: {
   const [submitting, setSubmitting] = useState(false)
   if (!open || items.length === 0) return null
   const total = items.reduce((n, i) => n + (i.amount ?? 0), 0)
-  const withEmail = items.filter((i) => (i.vendorEmail || i.fromEmail || '').trim().length > 0).length
+  const withEmail = items.filter((i) => (remitOf(i) || i.vendorEmail || i.fromEmail || '').trim().length > 0).length
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!method) { toast.error('Pick how they were paid'); return }
@@ -714,7 +718,7 @@ function BulkPaymentDialog({ items, open, onClose, onPay }: {
         {withEmail > 0 ? (
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
             <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} disabled={submitting} />
-            <span>Email a payment confirmation to each vendor with an address on file ({withEmail} of {items.length})</span>
+            <span>Email a payment notice to each pay-to's remittance address (or the vendor) with an address on file ({withEmail} of {items.length})</span>
           </label>
         ) : (
           <p className="tms-muted" style={{ fontSize: 12 }}>No vendor emails on file, so no confirmations will be sent.</p>
@@ -966,6 +970,12 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     [recordPayment, closeDetails],
   )
 
+  /** The remittance address(es) a bill's payment notice goes to: its pay-to's profile, else the vendor's own. */
+  const remitEmailFor = useCallback((vendor: string | null | undefined): string => {
+    const own = findVendorProfile(vendorProfiles.profiles, vendor)
+    const payee = own?.payableTo ? findVendorProfile(vendorProfiles.profiles, own.payableTo) : null
+    return (payee?.remitEmail ?? own?.remitEmail ?? '').trim()
+  }, [vendorProfiles.profiles])
   /** Mark several bills paid at once: one payment (method, reference) recorded on each; a failure on one does not stop the rest. */
   const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; notify: boolean }) => {
     const paidIds = new Set<string>()
@@ -975,7 +985,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         await recordPayment(i.id, {
           paymentMethod: p.method,
           paymentReference: p.reference,
-          notifyVendor: p.notify && (i.vendorEmail || i.fromEmail || '').trim().length > 0,
+          notifyVendor: p.notify && (remitEmailFor(i.vendor) || i.vendorEmail || i.fromEmail || '').trim().length > 0,
         })
         paidIds.add(i.id)
       } catch (err) {
@@ -986,7 +996,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     const done = paidIds.size
     if (done > 0) toast.success(`${done} bill${done === 1 ? '' : 's'} marked paid`)
     if (failed.length > 0) toast.error(`${failed.length} could not be marked paid: ${failed.slice(0, 3).join('; ')}`)
-  }, [recordPayment])
+  }, [recordPayment, remitEmailFor])
 
   const handleReopen = useCallback(
     async (item: VendorPayable) => {
@@ -1055,6 +1065,11 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     for (const n of vendorProfiles.profiles.flatMap((p) => [p.name, ...(p.payableTo ? [p.payableTo] : [])])) if (!byKey.has(vendorKey(n))) byKey.set(vendorKey(n), n)
     return [...byKey.values()]
   }, [vendorProfiles.profiles])
+  /** The remittance saved on a name's own profile. */
+  const remitOf = useCallback((name: string) => {
+    const p = findVendorProfile(vendorProfiles.profiles, name)
+    return { email: p?.remitEmail ?? '', address: p?.remitAddress ?? '' }
+  }, [vendorProfiles.profiles])
   const vendorPanelFor = (item: VendorPayable) => {
     const vendor = (item.vendor ?? '').trim()
     if (!vendor) return null
@@ -1070,6 +1085,12 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         profile={profile}
         spellings={spellings}
         payees={payees}
+        remitOf={remitOf}
+        onSaveRemit={async (payee, remit) => {
+          const existing = findVendorProfile(vendorProfiles.profiles, payee)
+          if (existing) await vendorProfiles.update(existing.id, remit)
+          else await vendorProfiles.create({ name: payee, ...remit })
+        }}
         onOpenProfile={() => setProfileFor(canonical)}
         onSave={async (raw) => {
           // A pay-to that is already a profile (however spelled) is saved as that profile's name, so it never splits in two.
@@ -1465,9 +1486,10 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         />
       )}
 
-      <BulkPaymentDialog items={selectedPayable} open={bulkPayOpen} onClose={() => setBulkPayOpen(false)} onPay={handleBulkPay} />
+      <BulkPaymentDialog items={selectedPayable} open={bulkPayOpen} onClose={() => setBulkPayOpen(false)} onPay={handleBulkPay} remitOf={(i) => remitEmailFor(i.vendor)} />
       <PaymentDialog
         key={paymentItem?.id}
+        remitTo={paymentItem ? remitEmailFor(paymentItem.vendor) : undefined}
         item={paymentItem}
         open={paymentItem !== null}
         pendingIds={pendingIds}

@@ -921,6 +921,10 @@ const vendorApActionsFn = backend.vendorApActions.resources.lambda as LambdaFunc
 const vendorApMaintenanceTable = stageTables['MaintenanceInvoice']
 vendorApActionsFn.addEnvironment('TABLE_NAME', vendorApTable.tableName)
 vendorApActionsFn.addEnvironment('MAINTENANCE_TABLE_NAME', vendorApMaintenanceTable.tableName)
+// A payment notice goes to the pay-to's remittance address: read the vendor profiles.
+const vendorApProfileTable = stageTables['VendorProfile']
+vendorApActionsFn.addEnvironment('PROFILE_TABLE_NAME', vendorApProfileTable.tableName)
+vendorApActionsFn.addToRolePolicy(new PolicyStatement({ actions: ['dynamodb:Scan'], resources: [vendorApProfileTable.tableArn] }))
 vendorApActionsFn.addToRolePolicy(new PolicyStatement({
   actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:UpdateItem'],
   resources: [vendorApTable.tableArn, vendorApMaintenanceTable.tableArn],
