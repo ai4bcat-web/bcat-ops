@@ -273,3 +273,21 @@ describe('PlannerView sections', () => {
     expect(screen.getByText('Owner operators')).toBeTruthy()
   })
 })
+
+describe('PlannerView driver stack', () => {
+  it("numbers a driver's loads 1, 2 (never 1 and 1, never a dash) and keeps the driver's colour on a ready-to-invoice load", () => {
+    const weekStart = new Date('2026-08-17T00:00:00-05:00')
+    const roster = [{ id: 'iv', name: 'John Brittich', type: 'driver', active: true }] as never
+    const mk = (id: string, hh: string, over: object) => batoryLoad({
+      id, aljexId: id, pickupDriverId: 'iv', deliveryDriverId: 'iv', daySlot: 1,
+      pickupAppt: fromDateTimeInput(`2026-08-21T${hh}:00`), deliveryAppt: fromDateTimeInput(`2026-08-21T${hh}:30`), ...over,
+    } as unknown as Partial<Load>)
+    render(<PlannerView loads={[mk('AAA', '06', { readyToInvoice: true }), mk('BBB', '09', {})]} drivers={roster} weekStart={weekStart} numDays={7} />)
+    const section = screen.getByTestId('fleet-section-IVAN')
+    const badges = [...section.querySelectorAll('span[title="Click to set slot number"]')].map((n) => n.textContent)
+    expect(badges).toEqual(expect.arrayContaining(['1', '2']))
+    expect(badges).not.toContain('–')
+    const rti = [...section.querySelectorAll('[draggable="true"]')].find((n) => n.textContent?.includes('AAA')) as HTMLElement
+    expect(rti.style.borderLeft).not.toContain('--tms-badge-green')
+  })
+})
