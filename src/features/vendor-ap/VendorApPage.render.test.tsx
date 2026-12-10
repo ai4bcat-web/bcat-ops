@@ -29,6 +29,7 @@ const items = [
   payable({ id: 'vp-2', status: 'DONE', vendor: 'Fake Paid Vendor', invoiceNumber: 'INV-2', paymentMethod: 'ACH' }),
 ]
 
+const payApi = vi.hoisted(() => ({ recordPayment: vi.fn(async (id: string) => ({ id, status: 'DONE' })) }))
 vi.mock('@/hooks/useVendorPayables', () => ({
   useVendorPayables: () => ({
     items,
@@ -38,7 +39,7 @@ vi.mock('@/hooks/useVendorPayables', () => ({
     refresh: vi.fn().mockResolvedValue(undefined),
     getPayableDetails: vi.fn(),
     updateDetails: vi.fn(),
-    recordPayment: vi.fn(),
+    recordPayment: payApi.recordPayment,
     reopenPayable: vi.fn(),
     removePayable: vi.fn(),
     getAttachmentUrl: vi.fn(),
@@ -63,6 +64,18 @@ describe('VendorApPage render', () => {
     expect(screen.getByPlaceholderText(/Search vendor/)).toBeTruthy()
     expect(screen.getByText('Fake Open Vendor')).toBeTruthy()
     expect(screen.queryByText('Fake Paid Vendor')).toBeNull()
+  })
+
+  it('selects several bills and marks them all paid in one go', async () => {
+    payApi.recordPayment.mockClear()
+    render(<MemoryRouter><VendorApPage /></MemoryRouter>)
+    fireEvent.click(screen.getAllByRole('checkbox', { name: /Select all/i })[0])
+    expect(screen.getByTestId('bulk-bar').textContent).toContain('2 selected')
+    fireEvent.click(screen.getByTestId('bulk-pay'))
+    fireEvent.click(screen.getByRole('button', { name: 'ACH' }))
+    fireEvent.click(screen.getByTestId('bulk-pay-save'))
+    await waitFor(() => expect(payApi.recordPayment).toHaveBeenCalledTimes(2))
+    expect(payApi.recordPayment).toHaveBeenCalledWith('vp-1', expect.objectContaining({ paymentMethod: 'ACH' }))
   })
 
   it('the Done tab shows the paid bill instead', () => {
