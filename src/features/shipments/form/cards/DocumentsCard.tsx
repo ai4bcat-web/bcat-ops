@@ -61,9 +61,11 @@ const liveDocumentApi: DocumentEditApi = {
 }
 
 /** A saved file's type picker and delete (with an inline confirm: the viewer blocks confirm()). */
-function DocActions({ doc, disabled, api, onChanged, show = 'both' }: {
+function DocActions({ doc, disabled, deleteDisabled, api, onChanged, show = 'both' }: {
   doc: ShipmentDocumentRecord
   disabled: boolean
+  /** Delete ignores the shipment lock (an invoiced load can still lose a wrong file); defaults to `disabled`. */
+  deleteDisabled?: boolean
   api: DocumentEditApi
   onChanged: () => Promise<void> | void
   /** The table puts the picker in its Type column and delete beside preview. */
@@ -74,6 +76,7 @@ function DocActions({ doc, disabled, api, onChanged, show = 'both' }: {
   // Driver-app / legacy pointers are retyped where they live; a generated file's type describes what was rendered.
   const fixedType = isPointerDocument(doc) || doc.source === 'GENERATED'
   const off = disabled || busy || doc.status !== 'ACTIVE'
+  const delOff = (deleteDisabled ?? disabled) || busy || doc.status !== 'ACTIVE'
   const run = async (work: () => Promise<unknown>, done: string) => {
     setBusy(true)
     try {
@@ -104,12 +107,12 @@ function DocActions({ doc, disabled, api, onChanged, show = 'both' }: {
       )}
       {show === 'type' ? null : confirming ? (
         <>
-          <TmsButton size="sm" variant="destructive" disabled={off} data-testid={`card-documents-delete-confirm-${doc.id}`}
+          <TmsButton size="sm" variant="destructive" disabled={delOff} data-testid={`card-documents-delete-confirm-${doc.id}`}
             onClick={() => void run(() => api.remove(doc.id), `Deleted ${doc.name}`)}>Delete</TmsButton>
           <TmsButton size="sm" variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>Keep</TmsButton>
         </>
       ) : (
-        <TmsIconButton shape="plain" aria-label={`Delete ${doc.name}`} title="Delete" disabled={off}
+        <TmsIconButton shape="plain" aria-label={`Delete ${doc.name}`} title="Delete" disabled={delOff}
           data-testid={`card-documents-delete-${doc.id}`} onClick={() => setConfirming(true)}>
           <Trash2 size={14} />
         </TmsIconButton>
@@ -175,6 +178,7 @@ function DocumentsCardImpl({ values, ctx, documentApi = liveDocumentApi }: CardP
   })
   const slotQueued = (docType: ShipmentDocumentType) => queuedAll.map((q, index) => ({ q, index })).filter(({ q }) => q.type === docType)
   const editDisabled = disabled || !saved
+  const deleteDisabled = ctx.busy || working || !saved
   const changed = () => ctx.refreshBundle()
   const slotOrigin = (d: { uploadedBy?: string | null; source?: string | null; pdfConversion?: string | null }): string => {
     const by = d.uploadedBy ?? ''
@@ -318,7 +322,7 @@ function DocumentsCardImpl({ values, ctx, documentApi = liveDocumentApi }: CardP
                         <span className="tms-muted">{` · ${slotOrigin(doc)} · ${formatBoardDateTime(doc.uploadedAt)}`}</span>
                         {doc.status === 'SUPERSEDED' && <span className="tms-muted"> superseded</span>}
                       </span>
-                      <DocActions doc={doc} disabled={editDisabled} api={documentApi} onChanged={changed} />
+                      <DocActions doc={doc} disabled={editDisabled} deleteDisabled={deleteDisabled} api={documentApi} onChanged={changed} />
                     </li>
                   ))}
                 </ul>
@@ -441,7 +445,7 @@ function DocumentsCardImpl({ values, ctx, documentApi = liveDocumentApi }: CardP
               <td>
                 {isPointerDocument(d) || d.source === 'GENERATED' || d.status !== 'ACTIVE' || !saved
                   ? (DOCUMENT_TYPE_LABELS[d.type] ?? d.type)
-                  : <DocActions doc={d} disabled={editDisabled} api={documentApi} onChanged={changed} show="type" />}
+                  : <DocActions doc={d} disabled={editDisabled} deleteDisabled={deleteDisabled} api={documentApi} onChanged={changed} show="type" />}
                 {d.source === 'GENERATED' && <span className="tms-muted">{` v${d.version}`}</span>}
                 {d.status === 'SUPERSEDED' && <span className="tms-muted" data-testid="card-documents-superseded-chip"> superseded</span>}
               </td>
@@ -450,7 +454,7 @@ function DocumentsCardImpl({ values, ctx, documentApi = liveDocumentApi }: CardP
                 <TmsIconButton shape="plain" aria-label={`Preview ${d.name}`} title="Preview" onClick={() => void preview(d)}>
                   <Eye size={14} />
                 </TmsIconButton>
-                <DocActions doc={d} disabled={editDisabled} api={documentApi} onChanged={changed} show="delete" />
+                <DocActions doc={d} disabled={editDisabled} deleteDisabled={deleteDisabled} api={documentApi} onChanged={changed} show="delete" />
               </td>
             </tr>
           ))}
