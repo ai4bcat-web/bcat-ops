@@ -18,6 +18,7 @@ import type { VendorPayable, VendorPayableStatus } from '../../../src/types/vend
 const dynamo = new DynamoDBClient({})
 const TABLE_NAME = process.env.TABLE_NAME!
 const MAINTENANCE_TABLE_NAME = process.env.MAINTENANCE_TABLE_NAME!
+const PROFILE_TABLE_NAME = process.env.PROFILE_TABLE_NAME ?? ''
 // `||` so an empty string also falls back (same as userManagement).
 const USER_POOL_ID = process.env.USER_POOL_ID || 'us-east-1_IbPKPNJC9'
 const cognito = new CognitoIdentityProviderClient({})
@@ -908,10 +909,41 @@ export const handler = async (event: AppSyncEvent): Promise<ActionResult> => {
  * write. The invoice's sender is the default address; a typed vendorEmail wins. Never
  * fatal: the payment is recorded whether or not the email goes.
  */
+/**
+ * The remittance addresses for a vendor's bill (Ryne 2026-12-10): the pay-to's own profile when the vendor is paid to someone else,
+ * else the vendor's profile. Empty when none is set. Never fatal.
+ */
+async function remitEmailsFor(vendor: string | null | undefined): Promise<string[]> {
+  if (!PROFILE_TABLE_NAME || !vendor) return []
+  const key = (n: string | null | undefined) => String(n ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
+  try {
+    const rows: Array<Record<string, unknown>> = []
+    let start: Record<string, AttributeValue> | undefined
+    do {
+      const page = await dynamo.send(new ScanCommand({ TableName: PROFILE_TABLE_NAME, ExclusiveStartKey: start }))
+      rows.push(...(page.Items ?? []).map((i) => unmarshall(i)))
+      start = page.LastEvaluatedKey
+    } while (start)
+    const live = rows.filter((r) => !r.archivedAt)
+    const find = (name: string) => live.find((r) => r.nameKey === key(name) || ((r.aliases as string[] | undefined) ?? []).some((a) => key(a) === key(name)))
+    const own = find(vendor)
+    const payee = typeof own?.payableTo === 'string' && own.payableTo.trim() ? find(own.payableTo) : null
+    const raw = String(payee?.remitEmail ?? own?.remitEmail ?? '')
+    return raw.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => looksLikeEmail(e))
+  } catch (err) {
+    console.warn('[vendor-ap-actions] could not read the remittance address', String(err))
+    return []
+  }
+}
+
 async function sendPaymentConfirmation(item: VendorPayable, input: Record<string, unknown>): Promise<VendorPayable | null> {
   if (input.notifyVendor === false || !FROM_ADDRESS) return null
-  const to = looksLikeEmail(item.vendorEmail) ? item.vendorEmail.trim() : looksLikeEmail(item.fromEmail) ? item.fromEmail.trim() : null
-  if (!to || !item.paymentMethod || !item.paymentDate) return null
+  const remit = await remitEmailsFor(item.vendor)
+  const fallback = looksLikeEmail(item.vendorEmail) ? item.vendorEmail.trim() : looksLikeEmail(item.fromEmail) ? item.fromEmail.trim() : null
+  // A pay-to with a remittance address gets the notice there; otherwise it goes to the vendor as before.
+  const recipients = remit.length > 0 ? remit : fallback ? [fallback] : []
+  const to = recipients.join(', ')
+  if (recipients.length === 0 || !item.paymentMethod || !item.paymentDate) return null
   const { subject, text } = paymentConfirmationEmail({
     vendor: item.vendor, invoiceNumber: item.invoiceNumber, amountCents: item.amount,
     paymentMethod: item.paymentMethod, paymentDate: item.paymentDate, paymentReference: item.paymentReference, payer: PAYER_NAME,
@@ -920,7 +952,7 @@ async function sendPaymentConfirmation(item: VendorPayable, input: Record<string
     await ses.send(new SendEmailCommand({
       FromEmailAddress: FROM_ADDRESS,
       ReplyToAddresses: CONFIRM_CC ? [CONFIRM_CC] : undefined,
-      Destination: { ToAddresses: [to], CcAddresses: CONFIRM_CC ? [CONFIRM_CC] : undefined },
+      Destination: { ToAddresses: recipients, CcAddresses: CONFIRM_CC ? [CONFIRM_CC] : undefined },
       Content: { Simple: { Subject: { Data: subject }, Body: { Text: { Data: text } } } },
     }))
   } catch (err) {

@@ -94,6 +94,9 @@ export interface VendorProfile {
   grokbotAutoSend?: boolean | null
   isMaintenance?: boolean | null
   contactEmail?: string | null
+  /** Where the payment notice goes when a bill paid to this name is paid (comma-separated addresses). */
+  remitEmail?: string | null
+  remitAddress?: string | null
   notes?: string | null
   archivedAt?: string | null
   createdAt: string

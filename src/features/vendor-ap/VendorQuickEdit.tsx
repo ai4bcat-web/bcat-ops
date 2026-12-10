@@ -9,12 +9,15 @@ import { VENDOR_PAY_METHOD_LABEL, type VendorPayMethod, type VendorProfile } fro
 
 const NEW = '__new__'
 
-export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, onMerge, onOpenProfile }: {
+export function VendorQuickEdit({ vendor, profile, spellings, payees, remitOf, onSaveRemit, onSave, onMerge, onOpenProfile }: {
   /** The vendor as this bill spells it. */
   vendor: string
   profile: VendorProfile | null
   /** Everyone a payment can be made out to (the other vendor profiles and the pay-to names already in use). */
   payees: readonly string[]
+  /** The remittance e-mail and address saved on a name's own profile (the pay-to's, or the vendor's when it is paid directly). */
+  remitOf: (name: string) => { email: string; address: string }
+  onSaveRemit: (payee: string, remit: { remitEmail: string | null; remitAddress: string | null }) => Promise<void>
   /** Other ways the same vendor is written on bills (different from the name shown here). */
   spellings: readonly string[]
   onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null; isMaintenance: boolean }) => Promise<void>
@@ -32,6 +35,25 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, on
   const name = profile?.name ?? vendor
   const payeeOptions = [...new Set([...payees, ...(profile?.payableTo ? [profile.payableTo] : [])])].filter((n) => n !== name).sort((a, b) => a.localeCompare(b))
   const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '') || maint !== (profile?.isMaintenance ?? false)
+  const payeeName = payTo.trim() || name
+  const savedRemit = remitOf(payeeName)
+  const [remitEmail, setRemitEmail] = useState(savedRemit.email)
+  const [remitAddress, setRemitAddress] = useState(savedRemit.address)
+  const [remitFor, setRemitFor] = useState(payeeName)
+  const [savingRemit, setSavingRemit] = useState(false)
+  // Picking another pay-to shows that pay-to's own remittance.
+  if (remitFor !== payeeName) { setRemitFor(payeeName); setRemitEmail(remitOf(payeeName).email); setRemitAddress(remitOf(payeeName).address) }
+  const remitDirty = remitEmail.trim() !== savedRemit.email || remitAddress.trim() !== savedRemit.address
+  const emailsOk = remitEmail.trim() === '' || remitEmail.split(/[,;\s]+/).filter(Boolean).every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))
+  const saveRemit = async () => {
+    setSavingRemit(true)
+    try {
+      await onSaveRemit(payeeName, { remitEmail: remitEmail.trim() || null, remitAddress: remitAddress.trim() || null })
+      toast.success(`${payeeName}: remittance saved`)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the remittance')
+    } finally { setSavingRemit(false) }
+  }
 
   const save = async () => {
     setSaving(true)
@@ -87,6 +109,20 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, on
             </TmsSelect>
           )}
         </TmsField>
+      </div>
+      <div data-testid="vendor-remit" style={{ display: 'grid', gap: 8, paddingTop: 8, borderTop: '1px solid var(--tms-border)' }}>
+        <div className="tms-field-label">Remittance · {payeeName}</div>
+        <div className="tms-grid tms-grid-2">
+          <TmsField label="Send remittance to" hint={emailsOk ? 'The payment notice goes here when a bill is paid. Separate several with commas.' : 'Check the e-mail address.'}>
+            <TmsInput aria-label="Remittance e-mail" value={remitEmail} placeholder="ap@example.com" onChange={(e) => setRemitEmail(e.target.value)} />
+          </TmsField>
+          <TmsField label="Remit address">
+            <TmsInput aria-label="Remit address" value={remitAddress} placeholder="Street, city, state ZIP" onChange={(e) => setRemitAddress(e.target.value)} />
+          </TmsField>
+        </div>
+        <div>
+          <TmsButton size="sm" variant="secondary" data-testid="vendor-remit-save" disabled={savingRemit || !remitDirty || !emailsOk} onClick={() => void saveRemit()}>Save remittance</TmsButton>
+        </div>
       </div>
       <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13 }}>
         <input type="checkbox" data-testid="vendor-maintenance" aria-label="Maintenance vendor" checked={maint} onChange={(e) => setMaint(e.target.checked)} style={{ marginTop: 3 }} />
