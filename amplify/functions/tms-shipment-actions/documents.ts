@@ -34,6 +34,7 @@ import {
   queryIndex,
   readBundle,
   readStops,
+  deleteItemTx,
   transact,
   updateItemTx,
   type Bundle,
@@ -1111,6 +1112,33 @@ async function paperworkOpenToChange(deps: DocumentDeps, bundle: Pick<Bundle, 'o
 }
 
 /**
+ * A file the driver sent from the app is filed here as a pointer row (`drv:<submissionDocId>`); the driver and owner
+ * operator apps read the DriverSubmissionDoc behind it, so voiding only the pointer left the file showing there.
+ * Remove the app's copy too. A merged scan (one combined PDF) is one file, so every page of that kind goes with it.
+ */
+async function removeDriverAppCopy(deps: DocumentDeps, doc: Row, now: string): Promise<void> {
+  const id = String(doc.id ?? '')
+  if (doc.source !== 'DRIVER_APP' || !id.startsWith('drv:')) return
+  if (!deps.driverSubmissionDocTable || !deps.driverSubmissionTable) return
+  const submissionDoc = await getById(deps.store.db, deps.driverSubmissionDocTable, id.slice(4))
+  if (!submissionDoc) return
+  const submissionId = String(submissionDoc.submissionId ?? '')
+  const kind = String(submissionDoc.kind ?? '')
+  const combinedField = kind === 'POD' ? 'combinedPodKey' : kind === 'RATECON' ? 'combinedRateconKey' : null
+  const submission = submissionId ? await getById(deps.store.db, deps.driverSubmissionTable, submissionId) : null
+  const merged = Boolean(combinedField && submission?.[combinedField])
+  const doomed = merged
+    ? (await queryIndex(deps.store.db, deps.driverSubmissionDocTable, 'driverSubmissionDocsBySubmissionId', 'submissionId', submissionId))
+      .filter((d) => d.kind === kind)
+    : [submissionDoc]
+  const writes: TransactWriteItem[] = doomed.map((d) => deleteItemTx(deps.driverSubmissionDocTable, String(d.id)))
+  if (merged && combinedField) {
+    writes.push(updateItemTx(deps.driverSubmissionTable, submissionId, { updatedAt: now }, null, { remove: [combinedField] }))
+  }
+  await transact(deps.store.db, writes, 'driver app document')
+}
+
+/**
  * Take a document off the shipment. The row survives as VOID and the S3 object is
  * kept: the bucket grants no delete, and a file somebody emailed out last week
  * should still be findable after it was filed by mistake.
@@ -1156,6 +1184,7 @@ export async function voidDocument(deps: DocumentDeps, input: Row, caller: Calle
     ],
     'document',
   )
+  await removeDriverAppCopy(deps, doc, now)
   await deps.writeAudit('SHIPMENT_DOCUMENT', documentId, 'VOID_DOCUMENT', caller, {
     shipmentId, type: doc.type, name: doc.name, s3Key: doc.s3Key, reason,
   })
