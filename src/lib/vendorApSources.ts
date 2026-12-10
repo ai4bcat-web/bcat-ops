@@ -84,9 +84,12 @@ export interface VendorGroup {
 }
 
 /** One row per payee; spellings that normalise the same (case, punctuation, "Inc"/"LLC") merge. */
-export function groupByVendor(items: readonly VendorPayable[], today: string): VendorGroup[] {
+export function groupByVendor(items: readonly VendorPayable[], today: string, canonicalOf?: (vendor: string | null | undefined) => string | null | undefined): VendorGroup[] {
   const groups = new Map<string, VendorGroup>()
-  for (const item of items) {
+  for (const raw of items) {
+    // One vendor, however its bills spell it: a profile's name (or alias) stands for every spelling.
+    const named = canonicalOf?.(raw.vendor)
+    const item = named && named !== raw.vendor ? { ...raw, vendor: named } : raw
     const key = normVendor(item.vendor)
     const group = groups.get(key) ?? { key, vendor: UNKNOWN_VENDOR, openCount: 0, owedCents: 0, overdueCount: 0, lastBillAt: '' }
     if (item.receivedAt >= group.lastBillAt) {

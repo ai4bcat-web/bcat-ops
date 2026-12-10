@@ -27,6 +27,7 @@ import { useVendorPayables } from '@/hooks/useVendorPayables'
 import { useVendorProfiles } from '@/hooks/useVendorProfiles'
 import { findVendorProfile, sameVendor } from '@/lib/vendorStatement'
 import { VendorProfileDialog } from './VendorProfileDialog'
+import { VendorQuickEdit } from './VendorQuickEdit'
 import { VendorBillPreview } from './VendorBillPreview'
 import { missingFields, missingLabels, needsReview } from '@/lib/vendorApMissing'
 import './vendorReview.css'
@@ -278,8 +279,11 @@ function DetailsDialog({
   getAttachmentUrl,
   onReread,
   onSaveNext,
+  vendorPanel,
 }: {
   item: VendorPayable
+  /** The vendor's payment details, editable from the bill. */
+  vendorPanel?: React.ReactNode
   /** Read the invoice again and fill the blank columns. */
   onReread?: () => Promise<void> | void
   /** Open the next bill that still needs details; absent when there is none. */
@@ -402,6 +406,8 @@ function DetailsDialog({
             <LinkedInvoiceDetails invoiceId={item.sourceInvoiceId} canSeeInvoices={canSeeInvoices} />
           </Section>
         )}
+
+        {vendorPanel}
 
         {isEmail ? (
           <div className="vendor-review" data-testid="vendor-review">
@@ -848,7 +854,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
 
   // The by-vendor view ignores the status tab: Open bills / Owed already say what is unpaid.
   const vendorGroups = useMemo(() => {
-    const groups = groupByVendor(items.filter((item) => matchesSearch(item, search)), today)
+    const groups = groupByVendor(items.filter((item) => matchesSearch(item, search)), today, (v) => findVendorProfile(vendorProfiles.profiles, v)?.name)
     // A vendor with a profile but no bills yet still has a row.
     const extra = search.trim() ? [] : vendorProfiles.profiles
       .filter((p) => !p.archivedAt && !groups.some((g) => sameVendor(g.vendor, p.name)))
@@ -951,11 +957,42 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
       toast.error(err instanceof Error ? err.message : 'Could not change the vendor tag')
     }
   }, [vendorProfiles])
+  /** The vendor as one name: its profile's when it has one, else as the bill spells it. */
+  const vendorName = useCallback((i: VendorPayable): string => findVendorProfile(vendorProfiles.profiles, i.vendor)?.name ?? i.vendor ?? '', [vendorProfiles.profiles])
+  const vendorPanelFor = (item: VendorPayable) => {
+    const vendor = (item.vendor ?? '').trim()
+    if (!vendor) return null
+    const profile = findVendorProfile(vendorProfiles.profiles, vendor)
+    const canonical = profile?.name ?? vendor
+    // Spellings of this vendor on bills that can be renamed (an e-mailed bill; a maintenance bill is edited at its invoice).
+    const renameable = items.filter((i) => i.source === 'EMAIL' && i.vendor && i.vendor.trim() !== canonical && sameVendor(canonical, i.vendor))
+    const spellings = [...new Set(renameable.map((i) => i.vendor!.trim()))]
+    return (
+      <VendorQuickEdit
+        key={`${item.id}:${profile?.id ?? ''}`}
+        vendor={vendor}
+        profile={profile}
+        spellings={spellings}
+        onOpenProfile={() => setProfileFor(canonical)}
+        onSave={async (patch) => {
+          if (profile) await vendorProfiles.update(profile.id, patch)
+          else await vendorProfiles.create({ name: vendor, ...patch })
+        }}
+        onMerge={async () => {
+          const aliases = [...new Set([...(profile?.aliases ?? []), ...spellings])]
+          if (profile) await vendorProfiles.update(profile.id, { aliases })
+          else await vendorProfiles.create({ name: vendor, aliases })
+          for (const i of renameable) await updateDetails(i.id, { vendor: canonical })
+          return renameable.length
+        }}
+      />
+    )
+  }
   const billCols = useMemo<Array<DenseColumn<VendorPayable>>>(() => [
     {
       key: 'vendor', header: 'Vendor', group: 'Bill', width: 200,
-      text: (i) => `${i.vendor || (needsDetails(i) ? `Needs details · ${i.subject || ''}` : '—')}${duplicates.has(i.id) ? ` · Duplicate · same ${duplicates.get(i.id)!.reason}` : ''}`,
-      sortValue: (i) => (i.vendor ?? '').toLowerCase() || null,
+      text: (i) => `${vendorName(i) || (needsDetails(i) ? `Needs details · ${i.subject || ''}` : '—')}${duplicates.has(i.id) ? ` · Duplicate · same ${duplicates.get(i.id)!.reason}` : ''}`,
+      sortValue: (i) => vendorName(i).toLowerCase() || null,
     },
     { key: 'invoice', header: 'Invoice #', group: 'Bill', text: (i) => i.invoiceNumber || '—' },
     {
@@ -965,6 +1002,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     },
     { key: 'due', header: 'Due', group: 'Bill', extraPx: 90, text: (i) => dueText(i, today), sortValue: (i) => i.dueDate ?? null, filter: 'date', dateOf: (i) => i.dueDate ?? null },
     { key: 'source', header: 'Source', group: 'Bill', text: (i) => SOURCE_LABEL[i.source], filter: 'multi', extraPx: 30 },
+    { key: 'payTo', header: 'Pay to', group: 'Bill', text: (i) => findVendorProfile(vendorProfiles.profiles, i.vendor)?.payableTo || '—' },
     { key: 'maint', header: 'Maintenance vendor', group: 'Bill', text: (i) => (isMaintenanceBill(i) ? 'Maintenance' : '—'), filter: 'multi', extraPx: 40 },
     {
       key: 'received', header: 'Received', group: 'Bill', text: (i) => relativeReceived(i.receivedAt),
@@ -978,7 +1016,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
       sortValue: (i) => i.paidAt ?? i.paymentDate ?? null, filter: 'date', dateOf: (i) => i.paidAt ?? i.paymentDate ?? null,
     },
     { key: 'actions', header: 'Actions', group: 'Payment', text: () => '', fixed: true, filter: false, sortable: false, width: 290 },
-  ], [duplicates, today, isMaintenanceBill])
+  ], [duplicates, today, isMaintenanceBill, vendorName, vendorProfiles.profiles])
   const billPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap', email: user?.email, defaultColumns: billCols.map((c) => c.key), validKeys: billCols.map((c) => c.key), defaultSort: null,
   })
@@ -991,11 +1029,12 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
 
   const renderBillCell = (item: VendorPayable, key: string): React.ReactNode => {
     switch (key) {
+      case 'payTo': return <span className={findVendorProfile(vendorProfiles.profiles, item.vendor)?.payableTo ? undefined : 'tms-muted'}>{findVendorProfile(vendorProfiles.profiles, item.vendor)?.payableTo || '—'}</span>
       case 'vendor':
         return (
           <span style={{ whiteSpace: 'nowrap' }}>
             {item.vendor ? (
-              <span style={{ fontWeight: 600 }}>{item.vendor}</span>
+              <span style={{ fontWeight: 600 }}>{vendorName(item)}</span>
             ) : needsDetails(item) ? (
               <span title={`${item.subject || '(no subject)'}${item.fromEmail ? ` · from ${item.fromEmail}` : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span className="tms-muted" style={{ fontStyle: 'italic', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.subject || '(no subject)'}</span>
@@ -1287,6 +1326,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
           getAttachmentUrl={getAttachmentUrl}
           onReread={detailItem.source === 'EMAIL' && detailItem.status === 'NEED_TO_PAY' ? () => handleReread([detailItem]).then(() => reloadDetails()) : undefined}
           onSaveNext={nextToReview ? () => openDetails(nextToReview) : undefined}
+          vendorPanel={vendorPanelFor(detailItem)}
         />
       )}
 
