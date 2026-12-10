@@ -3445,6 +3445,12 @@ shipmentActionsFn.addToRolePolicy(new PolicyStatement({
   actions: ['dynamodb:GetItem', 'dynamodb:BatchGetItem', 'dynamodb:Scan', 'dynamodb:PutItem', 'dynamodb:DeleteItem'],
   resources: ['Invoice', 'CarrierBill', 'ArPayment', 'ApPayment', 'Commission', 'FactoringItem', 'LegacyAljexRow'].map((model) => stageTables[model].tableArn),
 }))
+// UPDATE_CARRIER_CHARGES on a bill still in review re-snapshots the AP bill in the same transaction as the charges
+// (rebillWrite), so the bill and the carrier pay cannot disagree. That is UpdateItem on CarrierBill and on nothing else here.
+shipmentActionsFn.addToRolePolicy(new PolicyStatement({
+  actions: ['dynamodb:UpdateItem', 'dynamodb:ConditionCheckItem'],
+  resources: [stageTables['CarrierBill'].tableArn],
+}))
 
 // The Phase 0 Lambdas may touch only this stack's tables: `<Model>-<apiId>-NONE`. The API id
 // is cut out of a table name rather than read off the API construct, because a policy that
