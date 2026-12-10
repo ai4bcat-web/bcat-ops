@@ -1131,8 +1131,8 @@ export async function voidDocument(deps: DocumentDeps, input: Row, caller: Calle
 
   const shipmentId = String(doc.shipmentId)
   const bundle = await liveBundle(deps, shipmentId)
-  const refusal = billedPaperworkRefusal(bundle, doc)
-  if (refusal && !(await paperworkOpenToChange(deps, bundle))) throw new Error(refusal)
+  // Deleting is allowed even after invoicing (Ryne 2026-12-09): the row survives as VOID and the S3 file is kept,
+  // so what went out with the invoice stays findable. Retyping/replacing a billed document is still guarded.
   const now = nowIso()
   const patch: Row = {
     status: 'VOID',
