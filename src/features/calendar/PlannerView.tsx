@@ -39,6 +39,7 @@ import { isLoadCanceled, isLoadVoided } from '@/lib/shipmentVoid'
 import { PodMark } from './CalendarPaperwork'
 import { AccessorialFlags } from '@/features/shipments/components/AccessorialFlags'
 import { refreshCalendarFlags } from './useLoadReviewMarks'
+import { assignDriver } from './assignDriver'
 
 // ── Column widths ─────────────────────────────────────────────────────────────
 const COL = { color: 20, aljex: 60, pod: 40, shipStatus: 92, tms: 80, pu: 72, trailer: 70, paperwork: 96, puAppt: 130, deAppt: 130, status: 100, route: 260, driver: 160, notes: 200, rate: 68, locations: 220, flags: 128 } as const
@@ -274,46 +275,16 @@ function DriverPicker({ loadId, load, stop, role, currentId, field, drivers, onC
   const filtered = drivers.filter((d) => d.active && d.name.toLowerCase().includes(query.toLowerCase()))
 
   const pick = useCallback(async (driverId: string | null) => {
-    // Approved time off: refuse, and say why. The days that count are those of the stops this pick would put them on.
-    if (driverId) {
-      const stops = load ? getStops(load) : []
-      const touched = stop ? [stop] : role === 'delivery' ? stops.slice(-1) : role === 'same-day' ? stops : stops.filter((s) => s.type === 'pickup').slice(0, 1)
-      const days = [...touched.map((s) => chicagoDateStr(s.appt)), day].filter((d): d is string => !!d)
-      const off = offDaysOf(timeOff, driverId, days)
-      if (off.length > 0) {
-        toast.error(offConflictText(drivers.find((d) => d.id === driverId)?.name ?? 'This driver', off))
-        return
-      }
+    if (load) {
+      setSaving(true)
+      const ok = await assignDriver({ load, stop, role, day, driverId, drivers, timeOff, updateLoad })
+      setSaving(false)
+      // A refusal (time off) keeps the picker open so another driver can be chosen.
+      if (!ok && driverId) return
+    } else {
+      setSaving(true)
+      try { await updateLoad(loadId, { [field]: driverId }) } catch { /* the store already told the user what was refused */ } finally { setSaving(false) }
     }
-    setSaving(true)
-    try {
-      // Always write through the stops array (the source of truth). Writing only the
-      // legacy pickupDriverId/deliveryDriverId mirror is ignored by getStops and gets
-      // reverted on the next stops write — which is why inline assignments didn't stick.
-      if (stop && load) {
-        await updateLoad(loadId, { stops: updateStop(load, stop.id, { driverId }) })
-      } else if (load) {
-        const stops = getStops(load)
-        const targetIds = new Set<string>()
-        if (role === 'delivery') {
-          const last = [...stops].reverse().find((s) => s.type === 'delivery') ?? stops[stops.length - 1]
-          if (last) targetIds.add(last.id)
-        } else if (role === 'same-day') {
-          for (const s of stops) targetIds.add(s.id)   // single-driver load → all stops
-        } else {
-          // Assigning the PICKUP driver defaults the delivery driver to the same person,
-          // unless the load is already split (a delivery has a different driver on purpose).
-          const pickup = stops.find((s) => s.type === 'pickup') ?? stops[0]
-          const prevPickupDriver = pickup?.driverId ?? null
-          const split = stops.some((s) => s.type === 'delivery' && (s.driverId ?? null) !== null && (s.driverId ?? null) !== prevPickupDriver)
-          if (pickup) targetIds.add(pickup.id)
-          if (!split) for (const s of stops) targetIds.add(s.id)
-        }
-        await updateLoad(loadId, { stops: stops.map((s) => (targetIds.has(s.id) ? { ...s, driverId } : s)) })
-      } else {
-        await updateLoad(loadId, { [field]: driverId })
-      }
-    } catch { /* the store already told the user what was refused */ } finally { setSaving(false) }
     onClose()
   }, [updateLoad, loadId, load, stop, role, field, onClose, timeOff, day, drivers])
 
