@@ -8301,6 +8301,23 @@ function rebillWrite(bill: Row, chargeRows: Row[], loadCarrierId: string, caller
 
 const CARRIER_BILL_TABLE = (): string => process.env.CARRIER_BILL_TABLE_NAME ?? ''
 
+/**
+ * The bill an assignment currently has. Normally `assignment.invoiceId` points at it, but assignments filed by the Aljex import (and
+ * some older ones) carry `chargesFinalizedAt` without `invoiceId`, so the bill is found by its id pattern `cb:<loadCarrierId>:<n>`
+ * (n counts the bills the assignment has had): the newest one that is not void. Without this fallback AP could not correct a bill
+ * still in review on those loads, and the only way out was to void and re-record it.
+ */
+async function liveBillOf(billTable: string, assignment: Row): Promise<Row | null> {
+  if (assignment.invoiceId) return getById(billTable, String(assignment.invoiceId))
+  let found: Row | null = null
+  for (let n = 1; n <= 6; n++) {
+    const bill = await getById(billTable, `cb:${String(assignment.id)}:${n}`)
+    if (!bill) break
+    if (bill.status !== 'VOID' && String(bill.loadCarrierId ?? assignment.id) === String(assignment.id)) found = bill
+  }
+  return found
+}
+
 async function updateCarrierCharges(input: Row, caller: Caller): Promise<Row> {
   const loadCarrierId = assertString(input.loadCarrierId, 'loadCarrierId')
   const expectedVersion = optionalInteger(input.expectedVersion, { min: 0, label: 'expectedVersion' })
@@ -8321,7 +8338,7 @@ async function updateCarrierCharges(input: Row, caller: Caller): Promise<Row> {
   let openBill: Row | null = null
   if (assignment.chargesFinalizedAt) {
     const billTable = process.env.CARRIER_BILL_TABLE_NAME ?? ''
-    openBill = assignment.invoiceId && billTable ? await getById(billTable, String(assignment.invoiceId)) : null
+    openBill = billTable ? await liveBillOf(billTable, assignment) : null
     if (!openBill) throw new Error(FINALIZED_CHARGES_MESSAGE)
     const lock = billMoneyLockReason(openBill as unknown as CarrierBillRecord, { allowApproved: false })
     if (lock) throw new Error(`${lock}, then change what the carrier is owed`)
