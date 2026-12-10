@@ -25,7 +25,7 @@ import {
 import { useDenseGridPrefs } from '@/features/tms/grid/useDenseGridPrefs'
 import { useVendorPayables } from '@/hooks/useVendorPayables'
 import { useVendorProfiles } from '@/hooks/useVendorProfiles'
-import { findVendorProfile, sameVendor } from '@/lib/vendorStatement'
+import { findVendorProfile, sameVendor, vendorKey } from '@/lib/vendorStatement'
 import { VendorProfileDialog } from './VendorProfileDialog'
 import { VendorQuickEdit } from './VendorQuickEdit'
 import { VendorBillPreview } from './VendorBillPreview'
@@ -960,7 +960,11 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   /** The vendor as one name: its profile's when it has one, else as the bill spells it. */
   const vendorName = useCallback((i: VendorPayable): string => findVendorProfile(vendorProfiles.profiles, i.vendor)?.name ?? i.vendor ?? '', [vendorProfiles.profiles])
   /** Everyone a payment can be made out to: the vendor profiles and the pay-to names already in use. */
-  const payees = useMemo(() => [...new Set(vendorProfiles.profiles.flatMap((p) => [p.name, ...(p.payableTo ? [p.payableTo] : [])]))], [vendorProfiles.profiles])
+  const payees = useMemo(() => {
+    const byKey = new Map<string, string>()
+    for (const n of vendorProfiles.profiles.flatMap((p) => [p.name, ...(p.payableTo ? [p.payableTo] : [])])) if (!byKey.has(vendorKey(n))) byKey.set(vendorKey(n), n)
+    return [...byKey.values()]
+  }, [vendorProfiles.profiles])
   const vendorPanelFor = (item: VendorPayable) => {
     const vendor = (item.vendor ?? '').trim()
     if (!vendor) return null
@@ -977,7 +981,9 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         spellings={spellings}
         payees={payees}
         onOpenProfile={() => setProfileFor(canonical)}
-        onSave={async (patch) => {
+        onSave={async (raw) => {
+          // A pay-to that is already a profile (however spelled) is saved as that profile's name, so it never splits in two.
+          const patch = { ...raw, payableTo: raw.payableTo ? (findVendorProfile(vendorProfiles.profiles, raw.payableTo)?.name ?? raw.payableTo) : null }
           if (profile) await vendorProfiles.update(profile.id, patch)
           else await vendorProfiles.create({ name: vendor, ...patch })
           // A new pay-to becomes a profile of its own, so it is in the list next time.
