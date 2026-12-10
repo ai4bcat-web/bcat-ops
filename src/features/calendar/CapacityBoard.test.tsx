@@ -201,6 +201,30 @@ describe('CapacityBoard', () => {
     expect((server.board.cards[0] as { availableFrom: string }).availableFrom).toBe('2026-11-29')
   })
 
+  it('slides a card to the next day with one tap', async () => {
+    seed({})
+    render(board())
+    await loaded()
+    fireEvent.click(await within(column('2026-11-27')).findByRole('button', { name: 'Move to next day' }))
+    await within(column('2026-11-28')).findByTestId('capacity-card')
+    expect(within(column('2026-11-27')).queryByTestId('capacity-card')).toBeNull()
+    expect((server.board.cards[0] as { availableFrom: string }).availableFrom).toBe('2026-11-28')
+  })
+
+  it('duplicates a card onto another date and leaves the original where it was', async () => {
+    seed({ origin: 'Joliet, IL', availableFrom: '2026-11-27', availableTo: '2026-11-28' })
+    render(board())
+    await loaded()
+    fireEvent.click(await within(column('2026-11-27')).findByRole('button', { name: 'Duplicate card' }))
+    expect((screen.getByLabelText(/Origin/) as HTMLInputElement).value).toBe('Joliet, IL')
+    expect((screen.getByLabelText(/Available from/) as HTMLInputElement).value).toBe('2026-11-28')
+    fireEvent.click(screen.getByRole('button', { name: 'Add card' }))
+    await waitFor(() => expect(server.board.cards).toHaveLength(2))
+    const [orig, copy] = server.board.cards as Array<{ availableFrom: string; availableTo: string; origin: string }>
+    expect(orig.availableFrom).toBe('2026-11-27')
+    expect(copy).toMatchObject({ origin: 'Joliet, IL', availableFrom: '2026-11-28', availableTo: '2026-11-29' })
+  })
+
   it('marks a card covered, greys it, and hides covered cards on request', async () => {
     seed({}, { origin: 'Atlanta, GA' })
     render(board())

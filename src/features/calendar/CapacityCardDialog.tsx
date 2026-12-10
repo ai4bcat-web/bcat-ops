@@ -3,7 +3,7 @@ import { TmsDialog } from '@/features/tms/kit/TmsDialog'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
 import { CityInput } from '@/features/tms/kit/CityInput'
 import { parseCapacityFields, noGoStateOf, isValidZip, CAPACITY_EQUIPMENT, CAPACITY_MAX_SPAN_DAYS, type CapacityCard } from '@/lib/capacityBoard'
-import { initialValues, type FormValues } from './capacityFormValues'
+import { copiedValues, initialValues, type FormValues } from './capacityFormValues'
 import type { Driver } from '@/types'
 
 const inputStyle: React.CSSProperties = {
@@ -18,9 +18,11 @@ const labelStyle: React.CSSProperties = {
  * New or edit form for a Capacity card, laid out like DAT's Post Truck form: when, where from, where to (empty = anywhere),
  * what equipment, how long, and the rate the office wants. Origin, equipment and length are required.
  */
-export function CapacityCardDialog({ card, day, drivers, noGoStates = [], shotsPanel, onSave, onClose }: {
+export function CapacityCardDialog({ card, copyOf, day, drivers, noGoStates = [], shotsPanel, onSave, onClose }: {
   /** The card being edited, or null for a new one. */
   card: CapacityCard | null
+  /** A new card that starts as a copy of this one (its dates are moved to `day`; change them before adding). */
+  copyOf?: CapacityCard | null
   /** The day a new card starts on (the column's "+"). */
   day: string
   drivers: Driver[]
@@ -32,7 +34,7 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], shotsP
   onClose: () => void
 }) {
   const uid = useId()
-  const [v, setV] = useState<FormValues>(() => initialValues(card, day))
+  const [v, setV] = useState<FormValues>(() => (copyOf ? copiedValues(copyOf, day) : initialValues(card, day)))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const set = (key: keyof FormValues) => (value: string) => setV((cur) => ({ ...cur, [key]: value }))
@@ -74,7 +76,7 @@ export function CapacityCardDialog({ card, day, drivers, noGoStates = [], shotsP
     <TmsDialog
       open
       onOpenChange={(o) => { if (!o) onClose() }}
-      title={card ? 'Edit capacity card' : 'New capacity card'}
+      title={card ? 'Edit capacity card' : copyOf ? 'Duplicate capacity card' : 'New capacity card'}
       description="A truck we need to fill. Cards show on every day in the range."
       footer={(
         <>
