@@ -4040,7 +4040,7 @@ const schema = a.schema(stageTypes({
       name:           a.string().required(),
       nameKey:        a.string().required(),
       aliases:        a.string().array(),
-      paymentMethod:  a.enum(['ACH', 'CREDIT_CARD', 'AUTOPAY_FIXED']),
+      paymentMethod:  a.enum(['ACH', 'CREDIT_CARD', 'CREDIT_CARD_PHONE', 'AUTOPAY_FIXED']),
       // AUTOPAY_FIXED: the fixed monthly amount (cents) and the day of the month it draws.
       autopayAmountCents: a.integer(),
       autopayDay:     a.integer(),

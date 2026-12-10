@@ -13,22 +13,23 @@ export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, o
   profile: VendorProfile | null
   /** Other ways the same vendor is written on bills (different from the name shown here). */
   spellings: readonly string[]
-  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null }) => Promise<void>
+  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null }) => Promise<void>
   /** Make every spelling this one vendor; resolves with how many bills were renamed. */
   onMerge: () => Promise<number>
   onOpenProfile: () => void
 }) {
   const [method, setMethod] = useState<VendorPayMethod | ''>(profile?.paymentMethod ?? '')
   const [payTo, setPayTo] = useState(profile?.payableTo ?? '')
+  const [paidBy, setPaidBy] = useState(profile?.paidBy ?? '')
   const [saving, setSaving] = useState(false)
   const [merging, setMerging] = useState(false)
   const name = profile?.name ?? vendor
-  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '')
+  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '')
 
   const save = async () => {
     setSaving(true)
     try {
-      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null })
+      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null, paidBy: paidBy || null })
       toast.success(`${name}: payment details saved for every bill from this vendor`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the vendor')
@@ -55,6 +56,14 @@ export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, o
           <TmsSelect aria-label="How they get paid" value={method} onChange={(e) => setMethod(e.target.value as VendorPayMethod | '')}>
             <option value="">Not set</option>
             {(Object.keys(VENDOR_PAY_METHOD_LABEL) as VendorPayMethod[]).map((m) => <option key={m} value={m}>{VENDOR_PAY_METHOD_LABEL[m]}</option>)}
+          </TmsSelect>
+        </TmsField>
+        <TmsField label="Who pays them">
+          <TmsSelect aria-label="Who pays them" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+            <option value="">Not set</option>
+            <option value="Ivan">Ivan</option>
+            <option value="BCAT">BCAT</option>
+            {paidBy && paidBy !== 'Ivan' && paidBy !== 'BCAT' && <option value={paidBy}>{paidBy}</option>}
           </TmsSelect>
         </TmsField>
         <TmsField label="Pay to" hint="Only when payments are made out to someone else.">
