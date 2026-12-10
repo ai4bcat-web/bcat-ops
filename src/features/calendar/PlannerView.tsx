@@ -476,7 +476,7 @@ function EditableSlotBadge({ load, hex, readOnly, defaultSlot }: { load: Load; h
     setEditing(false)
   }
 
-  const display = load.daySlot != null ? String(load.daySlot) : defaultSlot != null ? String(defaultSlot) : '–'
+  const display = defaultSlot != null ? String(defaultSlot) : load.daySlot != null ? String(load.daySlot) : '–'
 
   if (editing && !readOnly) {
     return (
@@ -591,14 +591,16 @@ function PlannerRow({ entry, day, drivers, dragging, dragOver, selected, onDragS
         // minHeight, not height: the appt cells stack date + time + status chip, and a
         // clipped row was unreadable. Rows now grow to whatever their content needs.
         minHeight: ROW_H,
-        background: load.readyToInvoice
+        // A driver's stack wears the driver's colour even once a load is ready to invoice (the green only marks a load with no colour of its own);
+        // the Load Review icon on the row already says it is ready.
+        background: load.readyToInvoice && !highlightHex
           ? (dragOver ? 'color-mix(in srgb, var(--tms-badge-green) 22%, var(--tms-card))' : 'var(--tms-badge-green-tint)')
           : dragOver    ? (highlightHex ? hexBg(highlightHex, 0.30) : 'color-mix(in srgb, var(--tms-muted) 30%, transparent)')
           : selected    ? (highlightHex ? hexBg(highlightHex, 0.28) : 'color-mix(in srgb, var(--tms-badge-purple) 28%, transparent)')
           : highlightHex
             ? hexBg(highlightHex, 0.28)
             : undefined,
-        borderLeft: load.readyToInvoice
+        borderLeft: load.readyToInvoice && !highlightHex
           ? '3px solid var(--tms-badge-green)'
           : highlightHex
             ? `3px solid ${highlightHex}`
@@ -1011,8 +1013,7 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
       // A driver with no colour picked by hand gets the next free colour of the day, so
       // every driver on a day reads differently and all of one driver's loads match.
       const autoByDriver = new Map<string, ColorKey>()
-      const rowsPerDriver = new Map<string, number>()
-      for (const e of rows) { const d = driverOf(e); if (d) rowsPerDriver.set(d, (rowsPerDriver.get(d) ?? 0) + 1) }
+      const seen = new Map<string, Map<string, number>>()
       map.set(day, rows.map((e) => {
         const d = driverOf(e)
         if (!d) return e
@@ -1022,9 +1023,13 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
           if (!autoByDriver.has(d)) autoByDriver.set(d, LOAD_HIGHLIGHT_PALETTE[autoByDriver.size % LOAD_HIGHLIGHT_PALETTE.length].key)
           color = autoByDriver.get(d)!
         }
-        // No other load for this driver today: it is their first, slot 1.
-        const defaultSlot = rowsPerDriver.get(d) === 1 && e.load.daySlot == null ? 1 : null
-        return { ...e, groupColorKey: color, defaultSlot }
+        // The number shown is the load's place in the driver's stack (1, 2, 3…), so two loads never both read 1 and none reads "–".
+        // (one load's pickup and delivery rows for the same driver share one number)
+        const places = seen.get(d) ?? new Map<string, number>()
+        seen.set(d, places)
+        if (!places.has(e.load.id)) places.set(e.load.id, places.size + 1)
+        const place = places.get(e.load.id)!
+        return { ...e, groupColorKey: color, defaultSlot: place }
       }))
     }
 
