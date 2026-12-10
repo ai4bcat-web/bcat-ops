@@ -959,6 +959,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   }, [vendorProfiles])
   /** The vendor as one name: its profile's when it has one, else as the bill spells it. */
   const vendorName = useCallback((i: VendorPayable): string => findVendorProfile(vendorProfiles.profiles, i.vendor)?.name ?? i.vendor ?? '', [vendorProfiles.profiles])
+  /** Everyone a payment can be made out to: the vendor profiles and the pay-to names already in use. */
+  const payees = useMemo(() => [...new Set(vendorProfiles.profiles.flatMap((p) => [p.name, ...(p.payableTo ? [p.payableTo] : [])]))], [vendorProfiles.profiles])
   const vendorPanelFor = (item: VendorPayable) => {
     const vendor = (item.vendor ?? '').trim()
     if (!vendor) return null
@@ -973,10 +975,13 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         vendor={vendor}
         profile={profile}
         spellings={spellings}
+        payees={payees}
         onOpenProfile={() => setProfileFor(canonical)}
         onSave={async (patch) => {
           if (profile) await vendorProfiles.update(profile.id, patch)
           else await vendorProfiles.create({ name: vendor, ...patch })
+          // A new pay-to becomes a profile of its own, so it is in the list next time.
+          if (patch.payableTo && !findVendorProfile(vendorProfiles.profiles, patch.payableTo)) await vendorProfiles.create({ name: patch.payableTo })
         }}
         onMerge={async () => {
           const aliases = [...new Set([...(profile?.aliases ?? []), ...spellings])]
@@ -1003,6 +1008,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     { key: 'due', header: 'Due', group: 'Bill', extraPx: 90, text: (i) => dueText(i, today), sortValue: (i) => i.dueDate ?? null, filter: 'date', dateOf: (i) => i.dueDate ?? null },
     { key: 'source', header: 'Source', group: 'Bill', text: (i) => SOURCE_LABEL[i.source], filter: 'multi', extraPx: 30 },
     { key: 'payTo', header: 'Pay to', group: 'Bill', text: (i) => findVendorProfile(vendorProfiles.profiles, i.vendor)?.payableTo || '—' },
+    { key: 'vendorPay', header: 'How vendor is paid', group: 'Bill', text: (i) => { const m = findVendorProfile(vendorProfiles.profiles, i.vendor)?.paymentMethod; return m ? VENDOR_PAY_METHOD_LABEL[m] : '—' }, filter: 'multi' },
+    { key: 'paidFrom', header: 'Paid from', group: 'Bill', text: (i) => findVendorProfile(vendorProfiles.profiles, i.vendor)?.paidBy || '—', filter: 'multi' },
     { key: 'maint', header: 'Maintenance vendor', group: 'Bill', text: (i) => (isMaintenanceBill(i) ? 'Maintenance' : '—'), filter: 'multi', extraPx: 40 },
     {
       key: 'received', header: 'Received', group: 'Bill', text: (i) => relativeReceived(i.receivedAt),
@@ -1019,6 +1026,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   ], [duplicates, today, isMaintenanceBill, vendorName, vendorProfiles.profiles])
   const billPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap', email: user?.email, defaultColumns: billCols.map((c) => c.key), validKeys: billCols.map((c) => c.key), defaultSort: null,
+    introduce: [{ key: 'payTo', after: 'source' }, { key: 'vendorPay', after: 'payTo' }, { key: 'paidFrom', after: 'vendorPay' }],
   })
   const billGridCols = useMemo(
     () => billPrefs.columns.map((k) => billCols.find((c) => c.key === k)).filter((c): c is DenseColumn<VendorPayable> => c != null),
@@ -1029,6 +1037,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
 
   const renderBillCell = (item: VendorPayable, key: string): React.ReactNode => {
     switch (key) {
+      case 'vendorPay': case 'paidFrom': return <span>{billCols.find((c) => c.key === key)!.text(item)}</span>
       case 'payTo': return <span className={findVendorProfile(vendorProfiles.profiles, item.vendor)?.payableTo ? undefined : 'tms-muted'}>{findVendorProfile(vendorProfiles.profiles, item.vendor)?.payableTo || '—'}</span>
       case 'vendor':
         return (
@@ -1117,7 +1126,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     { key: 'last', header: 'Last bill', text: (g) => relativeReceived(g.lastBillAt), sortValue: (g) => g.lastBillAt, filter: 'date', dateOf: (g) => g.lastBillAt },
     { key: 'payMethod', header: 'How paid', text: (g) => { const p = profileOf(g); return p?.paymentMethod ? VENDOR_PAY_METHOD_LABEL[p.paymentMethod] : '—' }, filter: 'multi' },
     { key: 'payableTo', header: 'Payable to', text: (g) => profileOf(g)?.payableTo || '—' },
-    { key: 'paidBy', header: 'Who pays', text: (g) => profileOf(g)?.paidBy || '—' },
+    { key: 'paidBy', header: 'Paid from', text: (g) => profileOf(g)?.paidBy || '—' },
     { key: 'maintenance', header: 'Maintenance', text: (g) => (profileOf(g)?.isMaintenance ? 'Maintenance' : '—'), filter: 'multi' },
     { key: 'grokbot', header: 'Grokbot', text: (g) => (profileOf(g)?.grokbotAutoSend ? 'Auto-sending' : '—'), filter: 'multi' },
   ], [profileOf])

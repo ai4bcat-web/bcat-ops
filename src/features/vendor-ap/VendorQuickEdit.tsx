@@ -7,10 +7,14 @@ import { toast } from 'sonner'
 import { TmsButton, TmsField, TmsInput, TmsSelect } from '@/features/tms/kit'
 import { VENDOR_PAY_METHOD_LABEL, type VendorPayMethod, type VendorProfile } from '@/types/vendorAp'
 
-export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, onOpenProfile }: {
+const NEW = '__new__'
+
+export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, onMerge, onOpenProfile }: {
   /** The vendor as this bill spells it. */
   vendor: string
   profile: VendorProfile | null
+  /** Everyone a payment can be made out to (the other vendor profiles and the pay-to names already in use). */
+  payees: readonly string[]
   /** Other ways the same vendor is written on bills (different from the name shown here). */
   spellings: readonly string[]
   onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null }) => Promise<void>
@@ -21,9 +25,11 @@ export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, o
   const [method, setMethod] = useState<VendorPayMethod | ''>(profile?.paymentMethod ?? '')
   const [payTo, setPayTo] = useState(profile?.payableTo ?? '')
   const [paidBy, setPaidBy] = useState(profile?.paidBy ?? '')
+  const [newPayee, setNewPayee] = useState(false)
   const [saving, setSaving] = useState(false)
   const [merging, setMerging] = useState(false)
   const name = profile?.name ?? vendor
+  const payeeOptions = [...new Set([...payees, ...(profile?.payableTo ? [profile.payableTo] : [])])].filter((n) => n !== name).sort((a, b) => a.localeCompare(b))
   const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '')
 
   const save = async () => {
@@ -58,8 +64,8 @@ export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, o
             {(Object.keys(VENDOR_PAY_METHOD_LABEL) as VendorPayMethod[]).map((m) => <option key={m} value={m}>{VENDOR_PAY_METHOD_LABEL[m]}</option>)}
           </TmsSelect>
         </TmsField>
-        <TmsField label="Who pays them">
-          <TmsSelect aria-label="Who pays them" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
+        <TmsField label="Paid from">
+          <TmsSelect aria-label="Paid from" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
             <option value="">Not set</option>
             <option value="Ivan">Ivan</option>
             <option value="BCAT">BCAT</option>
@@ -67,7 +73,18 @@ export function VendorQuickEdit({ vendor, profile, spellings, onSave, onMerge, o
           </TmsSelect>
         </TmsField>
         <TmsField label="Pay to" hint="Only when payments are made out to someone else.">
-          <TmsInput aria-label="Pay to" value={payTo} placeholder={name} onChange={(e) => setPayTo(e.target.value)} />
+          {newPayee ? (
+            <div style={{ display: 'flex', gap: 6 }}>
+              <TmsInput aria-label="New pay to" autoFocus value={payTo} placeholder="Name to make payments out to" onChange={(e) => setPayTo(e.target.value)} />
+              <TmsButton size="sm" variant="secondary" onClick={() => { setNewPayee(false); setPayTo(profile?.payableTo ?? '') }}>Cancel</TmsButton>
+            </div>
+          ) : (
+            <TmsSelect aria-label="Pay to" value={payTo} onChange={(e) => { if (e.target.value === NEW) { setNewPayee(true); setPayTo('') } else setPayTo(e.target.value) }}>
+              <option value="">Same as the vendor</option>
+              {payeeOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+              <option value={NEW}>+ New pay-to…</option>
+            </TmsSelect>
+          )}
         </TmsField>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

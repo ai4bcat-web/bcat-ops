@@ -10,26 +10,35 @@ const profile = { id: 'p1', name: 'Vanguard Truck Leasing', nameKey: 'vanguardtr
 describe('VendorQuickEdit', () => {
   it('saves how they are paid and who it is payable to', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
-    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={[]} payees={['Interstate Billing Services, Inc.']} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
     expect((screen.getByTestId('vendor-quick-save') as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'ACH' } })
-    fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Service' } })
+    fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Services, Inc.' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Service', paidBy: null }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Services, Inc.', paidBy: null }))
   })
 
   it('offers card-over-the-phone and saves who pays (Ivan or BCAT)', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
-    render(<VendorQuickEdit vendor="Lyons Truck Parts" profile={null} spellings={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    render(<VendorQuickEdit vendor="Lyons Truck Parts" profile={null} spellings={[]} payees={['Interstate Billing Services, Inc.']} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'CREDIT_CARD_PHONE' } })
-    fireEvent.change(screen.getByLabelText('Who pays them'), { target: { value: 'Ivan' } })
+    fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: 'Ivan' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
     await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan' }))
   })
 
+  it('adds a new pay-to by typing it', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<VendorQuickEdit vendor="Acme" profile={null} spellings={[]} payees={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: '__new__' } })
+    fireEvent.change(screen.getByLabelText('New pay to'), { target: { value: 'Acme Billing' } })
+    fireEvent.click(screen.getByTestId('vendor-quick-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: null, payableTo: 'Acme Billing', paidBy: null }))
+  })
+
   it('offers to make the other spellings one vendor', async () => {
     const onMerge = vi.fn().mockResolvedValue(3)
-    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={['Vanguard', 'Vanguard Truck Leasing (Interstate Billing Services, Inc.)']} onSave={vi.fn()} onMerge={onMerge} onOpenProfile={vi.fn()} />)
+    render(<VendorQuickEdit vendor="Vanguard" profile={profile} payees={[]} spellings={['Vanguard', 'Vanguard Truck Leasing (Interstate Billing Services, Inc.)']} onSave={vi.fn()} onMerge={onMerge} onOpenProfile={vi.fn()} />)
     expect(screen.getByTestId('vendor-spellings').textContent).toContain('Interstate Billing Services')
     fireEvent.click(screen.getByTestId('vendor-merge'))
     await waitFor(() => expect(onMerge).toHaveBeenCalled())
