@@ -658,6 +658,72 @@ function PaymentDialog({
   )
 }
 
+function BulkPaymentDialog({ items, open, onClose, onPay }: {
+  items: VendorPayable[]
+  open: boolean
+  onClose: () => void
+  onPay: (items: VendorPayable[], payment: { method: string; reference: string | null; notify: boolean }) => Promise<void>
+}) {
+  const [method, setMethod] = useState('')
+  const [reference, setReference] = useState('')
+  const [notify, setNotify] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  if (!open || items.length === 0) return null
+  const total = items.reduce((n, i) => n + (i.amount ?? 0), 0)
+  const withEmail = items.filter((i) => (i.vendorEmail || i.fromEmail || '').trim().length > 0).length
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!method) { toast.error('Pick how they were paid'); return }
+    setSubmitting(true)
+    try {
+      await onPay(items, { method, reference: reference.trim() || null, notify })
+      onClose()
+    } finally { setSubmitting(false) }
+  }
+  return (
+    <TmsDialog
+      open={open}
+      onOpenChange={(v) => { if (!v && !submitting) onClose() }}
+      title={`Mark ${items.length} bill${items.length === 1 ? '' : 's'} paid`}
+      description={`${formatAmount(total)} across ${new Set(items.map((i) => i.vendor ?? '')).size} vendor${new Set(items.map((i) => i.vendor ?? '')).size === 1 ? '' : 's'}`}
+      footer={
+        <>
+          <TmsButton onClick={onClose} disabled={submitting}>Cancel</TmsButton>
+          <TmsButton type="submit" form="bulk-payment-form" variant="primary" data-testid="bulk-pay-save" disabled={submitting}>
+            {submitting && <Loader2 size={13} />}
+            Mark paid
+          </TmsButton>
+        </>
+      }
+    >
+      <form id="bulk-payment-form" onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
+        <div>
+          <div className="tms-field-label">Payment method</div>
+          <div className="tms-grid tms-grid-3" style={{ marginTop: 4 }}>
+            {VENDOR_PAYMENT_METHODS.map((m) => (
+              <TmsButton key={m} variant={method === m ? 'primary' : 'secondary'} onClick={() => setMethod(m)} disabled={submitting}>{m}</TmsButton>
+            ))}
+          </div>
+        </div>
+        <TmsField label="Reference / check #" htmlFor="bulk-pay-reference">
+          <TmsInput id="bulk-pay-reference" placeholder="Optional, applied to every bill" value={reference} onChange={(e) => setReference(e.target.value)} disabled={submitting} />
+        </TmsField>
+        <div style={{ maxHeight: 160, overflow: 'auto', fontSize: 12.5, display: 'grid', gap: 2 }}>
+          {items.map((i) => <div key={i.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}><span>{i.vendor || 'Unknown vendor'} · {i.invoiceNumber || 'No invoice #'}</span><span>{formatAmount(i.amount)}</span></div>)}
+        </div>
+        {withEmail > 0 ? (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} disabled={submitting} />
+            <span>Email a payment confirmation to each vendor with an address on file ({withEmail} of {items.length})</span>
+          </label>
+        ) : (
+          <p className="tms-muted" style={{ fontSize: 12 }}>No vendor emails on file, so no confirmations will be sent.</p>
+        )}
+      </form>
+    </TmsDialog>
+  )
+}
+
 // ── Row actions ──────────────────────────────────────────────────────────────
 
 function RowActions({
@@ -770,6 +836,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   const [detailError, setDetailError] = useState<string | null>(null)
   const detailIdRef = useRef<string | null>(null)
   const [paymentItem, setPaymentItem] = useState<VendorPayable | null>(null)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkPayOpen, setBulkPayOpen] = useState(false)
   const [pageSize, setPageSize] = useState(PAGE_STEP)
   const [billFilters, setBillFilters] = useState<DenseFilters>({})
   const [vendorFilters, setVendorFilters] = useState<DenseFilters>({})
@@ -897,6 +965,28 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     },
     [recordPayment, closeDetails],
   )
+
+  /** Mark several bills paid at once: one payment (method, reference) recorded on each; a failure on one does not stop the rest. */
+  const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; notify: boolean }) => {
+    const paidIds = new Set<string>()
+    const failed: string[] = []
+    for (const i of list) {
+      try {
+        await recordPayment(i.id, {
+          paymentMethod: p.method,
+          paymentReference: p.reference,
+          notifyVendor: p.notify && (i.vendorEmail || i.fromEmail || '').trim().length > 0,
+        })
+        paidIds.add(i.id)
+      } catch (err) {
+        failed.push(`${i.vendor || 'Unknown'} ${i.invoiceNumber || ''}: ${err instanceof Error ? err.message : 'failed'}`.trim())
+      }
+    }
+    setSelectedIds((prev) => new Set([...prev].filter((id) => !paidIds.has(id))))
+    const done = paidIds.size
+    if (done > 0) toast.success(`${done} bill${done === 1 ? '' : 's'} marked paid`)
+    if (failed.length > 0) toast.error(`${failed.length} could not be marked paid: ${failed.slice(0, 3).join('; ')}`)
+  }, [recordPayment])
 
   const handleReopen = useCallback(
     async (item: VendorPayable) => {
@@ -1040,6 +1130,8 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   )
   const billRows = useMemo(() => sortDenseRows(filterRows(filtered, billCols, billFilters), billCols, billPrefs.sort), [filtered, billCols, billFilters, billPrefs.sort])
   const shownBills = billRows.slice(0, pageSize)
+  // Only unpaid bills can be marked paid; a selected bill that is already done (or just left the list) is left out.
+  const selectedPayable = useMemo(() => items.filter((i) => selectedIds.has(i.id) && i.status === 'NEED_TO_PAY'), [items, selectedIds])
 
   const renderBillCell = (item: VendorPayable, key: string): React.ReactNode => {
     switch (key) {
@@ -1259,6 +1351,14 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
           )}
           {byVendor && <TmsButton size="sm" variant="primary" data-testid="add-vendor" onClick={() => setProfileFor('')}>Add vendor</TmsButton>}
           <TmsButton size="sm" variant="secondary" onClick={refreshAll}>Refresh</TmsButton>
+          {!byVendor && selectedPayable.length > 0 && (
+            <div data-testid="bulk-bar" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <strong>{selectedPayable.length} selected</strong>
+              <span className="tms-muted">{formatAmount(selectedPayable.reduce((n, i) => n + (i.amount ?? 0), 0))}</span>
+              <TmsButton size="sm" variant="primary" data-testid="bulk-pay" onClick={() => setBulkPayOpen(true)}>Mark paid</TmsButton>
+              <TmsButton size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>Clear</TmsButton>
+            </div>
+          )}
           {byVendor ? (
             <ColumnsButton sharedWithAll={vendorPrefs.layoutSharedWithAll} catalog={vendorCols} columns={vendorPrefs.columns} widths={vendorPrefs.widths} pinned={vendorPrefs.pinned} onApply={(next) => vendorPrefs.applyLayout({ ...next, replaceWidths: true })} />
           ) : (
@@ -1309,6 +1409,10 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
               onFilterChange={setFilterIn(setBillFilters)}
               onReorder={(from, to) => billPrefs.setColumns(reorderKeys(billPrefs.columns, from, to))}
               onResize={billPrefs.setWidth}
+              selectable
+              selectedIds={selectedIds}
+              onToggle={(id) => setSelectedIds((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })}
+              onToggleAll={() => setSelectedIds((prev) => (shownBills.every((b) => prev.has(b.id)) ? new Set() : new Set(shownBills.map((b) => b.id))))}
               onRowClick={openDetails}
               empty={emptyText}
             />
@@ -1361,6 +1465,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         />
       )}
 
+      <BulkPaymentDialog items={selectedPayable} open={bulkPayOpen} onClose={() => setBulkPayOpen(false)} onPay={handleBulkPay} />
       <PaymentDialog
         key={paymentItem?.id}
         item={paymentItem}

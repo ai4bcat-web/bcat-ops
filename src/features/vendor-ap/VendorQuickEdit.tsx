@@ -17,7 +17,7 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, on
   payees: readonly string[]
   /** Other ways the same vendor is written on bills (different from the name shown here). */
   spellings: readonly string[]
-  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null }) => Promise<void>
+  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null; isMaintenance: boolean }) => Promise<void>
   /** Make every spelling this one vendor; resolves with how many bills were renamed. */
   onMerge: () => Promise<number>
   onOpenProfile: () => void
@@ -25,17 +25,18 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, on
   const [method, setMethod] = useState<VendorPayMethod | ''>(profile?.paymentMethod ?? '')
   const [payTo, setPayTo] = useState(profile?.payableTo ?? '')
   const [paidBy, setPaidBy] = useState(profile?.paidBy ?? '')
+  const [maint, setMaint] = useState(profile?.isMaintenance ?? false)
   const [newPayee, setNewPayee] = useState(false)
   const [saving, setSaving] = useState(false)
   const [merging, setMerging] = useState(false)
   const name = profile?.name ?? vendor
   const payeeOptions = [...new Set([...payees, ...(profile?.payableTo ? [profile.payableTo] : [])])].filter((n) => n !== name).sort((a, b) => a.localeCompare(b))
-  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '')
+  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '') || maint !== (profile?.isMaintenance ?? false)
 
   const save = async () => {
     setSaving(true)
     try {
-      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null, paidBy: paidBy || null })
+      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null, paidBy: paidBy || null, isMaintenance: maint })
       toast.success(`${name}: payment details saved for every bill from this vendor`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the vendor')
@@ -87,6 +88,10 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, onSave, on
           )}
         </TmsField>
       </div>
+      <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13 }}>
+        <input type="checkbox" data-testid="vendor-maintenance" aria-label="Maintenance vendor" checked={maint} onChange={(e) => setMaint(e.target.checked)} style={{ marginTop: 3 }} />
+        <span><strong>Maintenance vendor</strong>: the full invoice also goes to Fleet &gt; Invoices, where Jason allocates it to the truck or trailer that had the work done.</span>
+      </label>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <TmsButton size="sm" variant="primary" data-testid="vendor-quick-save" disabled={saving || !dirty} onClick={() => void save()}>Save vendor</TmsButton>
         <span className="tms-muted" style={{ fontSize: 12 }}>Applies to every bill from this vendor.</span>

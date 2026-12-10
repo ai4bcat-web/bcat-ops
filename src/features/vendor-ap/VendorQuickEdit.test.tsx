@@ -15,7 +15,7 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'ACH' } })
     fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Services, Inc.' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Services, Inc.', paidBy: null }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Services, Inc.', paidBy: null, isMaintenance: false }))
   })
 
   it('offers card-over-the-phone and saves who pays (Ivan or BCAT)', async () => {
@@ -24,7 +24,7 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'CREDIT_CARD_PHONE' } })
     fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: 'Ivan' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan', isMaintenance: false }))
   })
 
   it('adds a new pay-to by typing it', async () => {
@@ -33,7 +33,15 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: '__new__' } })
     fireEvent.change(screen.getByLabelText('New pay to'), { target: { value: 'Acme Billing' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: null, payableTo: 'Acme Billing', paidBy: null }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: null, payableTo: 'Acme Billing', paidBy: null, isMaintenance: false }))
+  })
+
+  it('tags the vendor as a maintenance vendor so its invoices go to Jason', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<VendorQuickEdit vendor="Lyons" profile={null} spellings={[]} payees={[]} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('vendor-maintenance'))
+    fireEvent.click(screen.getByTestId('vendor-quick-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ isMaintenance: true })))
   })
 
   it('offers to make the other spellings one vendor', async () => {
