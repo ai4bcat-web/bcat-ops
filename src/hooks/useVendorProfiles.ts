@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { createVendorProfile, listVendorProfiles, routeMaintenanceVendor, updateVendorProfile, type VendorProfileInput } from '@/lib/apiClient'
 import type { VendorProfile } from '@/types/vendorAp'
+import { findVendorProfile } from '@/lib/vendorStatement'
 
 /** Vendor profiles (Ryne 2026-12-08): load once, and keep the list in step with every save. */
 export function useVendorProfiles() {
@@ -29,11 +30,20 @@ export function useVendorProfiles() {
   }, [])
 
   const create = useCallback(async (input: VendorProfileInput) => {
+    // Never a second profile for the same vendor: look at the saved list (not just what this page loaded) and fold into it.
+    const saved = await listVendorProfiles().catch(() => profiles)
+    const existing = findVendorProfile(saved, input.name)
+    if (existing) {
+      const { name: _name, ...rest } = input
+      const merged = await updateVendorProfile(existing.id, { ...rest, aliases: [...new Set([...(existing.aliases ?? []), ...(input.aliases ?? [])])] })
+      setProfiles((prev) => (prev.some((p) => p.id === merged.id) ? prev.map((p) => (p.id === merged.id ? merged : p)) : [...prev, merged]))
+      return merged
+    }
     const row = await createVendorProfile(input)
     setProfiles((prev) => [...prev, row])
     if (row.isMaintenance) void routeOpenBills(row)
     return row
-  }, [routeOpenBills])
+  }, [routeOpenBills, profiles])
   const update = useCallback(async (id: string, patch: Partial<VendorProfileInput>) => {
     const before = profiles.find((p) => p.id === id)
     const row = await updateVendorProfile(id, patch)
