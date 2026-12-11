@@ -43,6 +43,7 @@ import type { VendorView } from './VendorSourceStrip'
 import { useAuth } from '@/hooks/useAuth'
 import { useAppStore } from '@/store/useAppStore'
 import { toLocalDateString } from '@/lib/payPeriod'
+import { chicagoDateStr } from '@/lib/date'
 import { toast } from 'sonner'
 import { formatCents } from '@/features/maintenance/maintenanceUi'
 import { VENDOR_PAYMENT_METHODS, VENDOR_PAY_METHOD_LABEL, type VendorProfile, type VendorPayable, type VendorPayableDetails, type VendorPayment, type VendorApAttachment } from '@/types/vendorAp'
@@ -75,6 +76,11 @@ const TABS = [
 
 function todayIso(): string {
   return toLocalDateString(new Date())
+}
+
+/** The day a bill was paid: the date entered with the payment, else the day it was recorded (Chicago). */
+function paidDateOf(i: VendorPayable): string | null {
+  return i.paymentDate || (i.paidAt ? chicagoDateStr(new Date(i.paidAt)) : null)
 }
 
 function formatReceivedAt(iso: string): string {
@@ -1192,7 +1198,11 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     { key: 'status', header: 'Status', group: 'Payment', text: (i) => STATUS_LABEL[i.status], filter: 'multi', extraPx: 30 },
     { key: 'method', header: 'Payment method', group: 'Payment', text: (i) => i.paymentMethod || '—', filter: 'multi' },
     {
-      key: 'date', header: 'Date', group: 'Payment',
+      key: 'paidDate', header: 'Paid date', group: 'Payment', extraPx: 20,
+      text: (i) => paidDateOf(i) ?? '—', sortValue: (i) => paidDateOf(i), filter: 'date', dateOf: (i) => paidDateOf(i),
+    },
+    {
+      key: 'date', header: 'Recorded', group: 'Payment',
       text: (i) => `${i.paidAt ? formatReceivedAt(i.paidAt) : i.paymentDate || '—'}${i.confirmationSentAt ? ' ✉ confirmed' : ''}`,
       sortValue: (i) => i.paidAt ?? i.paymentDate ?? null, filter: 'date', dateOf: (i) => i.paidAt ?? i.paymentDate ?? null,
     },
@@ -1200,7 +1210,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   ], [duplicates, today, isMaintenanceBill, vendorName, vendorProfiles.profiles])
   const billPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap', email: user?.email, defaultColumns: billCols.map((c) => c.key), validKeys: billCols.map((c) => c.key), defaultSort: null,
-    introduce: [{ key: 'payTo', after: 'source' }, { key: 'vendorPay', after: 'payTo' }, { key: 'paidFrom', after: 'vendorPay' }],
+    introduce: [{ key: 'payTo', after: 'source' }, { key: 'vendorPay', after: 'payTo' }, { key: 'paidFrom', after: 'vendorPay' }, { key: 'paidDate', after: 'method' }],
   })
   const billGridCols = useMemo(
     () => billPrefs.columns.map((k) => billCols.find((c) => c.key === k)).filter((c): c is DenseColumn<VendorPayable> => c != null),
