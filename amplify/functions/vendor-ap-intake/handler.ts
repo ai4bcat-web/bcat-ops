@@ -20,6 +20,7 @@ import { HeadObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { extractPayload } from './extractPayload'
+import { isOwnPaymentNotice } from './ownNotice'
 
 const MAX_BODY_BYTES = 1 * 1024 * 1024
 const MAX_EMAIL_BODY_LENGTH = 50_000
@@ -306,6 +307,11 @@ async function rowExists(dynamo: DynamoDBClient, rowId: string): Promise<boolean
 async function handlePrepare(payload: PreparePayload, dynamo: DynamoDBClient, s3: S3Client) {
   const rowId = `email:${payload.messageId}`
 
+  if (isOwnPaymentNotice(payload.fromEmail, payload.subject, payload.emailBody)) {
+    console.log('[vendor-ap-intake] ignoring our own remittance/payment notice', { rowId })
+    return respond(200, { ok: true, duplicate: true, ignored: 'own-payment-notice', rowId })
+  }
+
   if (await rowExists(dynamo, rowId)) {
     console.log('[vendor-ap-intake] prepare duplicate, skipping', { rowId })
     return respond(200, { ok: true, duplicate: true, rowId })
@@ -334,6 +340,10 @@ async function handlePrepare(payload: PreparePayload, dynamo: DynamoDBClient, s3
 
 async function handleCommit(payload: CommitPayload, dynamo: DynamoDBClient, s3: S3Client) {
   const rowId = `email:${payload.messageId}`
+
+  if (isOwnPaymentNotice(payload.fromEmail, payload.subject, payload.emailBody)) {
+    return respond(200, { ok: true, duplicate: true, ignored: 'own-payment-notice', rowId })
+  }
 
   if (await rowExists(dynamo, rowId)) {
     console.log('[vendor-ap-intake] commit duplicate, skipping', { rowId })

@@ -97,6 +97,8 @@ export interface VendorProfile {
   /** Where the payment notice goes when a bill paid to this name is paid (comma-separated addresses). */
   remitEmail?: string | null
   remitAddress?: string | null
+  /** Our account number with this vendor; printed on the remittance and payment e-mails. */
+  accountNumber?: string | null
   notes?: string | null
   archivedAt?: string | null
   createdAt: string

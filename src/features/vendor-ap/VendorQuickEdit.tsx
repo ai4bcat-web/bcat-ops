@@ -20,7 +20,7 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, remitOf, o
   onSaveRemit: (payee: string, remit: { remitEmail: string | null; remitAddress: string | null }) => Promise<void>
   /** Other ways the same vendor is written on bills (different from the name shown here). */
   spellings: readonly string[]
-  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null; isMaintenance: boolean }) => Promise<void>
+  onSave: (patch: { paymentMethod: VendorPayMethod | null; payableTo: string | null; paidBy: string | null; isMaintenance: boolean; accountNumber: string | null }) => Promise<void>
   /** Make every spelling this one vendor; resolves with how many bills were renamed. */
   onMerge: () => Promise<number>
   onOpenProfile: () => void
@@ -29,12 +29,13 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, remitOf, o
   const [payTo, setPayTo] = useState(profile?.payableTo ?? '')
   const [paidBy, setPaidBy] = useState(profile?.paidBy ?? '')
   const [maint, setMaint] = useState(profile?.isMaintenance ?? false)
+  const [account, setAccount] = useState(profile?.accountNumber ?? '')
   const [newPayee, setNewPayee] = useState(false)
   const [saving, setSaving] = useState(false)
   const [merging, setMerging] = useState(false)
   const name = profile?.name ?? vendor
   const payeeOptions = [...new Set([...payees, ...(profile?.payableTo ? [profile.payableTo] : [])])].filter((n) => n !== name).sort((a, b) => a.localeCompare(b))
-  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '') || maint !== (profile?.isMaintenance ?? false)
+  const dirty = method !== (profile?.paymentMethod ?? '') || payTo.trim() !== (profile?.payableTo ?? '') || paidBy !== (profile?.paidBy ?? '') || maint !== (profile?.isMaintenance ?? false) || account.trim() !== (profile?.accountNumber ?? '')
   const payeeName = payTo.trim() || name
   const savedRemit = remitOf(payeeName)
   const [remitEmail, setRemitEmail] = useState(savedRemit.email)
@@ -58,7 +59,7 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, remitOf, o
   const save = async () => {
     setSaving(true)
     try {
-      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null, paidBy: paidBy || null, isMaintenance: maint })
+      await onSave({ paymentMethod: method || null, payableTo: payTo.trim() || null, paidBy: paidBy || null, isMaintenance: maint, accountNumber: account.trim() || null })
       toast.success(`${name}: payment details saved for every bill from this vendor`)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the vendor')
@@ -94,6 +95,9 @@ export function VendorQuickEdit({ vendor, profile, spellings, payees, remitOf, o
             <option value="BCAT">BCAT</option>
             {paidBy && paidBy !== 'Ivan' && paidBy !== 'BCAT' && <option value={paidBy}>{paidBy}</option>}
           </TmsSelect>
+        </TmsField>
+        <TmsField label="Our account #" hint="Printed on the remittance and payment e-mails.">
+          <TmsInput aria-label="Our account number" value={account} placeholder="Account number with this vendor" onChange={(e) => setAccount(e.target.value)} />
         </TmsField>
         <TmsField label="Pay to" hint="Only when payments are made out to someone else.">
           {newPayee ? (

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { paymentConfirmationEmail } from './paymentConfirmation'
+import { paymentConfirmationEmail, remittanceEmail } from './paymentConfirmation'
 
 describe('paymentConfirmationEmail', () => {
   it('states invoice, amount, method, date and reference', () => {
@@ -30,5 +30,12 @@ describe('remittanceEmail', () => {
     expect(r.text).toContain('Invoice 60071605 (Vanguard Truck Leasing): $1,014.70')
     expect(r.text).toContain('Total: $1,619.83')
     expect(r.text).toContain('Reference: R1')
+  })
+
+  it('prints our account number on the remittance and the payment notice', () => {
+    const r = remittanceEmail({ payee: 'Interstate Billing Service 883567', lines: [{ vendor: 'Vanguard Truck Leasing', invoiceNumber: '60070683', amountCents: 22332, accountNumber: '883567' }], paymentMethod: 'ACH', paymentDate: '2026-12-11', paymentReference: null, payer: 'BCAT Corp' })
+    expect(r.text).toContain('Invoice 60070683 (Vanguard Truck Leasing) · Account # 883567: $223.32')
+    const c = paymentConfirmationEmail({ vendor: 'Vanguard', invoiceNumber: '1', amountCents: 100, paymentMethod: 'ACH', paymentDate: '2026-12-11', paymentReference: null, payer: 'BCAT Corp', accountNumber: '883567' })
+    expect(c.text).toContain('Account #: 883567')
   })
 })

@@ -1238,6 +1238,11 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
             ) : (
               <span style={{ fontWeight: 600 }}>—</span>
             )}
+            {item.vendor && isMaintenanceBill(item) ? (
+              <span style={{ marginLeft: 6 }} title="Maintenance vendor: the full invoice is in Fleet > Invoices for Jason to allocate to a truck or trailer" data-testid="maintenance-pill">
+                <TmsBadge tone="blue"><Wrench size={11} /> Maintenance</TmsBadge>
+              </span>
+            ) : null}
             {item.vendor && needsReview(item) ? (
               <span style={{ marginLeft: 6 }} title="Open the bill to find these on the invoice"><TmsBadge tone="orange">Missing {missingLabels(missingFields(item)).join(', ')}</TmsBadge></span>
             ) : null}

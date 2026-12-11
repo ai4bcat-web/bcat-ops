@@ -926,8 +926,10 @@ async function sendRemittanceAction(input: Record<string, unknown>): Promise<{ s
   }
   const first = items[0]
   const payee = typeof input.payee === 'string' && input.payee.trim() ? input.payee.trim() : (first.vendor ?? 'there')
+  const live = await loadLiveProfiles().catch(() => [])
+  const accounts = await Promise.all(items.map((i) => remitInfoFor(i.vendor, live).then((r) => r.accountNumber)))
   const { subject, text } = remittanceEmail({
-    payee, lines: items.map((i) => ({ vendor: i.vendor, invoiceNumber: i.invoiceNumber, amountCents: i.amount })),
+    payee, lines: items.map((i, n) => ({ vendor: i.vendor, invoiceNumber: i.invoiceNumber, amountCents: i.amount, accountNumber: accounts[n] })),
     paymentMethod: first.paymentMethod!, paymentDate: first.paymentDate!, paymentReference: first.paymentReference, payer: PAYER_NAME,
   })
   await ses.send(new SendEmailCommand({
@@ -959,32 +961,39 @@ async function sendRemittanceAction(input: Record<string, unknown>): Promise<{ s
  * The remittance addresses for a vendor's bill (Ryne 2026-12-10): the pay-to's own profile when the vendor is paid to someone else,
  * else the vendor's profile. Empty when none is set. Never fatal.
  */
-async function remitEmailsFor(vendor: string | null | undefined): Promise<string[]> {
-  if (!PROFILE_TABLE_NAME || !vendor) return []
+async function loadLiveProfiles(): Promise<Array<Record<string, unknown>>> {
+  if (!PROFILE_TABLE_NAME) return []
+  const rows: Array<Record<string, unknown>> = []
+  let start: Record<string, AttributeValue> | undefined
+  do {
+    const page = await dynamo.send(new ScanCommand({ TableName: PROFILE_TABLE_NAME, ExclusiveStartKey: start }))
+    rows.push(...(page.Items ?? []).map((i) => unmarshall(i)))
+    start = page.LastEvaluatedKey
+  } while (start)
+  return rows.filter((r) => !r.archivedAt)
+}
+
+/** The remittance addresses and our account number for a vendor's bill (the account is the vendor's own, else its pay-to's). Never fatal. */
+async function remitInfoFor(vendor: string | null | undefined, preloaded?: Array<Record<string, unknown>>): Promise<{ emails: string[]; accountNumber: string | null }> {
+  if (!PROFILE_TABLE_NAME || !vendor) return { emails: [], accountNumber: null }
   const key = (n: string | null | undefined) => String(n ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   try {
-    const rows: Array<Record<string, unknown>> = []
-    let start: Record<string, AttributeValue> | undefined
-    do {
-      const page = await dynamo.send(new ScanCommand({ TableName: PROFILE_TABLE_NAME, ExclusiveStartKey: start }))
-      rows.push(...(page.Items ?? []).map((i) => unmarshall(i)))
-      start = page.LastEvaluatedKey
-    } while (start)
-    const live = rows.filter((r) => !r.archivedAt)
+    const live = preloaded ?? await loadLiveProfiles()
     const find = (name: string) => live.find((r) => r.nameKey === key(name) || ((r.aliases as string[] | undefined) ?? []).some((a) => key(a) === key(name)))
     const own = find(vendor)
     const payee = typeof own?.payableTo === 'string' && own.payableTo.trim() ? find(own.payableTo) : null
     const raw = String(payee?.remitEmail ?? own?.remitEmail ?? '')
-    return raw.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => looksLikeEmail(e))
+    const acct = String(own?.accountNumber ?? payee?.accountNumber ?? '').trim()
+    return { emails: raw.split(/[,;\s]+/).map((e) => e.trim()).filter((e) => looksLikeEmail(e)), accountNumber: acct || null }
   } catch (err) {
-    console.warn('[vendor-ap-actions] could not read the remittance address', String(err))
-    return []
+    console.warn('[vendor-ap-actions] could not read the remittance details', String(err))
+    return { emails: [], accountNumber: null }
   }
 }
 
 async function sendPaymentConfirmation(item: VendorPayable, input: Record<string, unknown>): Promise<VendorPayable | null> {
   if (input.notifyVendor === false || !FROM_ADDRESS) return null
-  const remit = await remitEmailsFor(item.vendor)
+  const { emails: remit, accountNumber } = await remitInfoFor(item.vendor)
   const fallback = looksLikeEmail(item.vendorEmail) ? item.vendorEmail.trim() : looksLikeEmail(item.fromEmail) ? item.fromEmail.trim() : null
   // A pay-to with a remittance address gets the notice there; otherwise it goes to the vendor as before.
   const recipients = remit.length > 0 ? remit : fallback ? [fallback] : []
@@ -992,7 +1001,7 @@ async function sendPaymentConfirmation(item: VendorPayable, input: Record<string
   if (recipients.length === 0 || !item.paymentMethod || !item.paymentDate) return null
   const { subject, text } = paymentConfirmationEmail({
     vendor: item.vendor, invoiceNumber: item.invoiceNumber, amountCents: item.amount,
-    paymentMethod: item.paymentMethod, paymentDate: item.paymentDate, paymentReference: item.paymentReference, payer: PAYER_NAME,
+    paymentMethod: item.paymentMethod, paymentDate: item.paymentDate, paymentReference: item.paymentReference, payer: PAYER_NAME, accountNumber,
   })
   try {
     await ses.send(new SendEmailCommand({
