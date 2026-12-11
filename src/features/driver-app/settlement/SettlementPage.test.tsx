@@ -126,6 +126,13 @@ describe('SettlementPage', () => {
     expect(driverApiMocks.fetchSettlement).toHaveBeenCalledWith('2026-09-27')
   })
 
+  it('shows the Friday the selected week lands in the bank', async () => {
+    render(<MemoryRouter><SettlementPage /></MemoryRouter>)
+    const line = await screen.findByTestId('expected-pay-date', {}, { timeout: 5000 })
+    expect(line).toHaveTextContent('Fri Oct 16')
+    expect(line).toHaveTextContent('paid Wed Oct 14')
+  })
+
   it('shows an empty state when the selected week has no trips', async () => {
     driverApiMocks.fetchSettlement.mockResolvedValue({
       ...baseSettlement,
