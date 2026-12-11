@@ -4053,6 +4053,8 @@ const schema = a.schema(stageTypes({
       // Remittance: where the payment notice goes when a bill that is paid to this name is paid (a pay-to has its own).
       remitEmail:     a.string(),            // one or more addresses, comma-separated
       remitAddress:   a.string(),
+      // Our account number with this vendor; printed on the remittance and payment e-mails.
+      accountNumber:  a.string(),
       notes:          a.string(),
       archivedAt:     a.datetime(),
     })

@@ -15,7 +15,7 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'ACH' } })
     fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: 'Interstate Billing Services, Inc.' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Services, Inc.', paidBy: null, isMaintenance: false }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'ACH', payableTo: 'Interstate Billing Services, Inc.', paidBy: null, isMaintenance: false, accountNumber: null }))
   })
 
   it('offers card-over-the-phone and saves who pays (Ivan or BCAT)', async () => {
@@ -24,7 +24,7 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('How they get paid'), { target: { value: 'CREDIT_CARD_PHONE' } })
     fireEvent.change(screen.getByLabelText('Paid from'), { target: { value: 'Ivan' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan', isMaintenance: false }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: 'CREDIT_CARD_PHONE', payableTo: null, paidBy: 'Ivan', isMaintenance: false, accountNumber: null }))
   })
 
   it('adds a new pay-to by typing it', async () => {
@@ -33,7 +33,7 @@ describe('VendorQuickEdit', () => {
     fireEvent.change(screen.getByLabelText('Pay to'), { target: { value: '__new__' } })
     fireEvent.change(screen.getByLabelText('New pay to'), { target: { value: 'Acme Billing' } })
     fireEvent.click(screen.getByTestId('vendor-quick-save'))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: null, payableTo: 'Acme Billing', paidBy: null, isMaintenance: false }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ paymentMethod: null, payableTo: 'Acme Billing', paidBy: null, isMaintenance: false, accountNumber: null }))
   })
 
   it('tags the vendor as a maintenance vendor so its invoices go to Jason', async () => {
@@ -69,5 +69,13 @@ describe('groupByVendor with one vendor name', () => {
     const rows = groupByVendor([bill('a', 'Vanguard'), bill('b', 'Vanguard Truck Leasing (Interstate Billing Services, Inc.)'), bill('c', 'Lyons Truck Parts')], '2026-12-10', (v) => (v?.toLowerCase().startsWith('vanguard') ? 'Vanguard Truck Leasing' : undefined))
     expect(rows.map((r) => r.vendor).sort()).toEqual(['Lyons Truck Parts', 'Vanguard Truck Leasing'])
     expect(rows.find((r) => r.vendor === 'Vanguard Truck Leasing')?.openCount).toBe(2)
+  })
+
+  it('saves our account number with the vendor', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    render(<VendorQuickEdit vendor="Vanguard" profile={profile} spellings={[]} payees={[]} remitOf={() => ({ email: '', address: '' })} onSaveRemit={vi.fn()} onSave={onSave} onMerge={vi.fn()} onOpenProfile={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Our account number'), { target: { value: '883567' } })
+    fireEvent.click(screen.getByTestId('vendor-quick-save'))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ accountNumber: '883567' })))
   })
 })
