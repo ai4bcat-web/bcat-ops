@@ -1190,6 +1190,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     { key: 'payTo', header: 'Pay to', group: 'Bill', text: (i) => findVendorProfile(vendorProfiles.profiles, i.vendor)?.payableTo || '—' },
     { key: 'vendorPay', header: 'How vendor is paid', group: 'Bill', text: (i) => { const m = findVendorProfile(vendorProfiles.profiles, i.vendor)?.paymentMethod; return m ? VENDOR_PAY_METHOD_LABEL[m] : '—' }, filter: 'multi' },
     { key: 'paidFrom', header: 'Paid from', group: 'Bill', text: (i) => findVendorProfile(vendorProfiles.profiles, i.vendor)?.paidBy || '—', filter: 'multi' },
+    { key: 'remitEmail', header: 'Remittance e-mail', group: 'Bill', text: (i) => remitEmailFor(i.vendor) || '—', filter: 'multi', extraPx: 40 },
     { key: 'maint', header: 'Maintenance vendor', group: 'Bill', text: (i) => (isMaintenanceBill(i) ? 'Maintenance' : '—'), filter: 'multi', extraPx: 40 },
     {
       key: 'received', header: 'Received', group: 'Bill', text: (i) => relativeReceived(i.receivedAt),
@@ -1207,10 +1208,10 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
       sortValue: (i) => i.paidAt ?? i.paymentDate ?? null, filter: 'date', dateOf: (i) => i.paidAt ?? i.paymentDate ?? null,
     },
     { key: 'actions', header: 'Actions', group: 'Payment', text: () => '', fixed: true, filter: false, sortable: false, width: 290 },
-  ], [duplicates, today, isMaintenanceBill, vendorName, vendorProfiles.profiles])
+  ], [duplicates, today, isMaintenanceBill, vendorName, vendorProfiles.profiles, remitEmailFor])
   const billPrefs = useDenseGridPrefs({
     gridId: 'vendor-ap', email: user?.email, defaultColumns: billCols.map((c) => c.key), validKeys: billCols.map((c) => c.key), defaultSort: null,
-    introduce: [{ key: 'payTo', after: 'source' }, { key: 'vendorPay', after: 'payTo' }, { key: 'paidFrom', after: 'vendorPay' }, { key: 'paidDate', after: 'method' }],
+    introduce: [{ key: 'payTo', after: 'source' }, { key: 'vendorPay', after: 'payTo' }, { key: 'paidFrom', after: 'vendorPay' }, { key: 'paidDate', after: 'method' }, { key: 'remitEmail', after: 'paidFrom' }],
   })
   const billGridCols = useMemo(
     () => billPrefs.columns.map((k) => billCols.find((c) => c.key === k)).filter((c): c is DenseColumn<VendorPayable> => c != null),
