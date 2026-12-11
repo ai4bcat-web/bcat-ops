@@ -8,7 +8,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The driver PWA (name, scope and start_url /driver) must not be what the office site installs as:
+         Add to Home Screen on ops.bcatcorp.com used to save "BCAT Driver". Office pages get the staff
+         manifest; only /driver pages get the driver one. -->
+    <link rel="manifest" href="/staff.webmanifest" id="app-manifest" />
+    <script>if(/^\/driver(\/|$)/.test(location.pathname))document.getElementById('app-manifest').href='/manifest.webmanifest'</script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />

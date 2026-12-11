@@ -1,4 +1,5 @@
 import path from 'path'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
@@ -135,6 +136,19 @@ export default defineConfig({
       },
       devOptions: { enabled: false },
     }),
+    // VitePWA appends its own driver manifest link to every page; index.html already picks the staff
+    // or driver manifest by path, so drop the appended duplicate.
+    {
+      name: 'single-manifest-link',
+      apply: 'build' as const,
+      enforce: 'post' as const,
+      // VitePWA writes its tag into the emitted page, so strip it from the finished file.
+      closeBundle() {
+        const f = path.resolve(__dirname, 'dist/index.html')
+        if (!existsSync(f)) return
+        writeFileSync(f, readFileSync(f, 'utf8').replace('<link rel="manifest" href="/manifest.webmanifest">', ''))
+      },
+    },
   ],
   resolve: {
     alias: { '@': path.resolve(__dirname, './src') },
