@@ -18,6 +18,7 @@ import {
 import { StatementCard } from './StatementCard'
 import { UnattachedPods } from '../UnattachedPods'
 import { sundayOf, weekLabel } from '@/features/driver-pay/week'
+import { arrivalDayLabel, payDayLabel } from '@/lib/payrollCadence'
 
 export function SettlementPage() {
   const navigate = useNavigate()
@@ -168,11 +169,18 @@ export function SettlementPage() {
                 <SelectItem key={w.weekStart} value={w.weekStart} className="text-base">
                   {weekLabel(w.weekStart)}
                   {w.weekStart === currentWeekStart ? ' · This week' : ''} ·{' '}
-                  {w.tripCount} trip{w.tripCount === 1 ? '' : 's'}
+                  {w.tripCount} trip{w.tripCount === 1 ? '' : 's'} · Pays {arrivalDayLabel(w.weekStart)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+
+          {selected && (
+            <p className="mt-2 text-sm text-foreground" data-testid="expected-pay-date">
+              Expected in your account <strong>{arrivalDayLabel(selected)}</strong>
+              <span className="text-muted-foreground"> (paid {payDayLabel(selected)})</span>
+            </p>
+          )}
 
           {/* A past statement is already paid, so say so plainly — a driver must never
               mistake last week's settled check for what they are earning now. */}

@@ -60,3 +60,8 @@ export function weekPayDates(weekStart: string): WeekPayDates {
   const label = `Payroll runs every Wednesday · This week is paid ${dayLabel(payDate)} · Arrives in account ${dayLabel(arrivalDate)}`
   return { weekStart, weekEnd, payDate, arrivalDate, label }
 }
+
+/** "Fri Dec 25": the day a settlement week's money lands in the bank, for the driver app. */
+export const arrivalDayLabel = (weekStart: string): string => dayLabel(weekPayDates(weekStart).arrivalDate)
+/** "Wed Dec 23": the day that week is paid out. */
+export const payDayLabel = (weekStart: string): string => dayLabel(weekPayDates(weekStart).payDate)
