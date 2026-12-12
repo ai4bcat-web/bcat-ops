@@ -33,6 +33,7 @@ import type { CardProps } from './cardRegistry'
 import { GenerateRow } from './GenerateRow'
 import { releaseDocItems } from './releaseDocs'
 import { LoadRequiredDocs } from './LoadRequiredDocs'
+import { DocumentsWaiver } from './DocumentsWaiver'
 import './trackDocsCards.css'
 
 type Tab = 'public' | 'private'
@@ -492,6 +493,7 @@ function DocumentsCardImpl({ values, ctx, documentApi = liveDocumentApi }: CardP
         disabled={disabled}
         refreshBundle={ctx.refreshBundle}
       />
+      <DocumentsWaiver bundle={saved ? ctx.bundle : null} disabled={disabled} refreshBundle={ctx.refreshBundle} />
       <div className="tms-card-req" data-testid="card-documents-checklist">
         <div className="tms-card-req-title">Required for release</div>
         <ul className="tms-card-docs-checklist">

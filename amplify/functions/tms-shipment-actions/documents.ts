@@ -931,6 +931,54 @@ export async function setLoadRequiredDocs(deps: DocumentDeps, input: Row, caller
   return { bundle: await readBundle(deps.store, shipmentId) }
 }
 
+// ── SET_DOCUMENTS_WAIVED ─────────────────────────────────────────────────────
+
+/**
+ * Ryne 2026-12-12: some loads need no paperwork to be billed. An admin waives the documents of ONE shipment: the release
+ * gate stops asking for them (`documentsWaived`), so it can go to Load Review and on to accounting. Only the document
+ * check is dropped. Needs a note, is audited with who and why, and is refused once the order is released or when the
+ * customer is factored (OTR will not buy an invoice without the POD and rate confirmation). `waived: false` undoes it.
+ */
+export async function setDocumentsWaived(deps: DocumentDeps, input: Row, caller: Caller): Promise<Row> {
+  if (!caller.isAdmin) throw new Error("Forbidden: only an admin can waive a load's documents")
+  const shipmentId = assertString(input.shipmentId, 'shipmentId')
+  const waive = input.waived === true
+  const bundle = await liveBundle(deps, shipmentId)
+  const shipment = bundle.shipment
+  const already = typeof shipment.docsWaivedAt === 'string' && shipment.docsWaivedAt !== ''
+  if (waive === already) return { bundle, unchanged: true }
+
+  const now = nowIso()
+  const nextVersion = (numberOrNull(shipment.version) ?? 1) + 1
+  if (!waive) {
+    await transact(
+      deps.store.db,
+      [updateItemTx(deps.store.tables.shipment, shipmentId, { updatedBy: caller.email, updatedAt: now, version: nextVersion }, null, { remove: ['docsWaivedAt', 'docsWaivedBy', 'docsWaivedNote'] })],
+      'documents waiver',
+    )
+    await deps.writeAudit('SHIPMENT', shipmentId, 'SET_DOCUMENTS_WAIVED', caller, { waived: false, previousNote: shipment.docsWaivedNote ?? null })
+    return { bundle: await readBundle(deps.store, shipmentId) }
+  }
+
+  const note = optionalString(input.note, 300)
+  if (!note || note.length < 3) throw new Error('Say why the documents are not needed (a few words) before waiving them')
+  const order = bundle.orders[0]
+  if (order && order.arStatus !== 'DOCS_NEEDED') throw new Error(`That order is already ${String(order.arStatus ?? 'unset')}: its documents can no longer be waived`)
+  const customerId = String(order?.customerId ?? '')
+  const customer = customerId && deps.customerTable ? await getById(deps.store.db, deps.customerTable, customerId) : null
+  const revDivision = typeof shipment.revDivision === 'string' ? shipment.revDivision : null
+  if (customerFactorsForOtr(customer as { billingMethod?: string | null; factored?: boolean | null } | null, revDivision)) {
+    throw new Error('This customer is factored through OTR, which will not buy an invoice without the POD and rate confirmation. Their documents cannot be waived.')
+  }
+  await transact(
+    deps.store.db,
+    [updateItemTx(deps.store.tables.shipment, shipmentId, { docsWaivedAt: now, docsWaivedBy: caller.email, docsWaivedNote: note, updatedBy: caller.email, updatedAt: now, version: nextVersion }, null)],
+    'documents waiver',
+  )
+  await deps.writeAudit('SHIPMENT', shipmentId, 'SET_DOCUMENTS_WAIVED', caller, { waived: true, note })
+  return { bundle: await readBundle(deps.store, shipmentId) }
+}
+
 // ── SET_LOAD_PAID_DIRECT ─────────────────────────────────────────────────────
 
 /**
@@ -1617,6 +1665,13 @@ function assetLoadOf(bundle: Bundle): boolean {
 }
 
 /** The review extras, typed from the raw rows. Imported history is exempt inside the lib. */
+/** An admin waived this load's documents and the customer is not factored (a factored customer's POD is never waived). */
+function documentsWaivedOn(shipment: Row, customer: Row | null): boolean {
+  if (typeof shipment.docsWaivedAt !== 'string' || shipment.docsWaivedAt === '') return false
+  const revDivision = typeof shipment.revDivision === 'string' ? shipment.revDivision : null
+  return !customerFactorsForOtr(customer as { billingMethod?: string | null; factored?: boolean | null } | null, revDivision)
+}
+
 function reviewExtras(bundle: Bundle, order: Row, customer: Row | null, settings: Row | null, gateOwnsPod = true): LoadReviewReason[] {
   // Car shipping keeps only its nine requirements (and OTR's set when the customer factors): carShippingReasons.
   return carShippingReasons([
@@ -1628,7 +1683,7 @@ function reviewExtras(bundle: Bundle, order: Row, customer: Row | null, settings
       },
       facts: reviewFacts(bundle, order),
       // The release gate already refuses on a missing POD (with its own sentence); a push has no gate.
-      requirements: reviewRequirementsFor(customer, settings, bundle.shipment).filter((key) => !gateOwnsPod || key !== 'podReceived'),
+      requirements: reviewRequirementsFor(customer, settings, bundle.shipment).filter((key) => key !== 'podReceived' || !(gateOwnsPod || documentsWaivedOn(bundle.shipment, customer))),
     }),
     ...factorAndCustomerReasons(bundle, order, customer),
   ], {

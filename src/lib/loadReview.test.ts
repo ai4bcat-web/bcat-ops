@@ -235,6 +235,17 @@ describe('evaluateLoadReview — cached row verdict', () => {
     expect(verdict.checks.charges.reasons.map((r) => r.message)).toEqual(['No customer charges', 'No expense entered', 'Profit not available (needs revenue and expense)'])
   })
 
+  it('passes Documents when an admin waived them, even with documents missing or unchecked', () => {
+    const waived = '2026-12-12T15:00:00Z'
+    expect(evaluateLoadReview({ row: delivered({ docsMissing: ['POD', 'RATE_CON'], docsWaivedAt: waived }) }).checks.documents.ok).toBe(true)
+    expect(evaluateLoadReview({ row: delivered({ docsMissing: null, docsWaivedAt: waived }) }).checks.documents.ok).toBe(true)
+  })
+
+  it('never honours the waiver for a customer we factor', () => {
+    const row = delivered({ docsMissing: ['POD'], docsWaivedAt: '2026-12-12T15:00:00Z', customerFactors: true })
+    expect(evaluateLoadReview({ row }).checks.documents.ok).toBe(false)
+  })
+
   it('fails Documents when docs have not been checked', () => {
     const verdict = evaluateLoadReview({ row: delivered({ docsMissing: null }) })
     expect(verdict.checks.documents.ok).toBe(false)

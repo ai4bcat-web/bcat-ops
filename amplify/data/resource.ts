@@ -2105,6 +2105,10 @@ const schema = a.schema(stageTypes({
       loadReviewHeldAt: a.datetime(),
       loadReviewHeldBy: a.string(),
       loadReviewHeldNote: a.string(),
+      // Ryne 2026-12-12: an admin waived this load's documents (POD / rate confirmation). Written only by SET_DOCUMENTS_WAIVED.
+      docsWaivedAt: a.datetime(),
+      docsWaivedBy: a.string(),
+      docsWaivedNote: a.string(),
       // Aljex codes kept verbatim so Settings > Users (AljexCodeMap) can map them to people
       // later without a re-import. `salesRepId` stays null until a mapping is applied.
       salesRepCode:    a.string(),

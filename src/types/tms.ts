@@ -1884,6 +1884,10 @@ export interface ShipmentRecord {
   loadReviewHeldAt?: string | null
   loadReviewHeldBy?: string | null
   loadReviewHeldNote?: string | null
+  /** An admin waived this load's documents so it can go to Load Review and accounting without them (SET_DOCUMENTS_WAIVED). */
+  docsWaivedAt?: string | null
+  docsWaivedBy?: string | null
+  docsWaivedNote?: string | null
   /**
    * Aljex codes stored verbatim by the import so Settings > Users can map them to people later
    * (`AljexCodeMap`). `salesRepId` stays null until a mapping is applied.

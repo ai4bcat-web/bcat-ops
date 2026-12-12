@@ -251,6 +251,8 @@ export async function loadReleaseGateInput(
     accessorialFlags,
     // One rule for every load: car shipping needs none unless the customer factors (OTR), see rateConRequired.
     customerFactors: loadFactors,
+    // An admin's waiver of this load's documents; a factored customer's never counts (OTR needs the POD and rate confirmation).
+    documentsWaived: typeof shipment.docsWaivedAt === 'string' && shipment.docsWaivedAt !== '' && !loadFactors,
     rateConRequired: rateConRequired({
       asset: ownFleet,
       carShipper: isCarShipperLoad(shipment as { revDivision?: string | null }),
