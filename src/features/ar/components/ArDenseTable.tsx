@@ -62,8 +62,10 @@ export interface ArGrid<T> {
   }
 }
 
-export function ArDenseTable<T>({ grid, pageFilters }: {
+export function ArDenseTable<T>({ grid, pageFilters, sortRequest }: {
   grid: ArGrid<T>
+  /** Sort the grid by a column when this changes (the Late card asks for Days past due, most late first). `nonce` makes a repeat click count. */
+  sortRequest?: { key: string; dir: 'asc' | 'desc'; nonce: number } | null
   /** Filters the page holds outside the grid (customer, division, due); Clear filters clears them too. */
   pageFilters?: { count: number; onClear: () => void }
 }) {
@@ -91,6 +93,11 @@ export function ArDenseTable<T>({ grid, pageFilters }: {
     defaultSort: null,
     introduce: introduceColumns,
   })
+  const { setSort } = prefs
+  useEffect(() => {
+    if (sortRequest) setSort({ key: sortRequest.key, dir: sortRequest.dir })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new request re-sorts
+  }, [sortRequest?.nonce])
   const setFilter = useCallback((key: string, next: DenseColumnFilter | null) => {
     setFilters((prev) => {
       const copy = { ...prev }

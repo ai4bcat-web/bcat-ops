@@ -7,12 +7,14 @@ import { PAY_WINDOW_DAYS, type ArSummary } from './arSummary'
 
 const invoices = (n: number) => `${n} ${n === 1 ? 'invoice' : 'invoices'}`
 
-export function ArSummaryStrip({ summary, division, onDivision, onCollected }: {
+export function ArSummaryStrip({ summary, division, onDivision, onCollected, onLate }: {
   summary: ArSummary
   division: string | null
   onDivision: (key: string | null) => void
   /** "Collected this week / month" open Payments Received on that period (there is no Paid tab). */
   onCollected?: (period: 'week' | 'month') => void
+  /** "Late" opens the Invoiced tab on the past-due invoices, most late first. */
+  onLate?: () => void
 }) {
   const days = (d: number | null) => (d == null ? null : `${d} d`)
   const openCents = summary.byDivision.reduce((n, s) => n + s.cents, 0)
@@ -30,7 +32,7 @@ export function ArSummaryStrip({ summary, division, onDivision, onCollected }: {
             value: formatCents(summary.factored[b].cents), sub: invoices(summary.factored[b].count),
           })),
           { key: 'shippers', label: 'Pending with shippers', value: formatCents(summary.pendingShippersCents), sub: invoices(summary.pendingShippersCount) },
-          { key: 'late', label: 'Late', value: formatCents(summary.lateCents), sub: invoices(summary.lateCount), tone: summary.lateCents > 0 ? 'bad' : 'default' },
+          { key: 'late', label: 'Late', value: formatCents(summary.lateCents), sub: invoices(summary.lateCount), tone: summary.lateCents > 0 ? 'bad' : 'default', title: 'Open invoices past their due date. Click to list them, most days past due first.', onClick: onLate },
           { key: 'week', label: 'Collected this week', value: formatCents(summary.collectedWeekCents), sub: invoices(summary.collectedWeekCount), title: 'Invoices paid in full this week, by paid date. Opens Payments Received.', onClick: onCollected ? () => onCollected('week') : undefined },
           { key: 'month', label: 'Collected this month', value: formatCents(summary.collectedMonthCents), sub: invoices(summary.collectedMonthCount), title: 'Invoices paid in full this month, by paid date. Opens Payments Received.', onClick: onCollected ? () => onCollected('month') : undefined },
           { key: 'otr-days', label: 'Days to pay · OTR', value: days(summary.otrDaysToPay), sub: `last ${PAY_WINDOW_DAYS} d`, title: `Submitted → funded, last ${PAY_WINDOW_DAYS} days` },
