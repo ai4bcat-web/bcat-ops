@@ -15,6 +15,7 @@ import { toast } from 'sonner'
 import { TmsAlert, TmsBadge, TmsButton } from '@/features/tms/kit'
 import { DocumentPreview } from '@/features/documents/DocumentPreview'
 import { UploadDocumentDialog } from '@/features/shipments/components/UploadDocumentDialog'
+import { DocumentsWaiver } from '@/features/shipments/form/cards/DocumentsWaiver'
 import { useDirectory } from '@/hooks/useDirectory'
 import { useShipmentDocuments } from '@/hooks/useShipmentDocuments'
 import { getRateConfirmUrl, getShipmentBundle, getShipmentDocumentUrl, getTmsSettings, voidDocument } from '@/lib/apiClient'
@@ -197,6 +198,12 @@ export function LoadReviewDocuments({ shipmentId, readOnly = false, disabled = f
       {!readOnly && (
         <TmsButton size="sm" disabled={disabled} onClick={() => setDialog({})}><Plus size={13} className="mr-1" />Upload another document</TmsButton>
       )}
+      {/* Admins only (the control hides itself for anyone else): let this load through without its documents. */}
+      <DocumentsWaiver
+        bundle={bundle}
+        disabled={disabled}
+        refreshBundle={async () => { setBundle(await getShipmentBundle(shipmentId)); await onChanged() }}
+      />
 
       {dialog && (
         <UploadDocumentDialog

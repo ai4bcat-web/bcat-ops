@@ -4,12 +4,13 @@
  * required and the waiver is recorded with the admin's name; everyone sees the banner, only an admin can set or lift it.
  * A customer we factor cannot be waived (the server refuses: OTR will not buy an invoice without them).
  */
-import { useContext, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { TmsButton } from '@/features/tms/kit'
-import { AuthContext } from '@/hooks/useAuth'
+import { useAuthUser } from '@/hooks/useAuth'
 import { setDocumentsWaived } from '@/lib/apiClient'
 import { formatBoardDateTime } from '@/lib/date'
+import { OWNER_EMAIL } from '@/lib/crm/visibility'
 import type { ShipmentBundle } from '@/types/tms'
 
 interface Props {
@@ -19,12 +20,12 @@ interface Props {
 }
 
 export function DocumentsWaiver({ bundle, disabled, refreshBundle }: Props) {
-  const auth = useContext(AuthContext)
-  const canWaive = Boolean(auth?.isAdmin || auth?.isOwner)
+  const authUser = useAuthUser()
+  const canWaive = (authUser?.email ?? '').toLowerCase() === OWNER_EMAIL || (authUser?.groups ?? []).includes('ADMIN')
   const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
-  if (!bundle) return null
+  if (!bundle?.shipment) return null
   const shipment = bundle.shipment
   const waivedAt = shipment.docsWaivedAt ?? null
   const released = (bundle.orders ?? []).some((o) => o.arStatus != null && o.arStatus !== 'DOCS_NEEDED')
