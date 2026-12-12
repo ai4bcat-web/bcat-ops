@@ -75,3 +75,12 @@ describe('ArSummaryStrip list cards', () => {
     expect(onDivision).toHaveBeenCalledWith(null)
   })
 })
+
+describe('ArSummaryStrip Late card', () => {
+  it('opens the late invoices when clicked', () => {
+    const onLate = vi.fn()
+    render(<div className="tms-shell"><ArSummaryStrip summary={summary([slice({ cents: 1000_00 })])} division={null} onDivision={vi.fn()} onLate={onLate} /></div>)
+    fireEvent.click(screen.getByRole('button', { name: /Late/ }))
+    expect(onLate).toHaveBeenCalledTimes(1)
+  })
+})

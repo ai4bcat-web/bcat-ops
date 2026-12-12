@@ -236,6 +236,8 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
 
   const { customers, refresh: refreshDirectory } = useDirectory({ locations: false })
   const [selected, setSelected] = useState<string[]>([])
+  /** The Late card: show the late invoices, most days past due first. */
+  const [sortRequest, setSortRequest] = useState<{ key: string; dir: 'asc' | 'desc'; nonce: number } | null>(null)
   // Customer / rev division / due filters live in the URL (`?customer=…&div=…&due=…`) so a
   // filtered view can be shared; the division card writes the same state.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -707,6 +709,14 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
                 division={owed.divisions.length === 1 ? owed.divisions[0] : null}
                 onDivision={(key) => setOwed({ ...owed, divisions: key ? [key] : [], due: owed.due })}
                 onCollected={(period) => navigate(paymentsReceivedPath(period))}
+                onLate={() => {
+                  // "Late" counts every open invoice past its due date, whoever bills it.
+                  setBilledBy('all')
+                  setOwed({ ...owed, due: 'past' })
+                  setSelected([])
+                  setTab('invoiced')
+                  setSortRequest({ key: 'pastDue', dir: 'desc', nonce: Date.now() })
+                }}
               />
               {tabCard}
               <ProfitCheckCard asOf={asOf} onOpenReport={setReportsOpen} testId="ar-profit-check" />
@@ -734,7 +744,7 @@ export function ArPage({ viewTabs }: { viewTabs?: TmsTabGroup } = {}) {
         ) : (
           <>
             {current.banner}
-            {current.body ?? <ArDenseTable<never> key={tab} grid={current.grid} pageFilters={{ count: owedFilterCount(owed), onClear: () => setOwed({ parties: [], divisions: [], due: null }) }} />}
+            {current.body ?? <ArDenseTable<never> key={tab} grid={current.grid} sortRequest={sortRequest} pageFilters={{ count: owedFilterCount(owed), onClear: () => setOwed({ parties: [], divisions: [], due: null }) }} />}
           </>
         )}
       </div>
