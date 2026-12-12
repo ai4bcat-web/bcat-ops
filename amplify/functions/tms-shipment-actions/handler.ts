@@ -122,6 +122,7 @@ import {
   voidDocument,
   setLoadRequiredDocs,
   setLoadPaidDirect,
+  setDocumentsWaived,
   type DocumentDeps,
 } from './documents'
 import {
@@ -724,6 +725,7 @@ type Action =
   // Extra documents one load needs on top of the customer's list (POD / RC are defaults).
   | 'SET_LOAD_REQUIRED_DOCS'
   | 'SET_LOAD_PAID_DIRECT'
+  | 'SET_DOCUMENTS_WAIVED'
   | 'READY_TO_INVOICE'
   | 'REVIEW_LOAD'
   // Released loads missing from AR or AP; read-only unless createMissingFor names an order.
@@ -849,6 +851,8 @@ const ADMIN_ONLY_ACTIONS: Record<string, true> = {
   INTAKE_DELETE: true,
   // Ryne 2026-11-12: clearing a duplicate/already-built flag is an admin call; the team leaves a note instead.
   INTAKE_NOT_DUPLICATE: true,
+  // Ryne 2026-12-12: waiving one load's documents is an admin call (the action also checks isAdmin itself).
+  SET_DOCUMENTS_WAIVED: true,
   SAVE_SHIPMENT_SETTINGS: true,
   UNVOID_SHIPMENT: true,
   REPOINT_SHIPMENT_CUSTOMER: true,
@@ -10442,6 +10446,8 @@ export const handler = async (event: AppSyncEvent): Promise<Row> => {
       return setLoadRequiredDocs(documentDeps, input, caller)
     case 'SET_LOAD_PAID_DIRECT':
       return setLoadPaidDirect(documentDeps, input, caller)
+    case 'SET_DOCUMENTS_WAIVED':
+      return setDocumentsWaived(documentDeps, input, caller)
     case 'READY_TO_INVOICE':
       return readyToInvoice(documentDeps, input, caller)
     case 'REVIEW_LOAD':

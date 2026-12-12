@@ -112,6 +112,8 @@ export interface LoadReviewRow {
   carriers?: { name?: string | null; apStatus?: ApStatus | null; costCents?: number | null }[] | null
   docsRequired?: string[] | null
   docsMissing?: string[] | null
+  /** An admin waived this load's documents (Shipment.docsWaivedAt): the document check does not apply. */
+  docsWaivedAt?: string | null
   openIncidentCount?: number | null
   pendingDocReviewCount?: number | null
   stops?: readonly LoadReviewStop[] | null
@@ -239,6 +241,11 @@ const REQUIREMENT_PLACEMENT: Record<ReviewRequirement, { check: LoadReviewCheckK
   profitEntered: { check: 'charges', action: { kind: 'OPEN_TAB', tab: 'financials' } },
 }
 
+/** An admin waived this load's documents, and the customer is not factored (a factored customer's are never waived). */
+function documentsWaivedOnRow(row: Pick<LoadReviewRow, 'docsWaivedAt' | 'customerFactors'>): boolean {
+  return typeof row.docsWaivedAt === 'string' && row.docsWaivedAt !== '' && row.customerFactors !== true
+}
+
 /** The facts the board row can state; unknown stays null and therefore fails. */
 export function reviewFactsOfRow(row: LoadReviewRow): ReviewFacts {
   const revenueCents = row.orderRevenueCents ?? row.revenueCents ?? null
@@ -250,7 +257,7 @@ export function reviewFactsOfRow(row: LoadReviewRow): ReviewFacts {
     // `docsMissing` only speaks about the types the customer requires. When POD is not on that list
     // the row cannot say whether one is on file, so it is unknown (null), not "not received": the
     // server reads the real documents and decides (see pushRefusals).
-    podReceived: !Array.isArray(row.docsMissing)
+    podReceived: documentsWaivedOnRow(row) ? true : !Array.isArray(row.docsMissing)
       ? null
       : row.docsRequired?.includes('POD') === true ? !row.docsMissing.includes('POD') : null,
     revenueCents,
@@ -352,7 +359,9 @@ function gateFromRow(row: LoadReviewRow): LoadReviewReason[] {
   if (row.status !== 'DELIVERED') {
     out.push(reason('NOT_DELIVERED', `Not delivered yet (status ${row.status})`, 'details', GATE_CODE_TAB.NOT_DELIVERED))
   }
-  if (row.docsMissing == null) {
+  if (documentsWaivedOnRow(row)) {
+    // An admin waived this load's documents: nothing to check, nothing missing.
+  } else if (row.docsMissing == null) {
     // Unchecked only matters when this customer needs a POD or an RC at all (AUTO SHIPPER needs neither).
     const notRequired = row.docsNotRequired ?? []
     if (!(notRequired.includes('POD') && notRequired.includes('RATE_CON'))) {

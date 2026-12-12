@@ -5872,6 +5872,33 @@ describe('READY_TO_INVOICE', () => {
     ])
   })
 
+  it('lets an admin waive one load\'s documents so it releases without them (and nobody else)', async () => {
+    const ids = await deliveredOrder({ requiredDocsForInvoice: ['POD', 'BOL'], reviewRequirements: ['podReceived', 'rateConReceived'] })
+    const review = { review: { source: 'LOAD_REVIEW' } }
+    await expect(ready(ids.orderId, review, ADMIN)).rejects.toThrow(/Missing document: POD/)
+
+    await expect(call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: true, note: 'No paperwork on this one' }, DISPATCHER)).rejects.toThrow(/Forbidden/)
+    await expect(call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: true }, ADMIN)).rejects.toThrow(/Say why/)
+
+    await call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: true, note: 'Customer needs no paperwork' }, ADMIN)
+    const stamped = table(TABLES.shipment).get(ids.shipmentId)!
+    expect(stamped.docsWaivedNote).toBe('Customer needs no paperwork')
+    expect(typeof stamped.docsWaivedAt).toBe('string')
+    expect([...table(TABLES.audit).values()].some((row) => row.action === 'SET_DOCUMENTS_WAIVED')).toBe(true)
+
+    await ready(ids.orderId, review, ADMIN)
+    expect(table(TABLES.order).get(ids.orderId)!.arStatus).toBe('UNBILLED')
+    // Once released, a new waiver is refused.
+    await call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: false }, ADMIN)
+    await expect(call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: true, note: 'Too late' }, ADMIN)).rejects.toThrow(/already UNBILLED/)
+  })
+
+  it('refuses to waive the documents of a factored customer', async () => {
+    const ids = await deliveredOrder({ billingMethod: 'FACTOR', reviewRequirements: ['podReceived', 'rateConReceived'] })
+    table(TABLES.shipment).set(ids.shipmentId, { ...table(TABLES.shipment).get(ids.shipmentId)!, revDivision: 'ASSETS' })
+    await expect(call('SET_DOCUMENTS_WAIVED', { shipmentId: ids.shipmentId, waived: true, note: 'Trying it' }, ADMIN)).rejects.toThrow(/factored/)
+  })
+
   describe('the carrier AP record', () => {
     /** A delivered load hauled by an outside carrier, rate con signed, paperwork in, no carrier bill recorded. */
     async function deliveredCarrierLoad(): Promise<DocIds> {

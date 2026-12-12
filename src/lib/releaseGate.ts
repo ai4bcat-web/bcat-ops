@@ -6,8 +6,11 @@
  * cost of moving it is recorded, and nothing is still open on it. Every path that
  * moves money — READY_TO_INVOICE, PREVIEW_INVOICE, GENERATE_INVOICE,
  * BATCH_GENERATE, PREVIEW_FACTOR, SEND_TO_FACTOR — runs this, server-side, from
- * rows it read itself. There is no override: an admin flag that admits a missing
- * POD is a gate that does not exist.
+ * rows it read itself. There is one narrow exception (Ryne 2026-12-12): an admin can
+ * waive the DOCUMENTS of one load (`Shipment.docsWaivedAt`, with a required note, audited).
+ * It drops only the missing-document check; delivered, references, carrier, cost and open
+ * exceptions still hold, and a customer we factor can never be waived (OTR will not buy the
+ * invoice without them).
  *
  * Every reason carries the exact sentence the UI shows, so the browser renders the
  * list rather than re-deriving it, and the Lambda's refusal and the page's warning
@@ -135,6 +138,8 @@ export interface ReleaseGateInput {
    * still asks for (Ryne 2026-11-16: only delivered there, plus OTR's POD and rate confirmation when factored).
    */
   customerFactors?: boolean
+  /** An admin waived this load's documents (Shipment.docsWaivedAt); never true for a factored customer. Drops only the document check. */
+  documentsWaived?: boolean
   /**
    * Billing flags still raised on the shipment (Ryne 2026-11-16): `detention` / `tonu` while a "Waiting for detention" or
    * "Waiting for TONU" flag is open. The load is held out of billing until someone clears the flag or adds the charge.
@@ -252,7 +257,7 @@ export function evaluateReleaseGate(input: ReleaseGateInput): ReleaseGateResult 
   }
 
   const legacy = shipment.legacyImported === true
-  if (!legacy) {
+  if (!legacy && input.documentsWaived !== true) {
     const present = new Set<string>()
     for (const doc of documents) {
       if (countsAsPresent(doc)) present.add(doc.type)

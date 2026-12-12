@@ -330,3 +330,22 @@ describe('evaluateReleaseGate — imported Aljex history (legacyImported)', () =
     expect(messages(bare({ shipment: legacyShipment, openIncidentCount: 2 }))).toEqual(['2 open exceptions'])
   })
 })
+
+describe('evaluateReleaseGate — an admin waived the documents', () => {
+  const noDocs = { documents: [] as ReleaseGateInput['documents'] }
+
+  it('stops asking for the POD and rate confirmation, and only for those', () => {
+    expect(messages(input({ ...noDocs }))).toEqual(['Missing document: POD', 'Missing document: RATE_CON'])
+    expect(evaluateReleaseGate(input({ ...noDocs, documentsWaived: true }))).toEqual({ ok: true, missing: [] })
+  })
+
+  it('still holds a load that has not delivered, has no carrier, or has an open exception', () => {
+    const gate = evaluateReleaseGate(input({ ...noDocs, documentsWaived: true, shipment: { status: 'IN_TRANSIT' }, legs: [], openIncidentCount: 1 }))
+    expect(gate.missing.map((m) => m.code)).toEqual(['NOT_DELIVERED', 'CARRIER_NOT_ASSIGNED', 'OPEN_EXCEPTIONS'])
+  })
+
+  it('still asks for the references', () => {
+    const gate = evaluateReleaseGate(input({ ...noDocs, documentsWaived: true, order: { arStatus: 'DOCS_NEEDED', references: [] } }))
+    expect(gate.missing.map((m) => m.code)).toEqual(['REFERENCE_MISSING'])
+  })
+})

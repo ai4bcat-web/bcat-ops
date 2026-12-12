@@ -2590,7 +2590,7 @@ function withParsedPrefs<T>(result: T): T {
 const SHIPMENT_ALJEX_FIELDS = ['salesRepCode', 'createdByCode', 'serviceRepCode', 'dispatcherCode', 'osd']
 let shipmentsHaveAljexCodes = true
 // Step AP: the Load Review push stamp. Own flag, same reason.
-const SHIPMENT_REVIEW_PUSH_FIELDS = ['loadReviewPushedAt', 'loadReviewPushedBy', 'loadReviewHeldAt', 'loadReviewHeldBy', 'loadReviewHeldNote']
+const SHIPMENT_REVIEW_PUSH_FIELDS = ['loadReviewPushedAt', 'loadReviewPushedBy', 'loadReviewHeldAt', 'loadReviewHeldBy', 'loadReviewHeldNote', 'docsWaivedAt', 'docsWaivedBy', 'docsWaivedNote']
 let shipmentsHaveReviewPush = true
 
 /** Every Shipment read, with each newer group dropped and retried if the backend predates it. */
@@ -5442,6 +5442,18 @@ export async function setLoadRequiredDocs(input: {
   requiredDocTypes: string[]
 }): Promise<{ bundle: ShipmentBundle; unchanged?: boolean }> {
   return shipmentAction<{ bundle: ShipmentBundle; unchanged?: boolean }>('SET_LOAD_REQUIRED_DOCS', input)
+}
+
+/**
+ * Admin only: let one shipment go to Load Review and accounting without its documents (POD / rate confirmation).
+ * Needs a note; audited; refused for a customer we factor. `waived: false` puts the requirement back.
+ */
+export async function setDocumentsWaived(input: {
+  shipmentId: string
+  waived: boolean
+  note?: string
+}): Promise<{ bundle: ShipmentBundle; unchanged?: boolean }> {
+  return shipmentAction<{ bundle: ShipmentBundle; unchanged?: boolean }>('SET_DOCUMENTS_WAIVED', input)
 }
 
 /**
