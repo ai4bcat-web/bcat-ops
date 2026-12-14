@@ -58,8 +58,9 @@ export interface VendorPayableDetails {
   description?: string | null
 }
 
-export type VendorPaymentMethod = 'ACH' | 'Check' | 'Credit card'
-export const VENDOR_PAYMENT_METHODS: VendorPaymentMethod[] = ['ACH', 'Check', 'Credit card']
+export type VendorPaymentMethod = 'ACH' | 'Check' | 'Credit card' | 'Credit card (over the phone)' | 'Zelle' | 'Auto pay (fixed monthly)'
+/** What Record payment offers: the same as a vendor's "How they get paid" (their labels), plus Check. */
+export const VENDOR_PAYMENT_METHODS: VendorPaymentMethod[] = ['ACH', 'Check', 'Credit card', 'Credit card (over the phone)', 'Zelle', 'Auto pay (fixed monthly)']
 
 export interface VendorPayment {
   paymentMethod: VendorPaymentMethod | string
