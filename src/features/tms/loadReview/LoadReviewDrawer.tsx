@@ -18,6 +18,7 @@ import { CarrierBillsPanel } from './CarrierBillsPanel'
 import { deliveredText, deliveredTimeOf } from './reviewStatus'
 import { StatusPill } from '@/features/shipments/StatusPill'
 import { LoadReviewDocuments } from './LoadReviewDocuments'
+import { WaiveDocumentsInline } from './WaiveDocumentsInline'
 import { LoadReviewCharges } from './LoadReviewCharges'
 import { ReviewFixPanel } from './ReviewFixPanel'
 import { ReturnToActiveDialog } from './ReturnToActiveDialog'
@@ -190,6 +191,7 @@ export function LoadReviewDrawer({ row, focus, onClose, onRefresh, onMoved, onFa
       {!released && !verdict.ok && <div className="lr-footer-blockers" role="note">
         <p className="lr-footer-title">{`Fix ${reasons.length} ${reasons.length === 1 ? 'item' : 'items'} first.`}</p>
         <ul>{reasons.map((reason, index) => <li key={`${reason.code}-${index}`}><XCircle size={14} aria-hidden className="lr-icon-bad" />{reason.message}</li>)}</ul>
+        {reasons.some((reason) => reason.check === 'documents') && <WaiveDocumentsInline shipmentId={row.id} disabled={busy} onDone={changed} />}
       </div>}
       {!canRelease && <p role="note" className="tms-muted text-xs">{LOAD_REVIEW_GRANT_MESSAGE}</p>}
       {confirmClose && unsaved > 0 && <div className="lr-footer-blockers" role="alertdialog" aria-label="Unsaved changes" data-testid="lr-confirm-close">
