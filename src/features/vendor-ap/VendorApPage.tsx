@@ -599,8 +599,7 @@ function PaymentDialog({
     try {
       await onSubmit(item.id, {
         paymentMethod: trimmedMethod,
-        // A new payment is stamped with today by the server; a correction keeps its date.
-        ...(isCorrection ? { paymentDate: date } : {}),
+        paymentDate: date,
         paymentReference: reference.trim() || null,
         notifyVendor: notify && vendorEmail.length > 0 && isCorrection === false,
       })
@@ -629,7 +628,7 @@ function PaymentDialog({
       <form id="payment-form" onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <div>
           <div className="tms-field-label">Payment method</div>
-          <div className="tms-grid tms-grid-3" style={{ marginTop: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
             {VENDOR_PAYMENT_METHODS.map((m) => (
               <TmsButton
                 key={m}
@@ -642,13 +641,9 @@ function PaymentDialog({
             ))}
           </div>
         </div>
-        {isCorrection ? (
-          <TmsField label="Payment date" htmlFor="pay-date">
-            <TmsInput id="pay-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={isPending || submitting} />
-          </TmsField>
-        ) : (
-          <p className="tms-muted" style={{ fontSize: 12 }}>Stamped with today's date and the time you save it.</p>
-        )}
+        <TmsField label="Payment date" htmlFor="pay-date" hint="The day it was paid. Today unless you change it; the time you save it is recorded either way.">
+          <TmsInput id="pay-date" type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} disabled={isPending || submitting} />
+        </TmsField>
         <TmsField label="Reference / check #" htmlFor="pay-reference">
           <TmsInput id="pay-reference" placeholder="Optional" value={reference} onChange={(e) => setReference(e.target.value)} disabled={isPending || submitting} />
         </TmsField>
@@ -676,12 +671,13 @@ function BulkPaymentDialog({ items, open, onClose, onPay, payeeOf }: {
   items: VendorPayable[]
   open: boolean
   onClose: () => void
-  onPay: (items: VendorPayable[], payment: { method: string; reference: string | null; remittances: BulkRemittance[] }) => Promise<void>
+  onPay: (items: VendorPayable[], payment: { method: string; reference: string | null; date: string; remittances: BulkRemittance[] }) => Promise<void>
   /** Who a bill is paid to and the addresses on file for them (the pay-to's remittance first, then the vendor's). */
   payeeOf: (item: VendorPayable) => { payee: string; known: string[] }
 }) {
   const [method, setMethod] = useState('')
   const [reference, setReference] = useState('')
+  const [date, setDate] = useState(todayIso())
   const [submitting, setSubmitting] = useState(false)
   // Per pay-to: whether to send a remittance and where. Typed over the address on file; absent = the default.
   const [sendOverride, setSendOverride] = useState<Record<string, boolean>>({})
@@ -706,11 +702,12 @@ function BulkPaymentDialog({ items, open, onClose, onPay, payeeOf }: {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!method) { toast.error('Pick how they were paid'); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast.error('Pick the date they were paid'); return }
     if (badAddress) { toast.error('Check the remittance e-mail addresses'); return }
     setSubmitting(true)
     try {
       const remittances = groups.filter(sendOf).map((g) => ({ payee: g.payee, ids: g.items.map((i) => i.id), to: splitEmails(emailOf(g)) }))
-      await onPay(items, { method, reference: reference.trim() || null, remittances })
+      await onPay(items, { method, reference: reference.trim() || null, date, remittances })
       onClose()
     } finally { setSubmitting(false) }
   }
@@ -733,12 +730,15 @@ function BulkPaymentDialog({ items, open, onClose, onPay, payeeOf }: {
       <form id="bulk-payment-form" onSubmit={submit} style={{ display: 'grid', gap: 14 }}>
         <div>
           <div className="tms-field-label">Payment method</div>
-          <div className="tms-grid tms-grid-3" style={{ marginTop: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
             {VENDOR_PAYMENT_METHODS.map((m) => (
               <TmsButton key={m} variant={method === m ? 'primary' : 'secondary'} onClick={() => setMethod(m)} disabled={submitting}>{m}</TmsButton>
             ))}
           </div>
         </div>
+        <TmsField label="Payment date" htmlFor="bulk-pay-date" hint="The day they were paid. Applied to every bill.">
+          <TmsInput id="bulk-pay-date" type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} disabled={submitting} />
+        </TmsField>
         <TmsField label="Reference / check #" htmlFor="bulk-pay-reference">
           <TmsInput id="bulk-pay-reference" placeholder="Optional, applied to every bill" value={reference} onChange={(e) => setReference(e.target.value)} disabled={submitting} />
         </TmsField>
@@ -1034,13 +1034,13 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
   }, [vendorProfiles.profiles, remitEmailFor])
 
   /** Mark several bills paid at once: one payment (method, reference) recorded on each, then one remittance e-mail per pay-to. A failure on one bill does not stop the rest. */
-  const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; remittances: BulkRemittance[] }) => {
+  const handleBulkPay = useCallback(async (list: VendorPayable[], p: { method: string; reference: string | null; date: string; remittances: BulkRemittance[] }) => {
     const paidIds = new Set<string>()
     const failed: string[] = []
     for (const i of list) {
       try {
         // The remittance goes out once per pay-to below, so the single-bill notice is off.
-        await recordPayment(i.id, { paymentMethod: p.method, paymentReference: p.reference, notifyVendor: false })
+        await recordPayment(i.id, { paymentMethod: p.method, paymentDate: p.date, paymentReference: p.reference, notifyVendor: false })
         paidIds.add(i.id)
       } catch (err) {
         failed.push(`${i.vendor || 'Unknown'} ${i.invoiceNumber || ''}: ${err instanceof Error ? err.message : 'failed'}`.trim())
