@@ -30,7 +30,8 @@ const ses = new SESv2Client({})
 const FROM_ADDRESS = process.env.FROM_ADDRESS ?? ''
 const CONFIRM_CC = process.env.CONFIRM_CC ?? ''
 const PAYER_NAME = 'BCAT Corp'
-const PAYMENT_METHODS = ['ACH', 'Check', 'Credit card']
+// The same labels as the client's VENDOR_PAYMENT_METHODS (Record payment and a vendor's How they get paid).
+const PAYMENT_METHODS = ['ACH', 'Check', 'Credit card', 'Credit card (over the phone)', 'Zelle', 'Auto pay (fixed monthly)']
 
 function chicagoToday(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })
