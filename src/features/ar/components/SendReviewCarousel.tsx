@@ -80,6 +80,11 @@ export function SendReviewCarousel({ invoices, customerById, shipmentsById, isAd
     const overridden = isAdmin && (overrides[inv.id] ?? '').trim().length >= 5
     return flags.filter((f) => f.hard || !overridden)
   }, [excluded, overrides, plans, isAdmin])
+  /** An admin waived this load's documents (Waive documents on Load Review): no POD is needed to send. */
+  const waivedOf = useCallback((inv: InvoiceRecord) => {
+    const at = shipmentsById.get(inv.shipmentId)?.docsWaivedAt
+    return typeof at === 'string' && at !== ''
+  }, [shipmentsById])
   const blockersOf = useCallback((inv: InvoiceRecord) => {
     const customer = customerById.get(inv.customerId)
     return sendBlockers({
@@ -88,8 +93,9 @@ export function SendReviewCarousel({ invoices, customerById, shipmentsById, isAd
       plan: plans.get(inv.id),
       openFlags: openFlags(inv).length,
       packetError: packetErrors[inv.id],
+      docsWaived: waivedOf(inv),
     })
-  }, [customerById, settings, plans, openFlags, packetErrors])
+  }, [customerById, settings, plans, openFlags, packetErrors, waivedOf])
   const blocked = batch.filter((inv) => blockersOf(inv).length > 0)
   const sendable = batch.filter((inv) => blockersOf(inv).length === 0)
   const sendableCents = sendable.reduce((sum, inv) => sum + inv.totalCents, 0)
@@ -266,7 +272,7 @@ export function SendReviewCarousel({ invoices, customerById, shipmentsById, isAd
               <div className="send-review-col">
                 <InvoiceEnvelope from={INVOICE_FROM_ADDRESS} to={page.to} cc={page.cc} subject={page.email.subject} />
                 <AttachmentsSection>
-                  <AttachmentList plan={plans.get(current.id)} fallback={page.attachment} excluded={excluded[current.id] ?? []} />
+                  <AttachmentList plan={plans.get(current.id)} fallback={page.attachment} excluded={excluded[current.id] ?? []} docsWaived={waivedOf(current)} />
                   <CarrierPayFlags
                     flags={plans.get(current.id)?.carrierPayFlags ?? []}
                     excluded={excluded[current.id] ?? []}
@@ -318,10 +324,11 @@ function typeLabel(item: InvoiceAttachmentItem): string {
 }
 
 /** Every file the e-mail carries, and why a POD or rate con is (not) among them. */
-function AttachmentList({ plan, fallback, excluded }: {
+function AttachmentList({ plan, fallback, excluded, docsWaived = false }: {
   plan: ReturnType<typeof useInvoiceAttachmentPlans>['plans'] extends Map<string, infer R> ? R | undefined : never
   fallback: string
   excluded: readonly string[]
+  docsWaived?: boolean
 }) {
   if (!plan) return <AttachmentInfo>{fallback} · checking documents…</AttachmentInfo>
   if (plan.error) return <AttachmentInfo tone="warn">{fallback} ({plan.error})</AttachmentInfo>
@@ -344,9 +351,11 @@ function AttachmentList({ plan, fallback, excluded }: {
         <TmsBadge tone={plan.pod === 'ATTACHED' ? 'green' : 'red'}>POD {attachmentStateText(plan.pod)}</TmsBadge>
         <TmsBadge tone={plan.rateCon === 'ATTACHED' ? 'green' : plan.rateCon === 'MISSING' ? 'orange' : 'gray'}>RC {attachmentStateText(plan.rateCon)}</TmsBadge>
       </span>
-      {plan.pod === 'MISSING' && <AttachmentInfo tone="error">No POD on file — file one before this invoice can go.</AttachmentInfo>}
+      {plan.pod === 'MISSING' && (docsWaived
+        ? <AttachmentInfo tone="warn">No POD on file. An admin waived this load's documents, so the invoice can go without one.</AttachmentInfo>
+        : <AttachmentInfo tone="error">No POD on file — file one before this invoice can go.</AttachmentInfo>)}
       {plan.rateCon === 'NOT_INCLUDED' && <AttachmentInfo>Rate confirmation not included: BCAT Logistics invoices never carry a rate confirmation.</AttachmentInfo>}
-      {plan.rateCon === 'MISSING' && <AttachmentInfo tone="warn">Ivan Cartage invoice: no customer rate confirmation on file.</AttachmentInfo>}
+      {plan.rateCon === 'MISSING' && !docsWaived && <AttachmentInfo tone="warn">Ivan Cartage invoice: no customer rate confirmation on file.</AttachmentInfo>}
       {plan.compressedNote && !plan.tooBig && <AttachmentInfo>{plan.compressedNote}. The POD in the shipment is unchanged.</AttachmentInfo>}
       {plan.tooBig && <AttachmentInfo tone="error">Over 10 MB — this e-mail will be refused. Remove a document first.</AttachmentInfo>}
     </div>

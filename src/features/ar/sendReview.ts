@@ -42,13 +42,15 @@ export function sendBlockers(input: {
   plan: InvoiceAttachmentPlanRow | undefined
   openFlags: number
   packetError?: string | null
+  /** An admin waived this load's documents: a missing POD does not stop the e-mail. */
+  docsWaived?: boolean
 }): string[] {
   if (input.factored) return []
   const out: string[] = []
   if (input.to.length === 0) out.push('No AP e-mail on file')
   const plan = input.plan
   if (plan && !plan.error) {
-    if (plan.pod === 'MISSING') out.push('No POD on file')
+    if (plan.pod === 'MISSING' && !input.docsWaived) out.push('No POD on file')
     for (const name of plan.unmergeablePods ?? []) out.push(`POD "${name}" cannot be merged into the invoice PDF (not a PDF, JPG or PNG)`)
     if (plan.tooBig) out.push('Attachments over 10 MB')
   }
