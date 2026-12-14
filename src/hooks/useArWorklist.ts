@@ -109,7 +109,9 @@ export function useArWorklist(tab: ArWorklistTab): ArWorklist {
         if (isShipmentVoided(shipment)) return null
         const docsRequired = order.docsRequired ?? []
         const docsMissing = order.docsMissing ?? []
-        const docsReady = docsMissing.length === 0
+        // An admin waived this load's documents (the order's cached list still names what was missing): they do not block it.
+        const docsWaived = typeof shipment?.docsWaivedAt === 'string' && shipment.docsWaivedAt !== ''
+        const docsReady = docsMissing.length === 0 || docsWaived
         const revenueCents = order.revenueCents ?? 0
 
         const reasons: string[] = []
