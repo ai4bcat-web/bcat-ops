@@ -31,9 +31,9 @@ export function paymentConfirmationEmail(i: PaymentConfirmationInput): { subject
     '',
     i.paymentMethod.toLowerCase() === 'check' ? 'Please allow mailing time for the check to arrive.' : 'Please allow 1 to 3 business days for the funds to post.',
     '',
-    'Questions: reply to this email or write to vendorpayments@bcatcorp.com.',
+    'Questions: reply to this email or write to billing@bcatcorp.com.',
     '',
-    `${i.payer} Accounts Payable`,
+    'BCAT Logistics and IVAN Cartage Co',
   ]
   return { subject, text: lines.join('\n') }
 }
@@ -61,9 +61,9 @@ export function remittanceEmail(i: { payee: string; lines: readonly RemittanceLi
     '',
     i.paymentMethod.toLowerCase() === 'check' ? 'Please allow mailing time for the check to arrive.' : 'Please allow 1 to 3 business days for the funds to post.',
     '',
-    'Questions: reply to this email or write to vendorpayments@bcatcorp.com.',
+    'Questions: reply to this email or write to billing@bcatcorp.com.',
     '',
-    `${i.payer} Accounts Payable`,
+    'BCAT Logistics and IVAN Cartage Co',
   ]
   return { subject, text: lines.join('\n') }
 }
