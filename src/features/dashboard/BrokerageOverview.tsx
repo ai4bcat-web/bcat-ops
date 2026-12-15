@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Lightbulb } from 'lucide-react'
 import type { MonthMeasures } from '@/lib/brokerageRevenue'
 import { useIsMobile } from '@/hooks/useIsMobile'
@@ -40,6 +40,7 @@ export function BrokerageOverview({ rows, current, loading, insights, same }: {
     revenue: r.revenueCents / 100,
     expenses: r.expenseCents / 100,
     profit: r.profitCents / 100,
+    loads: r.loads,
   })), [rows, current])
   const dash = loading ? '…' : undefined
   const eyebrow = `${monthName(current)} to date`
@@ -61,23 +62,26 @@ export function BrokerageOverview({ rows, current, loading, insights, same }: {
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 2fr) minmax(0, 1fr)', gap: 14, alignItems: 'stretch' }}>
         <div className="tms-card dash-card" data-testid="brokerage-month-chart" style={{ padding: '14px 12px 6px', minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tms-text)', padding: '0 8px 6px' }}>Revenue, expenses and profit by month</div>
+          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--tms-text)', padding: '0 8px 6px' }}>Revenue, expenses, profit and loads by month</div>
           <ResponsiveContainer width="100%" height={isMobile ? 210 : 230}>
-            <BarChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }} barGap={3} barCategoryGap="30%">
+            <ComposedChart data={data} margin={{ top: 6, right: 8, bottom: 0, left: 0 }} barGap={3} barCategoryGap="30%">
               <CartesianGrid stroke="var(--tms-chart-grid)" strokeDasharray="3 4" vertical={false} />
               <XAxis dataKey="month" tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={(v) => moneyK(Number(v) * 100)} tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
-              <ReferenceLine y={0} stroke="var(--tms-chart-9)" />
+              <YAxis yAxisId="money" tickFormatter={(v) => moneyK(Number(v) * 100)} tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
+              {/* Loads are a count, not dollars: their own scale on the right. */}
+              <YAxis yAxisId="loads" orientation="right" allowDecimals={false} domain={[0, (max: number) => Math.max(5, Math.ceil(max * 1.1))]} tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} width={36} />
+              <ReferenceLine yAxisId="money" y={0} stroke="var(--tms-chart-9)" />
               <Tooltip
                 cursor={{ fill: 'var(--tms-bg)' }}
-                formatter={(value, name) => [money0(Number(value) * 100), String(name)]}
+                formatter={(value, name) => (name === 'Loads' ? [`${Number(value)} loads`, 'Loads'] : [money0(Number(value) * 100), String(name)])}
                 contentStyle={{ background: 'var(--tms-card)', color: 'var(--tms-text)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 12, boxShadow: 'var(--tms-shadow-pop)' }}
               />
               <Legend wrapperStyle={{ fontSize: 11.5 }} iconType="square" iconSize={8} />
-              <Bar dataKey="revenue" name="Revenue" fill="var(--tms-chart-1)" radius={[4, 4, 0, 0]} maxBarSize={44} />
-              <Bar dataKey="expenses" name="Expenses" fill="var(--tms-chart-4)" radius={[4, 4, 0, 0]} maxBarSize={44} />
-              <Bar dataKey="profit" name="Profit" fill="var(--tms-chart-5)" radius={[4, 4, 0, 0]} maxBarSize={44} />
-            </BarChart>
+              <Bar yAxisId="money" dataKey="revenue" name="Revenue" fill="var(--tms-chart-1)" radius={[4, 4, 0, 0]} maxBarSize={44} />
+              <Bar yAxisId="money" dataKey="expenses" name="Expenses" fill="var(--tms-chart-4)" radius={[4, 4, 0, 0]} maxBarSize={44} />
+              <Bar yAxisId="money" dataKey="profit" name="Profit" fill="var(--tms-chart-5)" radius={[4, 4, 0, 0]} maxBarSize={44} />
+              <Line yAxisId="loads" type="monotone" dataKey="loads" name="Loads" stroke="var(--tms-chart-9)" strokeWidth={2} dot={{ r: 4 }} label={{ position: 'top', fontSize: 11, fill: 'var(--tms-text-2)' }} />
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
 
