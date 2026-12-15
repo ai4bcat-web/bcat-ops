@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { formatDistanceToNow, formatDistanceToNowStrict } from 'date-fns'
 import { MapPin, Plus, ClipboardCopy } from 'lucide-react'
 import { toast } from 'sonner'
@@ -68,6 +68,7 @@ export function TruckMapWidget() {
   const [locations, setLocations] = useState<TruckLocation[]>([])
   const [loading, setLoading] = useState(true)
   const [now, setNow] = useState(() => Date.now())
+  const [openInfo, setOpenInfo] = useState<Set<string>>(() => new Set())
   // The company phone each driver carries goes into the copied driver info (a broker should call that number).
   const [companyPhones, setCompanyPhones] = useState<CompanyPhone[]>([])
   useEffect(() => { listCompanyPhones().then(setCompanyPhones).catch(() => setCompanyPhones([])) }, [])
@@ -212,9 +213,19 @@ export function TruckMapWidget() {
 
             {sorted.map(({ loc, stale, motion, unit, equip, assigned, currentLoad, age, kind, lastEvent, eta }) => {
               const { text: motionText, moving } = motion
+              const infoText = assigned ? driverInfoText({
+                name: assigned.name,
+                phone: assigned.phone ? formatPhone(assigned.phone) : null,
+                companyPhone: ((n) => (n ? formatPhone(n) : null))(phoneOf(companyPhones, assigned.id)?.number),
+                truck: unit,
+                vin: equip?.vin ?? null,
+                trailer: trailerOnDriver(assigned, loads, equipment),
+                trackingUrl: equip?.trackingCode ? trackingLinkFor(equip.trackingCode) : (equip?.trackingUrl ?? null),
+              }) : ''
+              const infoOpen = !!assigned && openInfo.has(loc.truckId)
               return (
+                <Fragment key={loc.truckId}>
                 <div
-                  key={loc.truckId}
                   className="tms-truckmap-row"
                   style={{
                     display: 'grid', gridTemplateColumns: TABLE_COLUMNS, minWidth: TABLE_MIN_WIDTH, gap: 10,
@@ -320,15 +331,7 @@ export function TruckMapWidget() {
                         title="Copy driver, cell, truck, VIN, trailer and tracking link"
                         aria-label={`Copy ${assigned.name}'s info`}
                         onClick={() => {
-                          const text = driverInfoText({
-                            name: assigned.name,
-                            phone: assigned.phone ? formatPhone(assigned.phone) : null,
-                            companyPhone: ((n) => (n ? formatPhone(n) : null))(phoneOf(companyPhones, assigned.id)?.number),
-                            truck: unit,
-                            vin: equip?.vin ?? null,
-                            trailer: trailerOnDriver(assigned, loads, equipment),
-                            trackingUrl: equip?.trackingCode ? trackingLinkFor(equip.trackingCode) : (equip?.trackingUrl ?? null),
-                          })
+                          const text = infoText
                           void navigator.clipboard.writeText(text).then(
                             () => toast.success(`Copied ${assigned.name}'s info`, { description: text.replace(/\n/g, ' · ') }),
                             () => toast.error('Could not copy — clipboard blocked'),
@@ -339,6 +342,18 @@ export function TruckMapWidget() {
                         <ClipboardCopy size={12} /> Copy driver info
                       </button>
                     )}
+                    {assigned && (
+                      <button
+                        type="button"
+                        title={infoOpen ? 'Hide the info that gets copied' : 'Show the info that gets copied'}
+                        aria-label={infoOpen ? 'Hide driver info' : 'Show driver info'}
+                        aria-expanded={infoOpen}
+                        onClick={() => setOpenInfo((prev) => { const n = new Set(prev); if (n.has(loc.truckId)) n.delete(loc.truckId); else n.add(loc.truckId); return n })}
+                        style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 6, border: '1px solid var(--tms-border)', background: 'var(--tms-bg)', color: 'var(--tms-muted)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 11 }}
+                      >
+                        {infoOpen ? '▲' : '▼'}
+                      </button>
+                    )}
                   </span>
                   <div data-label="Updated" style={{ textAlign: 'right', color: 'var(--tms-muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
                     <span style={{ color: age.stale ? 'var(--tms-badge-orange)' : 'inherit', fontWeight: age.stale ? 600 : 400 }}
@@ -347,6 +362,10 @@ export function TruckMapWidget() {
                     </span>
                   </div>
                 </div>
+                {infoOpen && (
+                  <pre data-testid="driver-info-preview" style={{ margin: 0, minWidth: TABLE_MIN_WIDTH, padding: '8px 20px 10px', fontFamily: 'var(--font-mono)', fontSize: 12, lineHeight: 1.5, color: 'var(--tms-text)', background: 'var(--tms-bg)', borderBottom: '1px solid var(--tms-border)', whiteSpace: 'pre-wrap' }}>{infoText}</pre>
+                )}
+                </Fragment>
               )
             })}
           </div>
