@@ -940,7 +940,7 @@ vendorApActionsFn.addEnvironment('USER_POOL_ID', backend.auth.resources.userPool
 // Payment confirmations to vendors: from the verified bcatcorp.com sender, replies and a
 // copy to the AP mailbox.
 vendorApActionsFn.addEnvironment('FROM_ADDRESS', 'noreply@bcatcorp.com')
-vendorApActionsFn.addEnvironment('CONFIRM_CC', 'vendorpayments@bcatcorp.com')
+vendorApActionsFn.addEnvironment('CONFIRM_CC', 'billing@bcatcorp.com')
 vendorApActionsFn.addToRolePolicy(new PolicyStatement({ actions: ['ses:SendEmail'], resources: ['*'] }))
 vendorApActionsFn.addToRolePolicy(new PolicyStatement({
   actions: ['cognito-idp:AdminGetUser'],
