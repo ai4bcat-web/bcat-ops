@@ -1378,6 +1378,16 @@ function queueView({
         if (to.length === 0) return <TmsBadge tone="red" title="This customer has no AP e-mail on file">No AP email</TmsBadge>
         return <span title={tip}>{to[0]}{to.length > 1 ? ` +${to.length - 1}` : ''}</span>
       }
+      case 'customer': {
+        // Opens the customer's profile (accounting / billing info) without leaving a stray row click.
+        if (!row.customerId) return <span>{row.customerName}</span>
+        return (
+          <Link className="tms-link" data-testid="ar-customer-link" title="Open customer profile"
+            to={`/tms/customers?customer=${encodeURIComponent(row.customerId)}`} onClick={(e) => e.stopPropagation()}>
+            {row.customerName || row.customerId}
+          </Link>
+        )
+      }
       case 'billing':
       case 'mc': {
         const c = customerOf(row)
