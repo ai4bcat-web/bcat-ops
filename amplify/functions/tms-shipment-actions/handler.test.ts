@@ -4874,6 +4874,26 @@ describe('SET_AR_STATUS', () => {
     }
   }
 
+  it('closing as no charge (INVOICE_NOT_NEEDED) is admin-only, needs a reason, and only for a $0 order', async () => {
+    const ids = await deliverable()
+    const orderRow = () => table(TABLES.order).get(ids.orderId)!
+    table(TABLES.order).set(ids.orderId, { ...orderRow(), revenueCents: 0 })
+    // A dispatcher is refused.
+    await expect(call('SET_AR_STATUS', { orderId: ids.orderId, status: 'INVOICE_NOT_NEEDED', reason: 'No charge' }))
+      .rejects.toThrow(/only an admin/i)
+    // An admin with no reason is refused.
+    await expect(call('SET_AR_STATUS', { orderId: ids.orderId, status: 'INVOICE_NOT_NEEDED' }, ADMIN))
+      .rejects.toThrow(/needs a reason/i)
+    // An order with revenue is refused.
+    table(TABLES.order).set(ids.orderId, { ...orderRow(), revenueCents: 5000 })
+    await expect(call('SET_AR_STATUS', { orderId: ids.orderId, status: 'INVOICE_NOT_NEEDED', reason: 'x' }, ADMIN))
+      .rejects.toThrow(/still needs an invoice/i)
+    // $0, admin, reason: closes.
+    table(TABLES.order).set(ids.orderId, { ...orderRow(), revenueCents: 0 })
+    await call('SET_AR_STATUS', { orderId: ids.orderId, status: 'INVOICE_NOT_NEEDED', reason: 'No POD - check with Ryne, $0 load' }, ADMIN)
+    expect(orderRow().arStatus).toBe('INVOICE_NOT_NEEDED')
+  })
+
   it('refuses UNBILLED before the shipment is delivered', async () => {
     const ids = await deliverable()
     seedReleasePaperwork(ids)
@@ -4927,7 +4947,7 @@ describe('SET_AR_STATUS', () => {
 
   it('refuses INVOICE_NOT_NEEDED while the order has revenue', async () => {
     const { orderId } = await deliverable()
-    await expect(call('SET_AR_STATUS', { orderId, status: 'INVOICE_NOT_NEEDED' })).rejects.toThrow(/still needs an invoice/)
+    await expect(call('SET_AR_STATUS', { orderId, status: 'INVOICE_NOT_NEEDED', reason: 'No charge' }, ADMIN)).rejects.toThrow(/still needs an invoice/)
   })
 
   it('refuses UNPAID and PAID outright', async () => {

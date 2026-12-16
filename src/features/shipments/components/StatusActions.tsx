@@ -299,13 +299,13 @@ export interface LoadActionHandlers {
     /** Step AM: put the freed load back on DAT. Optional, off unless the rep ticks it. */
     repostToDat?: boolean,
   ) => Promise<void>
-  onSetArStatus: (status: 'DOCS_NEEDED' | 'INVOICE_NOT_NEEDED') => Promise<void>
+  onSetArStatus: (status: 'DOCS_NEEDED' | 'INVOICE_NOT_NEEDED', reason?: string) => Promise<void>
   /** Step AM: the Cover dialog assigned a carrier; re-read the shipment. */
   onCovered?: () => Promise<void>
 }
 
 type LoadDialog =
-  | { kind: 'asset' } | { kind: 'carrier' } | { kind: 'book' } | { kind: 'add' } | { kind: 'cover' } | { kind: 'remove'; outcome: 'BOUNCED' | 'TONU' } | null
+  | { kind: 'asset' } | { kind: 'carrier' } | { kind: 'book' } | { kind: 'add' } | { kind: 'cover' } | { kind: 'noCharge' } | { kind: 'remove'; outcome: 'BOUNCED' | 'TONU' } | null
 
 export function LoadActions({
   load, mode, bundle, activeCarrier, drivers, trucks, trailers, arStatus, isAdmin, voided = false, handlers, onRateCon, onError,
@@ -421,18 +421,33 @@ export function LoadActions({
               Invoice {order?.invoiceNumber ?? order?.invoiceId} is issued — void the invoice first.
             </DropdownMenuLabel>
           )}
-          {SETTABLE_AR_STATUSES.map((s) => (
-            <DropdownMenuItem
-              key={s}
-              disabled={voided || arStatus === s || busy || invoiced}
-              title={invoiced ? 'void the invoice first' : undefined}
-              onSelect={() => run(() => handlers.onSetArStatus(s))}
-            >
-              {s.replace(/_/g, ' ').toLowerCase()}
-            </DropdownMenuItem>
-          ))}
+          {SETTABLE_AR_STATUSES.filter((s) => s !== 'INVOICE_NOT_NEEDED' || isAdmin).map((s) => {
+            const noCharge = s === 'INVOICE_NOT_NEEDED'
+            const hasRevenue = (order?.revenueCents ?? 0) !== 0
+            return (
+              <DropdownMenuItem
+                key={s}
+                disabled={voided || arStatus === s || busy || invoiced || (noCharge && hasRevenue)}
+                title={invoiced ? 'void the invoice first' : noCharge && hasRevenue ? 'Only for a $0 customer rate' : undefined}
+                onSelect={() => (noCharge ? setDialog({ kind: 'noCharge' }) : run(() => handlers.onSetArStatus(s)))}
+              >
+                {noCharge ? 'no charge — close without invoicing' : s.replace(/_/g, ' ').toLowerCase()}
+              </DropdownMenuItem>
+            )
+          })}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {dialog?.kind === 'noCharge' && (
+        <ReasonDialog
+          title="Close as no charge — nothing is invoiced, sent or factored (admin, reason kept on the record)"
+          label="Reason"
+          required
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onConfirm={(reason) => { setDialog(null); void run(() => handlers.onSetArStatus('INVOICE_NOT_NEEDED', reason)) }}
+        />
+      )}
 
       {dialog?.kind === 'asset' && (
         <AssignDriverDialog

@@ -9235,8 +9235,11 @@ async function setArStatus(input: Row, caller: Caller): Promise<Row> {
     // release by another door. Imported Aljex history (legacyImported) is exempt.
     if (bundle.shipment.legacyImported !== true) throw new Error(LOAD_REVIEW_ONLY_MESSAGE)
   }
-  if (requested === 'INVOICE_NOT_NEEDED' && revenue !== 0) {
-    throw new Error('An order with revenue still needs an invoice')
+  if (requested === 'INVOICE_NOT_NEEDED') {
+    // Closing a load without a bill is a books decision, so it is an admin's, with the why on the record.
+    if (!caller.isAdmin) throw new Error('Only an admin can close a load as no charge')
+    if (revenue !== 0) throw new Error('An order with revenue still needs an invoice')
+    if (!optionalString(input.reason, 500)) throw new Error('Closing a load as no charge needs a reason')
   }
 
   const now = nowIso()
@@ -9252,7 +9255,11 @@ async function setArStatus(input: Row, caller: Caller): Promise<Row> {
     }, null, requested === 'DOCS_NEEDED' && order.readyToInvoiceAt != null ? { remove: ['readyToInvoiceAt'] } : undefined)],
     'order',
   )
-  await writeAudit('ORDER', orderId, 'SET_AR_STATUS', caller, { from: order.arStatus, to: requested })
+  await writeAudit('ORDER', orderId, 'SET_AR_STATUS', caller, {
+    from: order.arStatus,
+    to: requested,
+    ...(requested === 'INVOICE_NOT_NEEDED' ? { reason: optionalString(input.reason, 500) } : {}),
+  })
   return readBundle(String(order.shipmentId)) as unknown as Row
 }
 

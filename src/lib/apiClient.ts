@@ -3704,6 +3704,8 @@ export async function recalcCharges(input: RecalcChargesInput): Promise<Shipment
 export interface SetArStatusInput {
   orderId: string
   status: 'DOCS_NEEDED' | 'UNBILLED' | 'INVOICE_NOT_NEEDED'
+  /** Required (and admin-only) for INVOICE_NOT_NEEDED: why this load closes with no bill. */
+  reason?: string
   expectedUpdatedAt?: string
 }
 export async function setArStatus(input: SetArStatusInput): Promise<ShipmentBundle> {
