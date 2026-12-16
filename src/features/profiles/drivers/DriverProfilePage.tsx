@@ -290,7 +290,7 @@ export function DriverProfilePage() {
                 <ProfileRows rows={lines.map((l) => ({ label: l.label, value: l.value }))} />
               )}
               {driver.fleetGroup === 'LOCAL' ? (
-                <div className="pf-row-sub" style={{ marginTop: 8 }}>Local drivers are paid by the hour from their time card. The hourly rate is changed on <Link className="pf-link" to="/hours">Employee hours</Link>.</div>
+                <div className="pf-row-sub" style={{ marginTop: 8 }}>Local drivers are paid by the hour from their time card. The hourly rate is changed on <Link className="pf-link" to="/hours">Company drivers</Link>.</div>
               ) : null}
             </ProfileSection>
             {setting && (driver.fleetGroup === 'OWNER_OPERATOR' || driver.fleetGroup === 'AMAZON' || setting.payGroup === 'OWNER_OPERATOR' || setting.payGroup === 'AMAZON') ? (

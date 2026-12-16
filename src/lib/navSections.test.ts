@@ -114,7 +114,7 @@ describe('buildNavSections', () => {
     // Dispatch and Calendar are pages of their own right under Active shipments; the Payroll pages are a labeled group under Accounting.
     expect(pinned.find((i) => i.label === 'Active shipments')?.children).toBeUndefined()
     expect(pinned.find((i) => i.label === 'Accounting')?.childGroups?.map((g) => [g.label, g.children.map((c) => c.label)])).toEqual([
-      ['Payroll', ['Box Truck Settlements', 'Owner Operator Settlements', 'Employee Hours']],
+      ['Payroll', ['Box Truck Settlements', 'Owner Operator Settlements', 'Company Drivers']],
     ])
     // Calendar carries Driver info, Appts, Time off and Ivan driver app in that order; Profiles holds Customers, Carriers, Locations and Drivers.
     expect(kids('Calendar')).toEqual(['Driver info', 'Appts', 'Time off', 'Ivan driver app', 'Amazon disputes'])

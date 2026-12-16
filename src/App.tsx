@@ -42,7 +42,6 @@ import { TimeOffPage } from '@/features/time-off/TimeOffPage'
 import { BoxTruckPayPage } from '@/features/driver-pay-box-trucks/BoxTruckPayPage'
 import { OwnerOperatorSettlementsPage } from '@/features/owner-operator-pay/OwnerOperatorSettlementsPage'
 import { DriverAppViewPage } from '@/features/owner-operator-pay/DriverAppViewPage'
-import { IvanDriverAppPage } from '@/features/ivan-driver-app/IvanDriverAppPage'
 import { MaintenancePage } from '@/features/maintenance/MaintenancePage'
 import { InvoicesPage } from '@/features/invoices/InvoicesPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
@@ -76,7 +75,7 @@ import { InvoicingPage } from '@/features/ar/InvoicingPage'
 import { AutoShipperLoadsPage } from '@/features/car-shipping/AutoShipperLoadsPage'
 import { InvoiceDetail } from '@/features/ar/InvoiceDetail'
 import { BillDetail } from '@/features/ap/BillDetail'
-import { HoursPage } from '@/features/hours/HoursPage'
+import { CompanyDriversPage } from '@/features/company-drivers/CompanyDriversPage'
 import { VendorApPage } from '@/features/vendor-ap/VendorApPage'
 import { PaymentsReceivedPage } from '@/features/payments/PaymentsReceivedPage'
 import { DispatchPage } from '@/features/dispatch/DispatchPage'
@@ -244,7 +243,7 @@ export default function App() {
               <Route path="/ar/invoices/:id" element={<ParamRedirect to="/tms/invoicing/invoices/:id" />} />
               <Route path="/ap" element={<ParamRedirect to="/tms/invoicing/payable" />} />
               <Route path="/ap/bills/:id" element={<ParamRedirect to="/tms/invoicing/payable/bills/:id" />} />
-              <Route path="/hours" element={<RequirePage page="hours"><HoursPage /></RequirePage>} />
+              <Route path="/hours" element={<RequirePage page="hours"><CompanyDriversPage tab="hours" /></RequirePage>} />
               <Route path="/vendor-ap" element={<ParamRedirect to="/tms/vendors" />} />
               <Route path="/dispatch" element={<RequirePage page="dispatch"><DispatchPage /></RequirePage>} />
               <Route path="/appts" element={<RequirePage page="appts"><ApptsPage /></RequirePage>} />
@@ -259,7 +258,7 @@ export default function App() {
               <Route path="/driver-pay" element={<DriverPayRedirect />} />
               <Route path="/driver-pay-box-trucks" element={<RequirePage page="driverPayBoxTrucks"><BoxTruckPayPage /></RequirePage>} />
               <Route path="/owner-operator-pay" element={<RequirePage page={['ownerOperatorPay', 'driverPay']}><OwnerOperatorSettlementsPage /></RequirePage>} />
-              <Route path="/ivan-driver-app" element={<RequirePage page="ivanDriverApp"><IvanDriverAppPage /></RequirePage>} />
+              <Route path="/ivan-driver-app" element={<RequirePage page="ivanDriverApp"><CompanyDriversPage tab="app" /></RequirePage>} />
               {/* A driver's own app, served by the driver API, for an admin to look at.
                   Behind the same page gate as the settlements it is reached from; the API
                   enforces the admin check, the read-only rule and the audit row. */}

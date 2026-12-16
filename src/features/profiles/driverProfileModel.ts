@@ -48,7 +48,7 @@ export function settlementLink(fleet: string | null | undefined): { to: string; 
     case 'BOX_TRUCK': return { to: '/driver-pay-box-trucks', label: 'Box truck settlements' }
     case 'AMAZON': return { to: '/driver-pay', label: 'Amazon settlements' }
     case 'OWNER_OPERATOR': return { to: '/owner-operator-pay', label: 'Owner operator settlements' }
-    case 'LOCAL': return { to: '/hours', label: 'Employee hours' }
+    case 'LOCAL': return { to: '/hours', label: 'Company drivers' }
     default: return null
   }
 }
