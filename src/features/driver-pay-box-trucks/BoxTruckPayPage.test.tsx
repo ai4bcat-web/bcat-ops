@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { BoxTruckPayPage } from './BoxTruckPayPage'
 import type { BoxTruckPayRow } from '@/hooks/useBoxTruckPay'
 import { FACTORING_FEE_LABEL, type DriverPayStatement } from '@/lib/driverPay'
@@ -53,7 +54,7 @@ beforeEach(() => { vi.clearAllMocks() })
 describe('BoxTruckPayPage deductions', () => {
   it('lists the factoring fee at $0.00 on a period with no shipments', () => {
     useBoxTruckPayMock.mockReturnValue(payState([row()]))
-    render(<BoxTruckPayPage />)
+    render(<MemoryRouter><BoxTruckPayPage /></MemoryRouter>)
 
     expect(screen.getByText(FACTORING_FEE_LABEL).parentElement).toHaveTextContent('($0.00)')
     expect(screen.getByText('Total deductions').parentElement).toHaveTextContent('($0.00)')
@@ -61,7 +62,7 @@ describe('BoxTruckPayPage deductions', () => {
 
   it('exports the factoring fee line even when it is $0.00', async () => {
     useBoxTruckPayMock.mockReturnValue(payState([row()]))
-    render(<BoxTruckPayPage />)
+    render(<MemoryRouter><BoxTruckPayPage /></MemoryRouter>)
 
     const blobs: Blob[] = []
     const create = URL.createObjectURL
@@ -88,7 +89,7 @@ describe('BoxTruckPayPage trip amounts', () => {
   it('clicking the gross profit or amount opens the editor, and profit follows rate minus cost until it is typed', () => {
     const updateTrip = vi.fn().mockResolvedValue(undefined)
     useBoxTruckPayMock.mockReturnValue({ ...payState([row({ trips: [trip] })]), updateTrip })
-    render(<BoxTruckPayPage />)
+    render(<MemoryRouter><BoxTruckPayPage /></MemoryRouter>)
     fireEvent.click(screen.getByTestId('trip-gross-profit'))
     expect(screen.getByText('Edit shipment')).toBeInTheDocument()
     // An existing trip's profit is the person's number: typing a rate and cost does not overwrite it.
@@ -102,7 +103,7 @@ describe('BoxTruckPayPage trip amounts', () => {
 
   it('a trip with a $0 profit (nothing entered yet) takes its profit from the rate and cost typed in', () => {
     useBoxTruckPayMock.mockReturnValue(payState([row({ trips: [{ ...(trip as object), grossProfit: 0 } as never] })]))
-    render(<BoxTruckPayPage />)
+    render(<MemoryRouter><BoxTruckPayPage /></MemoryRouter>)
     fireEvent.click(screen.getByTestId('trip-gross-profit'))
     fireEvent.change(screen.getByPlaceholderText('$1,150.00'), { target: { value: '1150' } })
     fireEvent.change(screen.getByPlaceholderText('$500.00'), { target: { value: '500' } })
@@ -111,7 +112,7 @@ describe('BoxTruckPayPage trip amounts', () => {
 
   it('a new shipment fills gross profit from rate minus cost', () => {
     useBoxTruckPayMock.mockReturnValue(payState([row()]))
-    render(<BoxTruckPayPage />)
+    render(<MemoryRouter><BoxTruckPayPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: /Add shipment/ }))
     fireEvent.change(screen.getByPlaceholderText('$1,150.00'), { target: { value: '1150' } })
     fireEvent.change(screen.getByPlaceholderText('$500.00'), { target: { value: '500' } })

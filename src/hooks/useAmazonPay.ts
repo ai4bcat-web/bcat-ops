@@ -62,6 +62,8 @@ export interface AmazonPayState {
   loading:     boolean
   error:       string | null
   rows:        DriverPayRow[]
+  /** Statements for any week (year-to-date view). */
+  rowsFor:     (periodStart: string) => DriverPayRow[]
   /** Complete loaded history, including drivers hidden from the current statement. */
   allTrips: AmazonTrip[]
   /** Trips filed in the current pay week (across all drivers). */
@@ -132,16 +134,10 @@ export function useAmazonPay(requestedWeek: string | null): AmazonPayState {
   const periodStart = requestedWeek
     ?? (hasTripsThisWeek || !latestWeekWithTrips ? currentWeek : latestWeekWithTrips)
 
-  const end = periodEnd(periodStart)
-
-  // Start of the previous pay week — used to flag duplicate trips re-imported from it.
-  const prevStart = useMemo(() => {
-    const d = new Date(`${periodStart}T12:00:00Z`)
-    d.setUTCDate(d.getUTCDate() - 7)
-    return d.toISOString().slice(0, 10)
-  }, [periodStart])
-
-  const rows = useMemo<DriverPayRow[]>(() => {
+  /** The statements for ANY week from the data already read (year-to-date view). */
+  const rowsFor = useCallback((periodStart: string): DriverPayRow[] => {
+    const end = periodEnd(periodStart)
+    const prevStart = (() => { const d = new Date(`${periodStart}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
     const driverById = new Map(drivers.map((d) => [d.id, d]))
     return settings
       // The week's own pay mode decides which statement an owner operator is on; with no mode window this is the pay group, as before.
@@ -213,7 +209,8 @@ export function useAmazonPay(requestedWeek: string | null): AmazonPayState {
       })
       .filter((r): r is DriverPayRow => r !== null)
       .sort((a, b) => a.driver.name.localeCompare(b.driver.name))
-  }, [settings, drivers, trips, deductions, credits, fuelTxs, periodStart, prevStart, end])
+  }, [settings, drivers, trips, deductions, credits, fuelTxs])
+  const rows = useMemo(() => rowsFor(periodStart), [rowsFor, periodStart])
 
   const tripCount = useMemo(() => trips.filter((t) => t.periodStart === periodStart).length, [trips, periodStart])
 
@@ -284,5 +281,5 @@ export function useAmazonPay(requestedWeek: string | null): AmazonPayState {
     setCredits((p) => p.filter((c) => c.id !== id))
   }, [])
 
-  return { loading, error, rows, allTrips: trips, tripCount, periodStart, unconfigured, refresh, addTrip, updateTrip, removeTrip, clearWeek, saveSetting, addDeduction, removeDeduction, addCredit, updateCredit, removeCredit }
+  return { loading, error, rows, rowsFor, allTrips: trips, tripCount, periodStart, unconfigured, refresh, addTrip, updateTrip, removeTrip, clearWeek, saveSetting, addDeduction, removeDeduction, addCredit, updateCredit, removeCredit }
 }

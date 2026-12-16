@@ -1,4 +1,4 @@
-export type SettlementsView = 'standard' | 'amazon'
+export type SettlementsView = 'standard' | 'amazon' | 'ytd'
 
 /**
  * One Owner Operator Settlements page, two views of the same drivers: an owner operator is paid as one or the other each week (set per
@@ -11,7 +11,7 @@ export function OwnerOperatorSettlementsSwitch({ active, onChange, canStandard =
   canStandard?: boolean
   canAmazon?: boolean
 }) {
-  if (!(canStandard && canAmazon)) return null
+  if (!canStandard && !canAmazon) return null
   const style = (on: boolean): React.CSSProperties => ({
     display: 'flex', alignItems: 'center', height: 32, padding: '0 14px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit',
     border: `1px solid ${on ? 'var(--tms-primary)' : 'var(--tms-border)'}`,
@@ -21,8 +21,9 @@ export function OwnerOperatorSettlementsSwitch({ active, onChange, canStandard =
   })
   return (
     <nav aria-label="Owner operator settlement views" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-      <button type="button" style={style(active === 'standard')} aria-current={active === 'standard' ? 'page' : undefined} onClick={() => onChange('standard')}>Standard weeks</button>
-      <button type="button" style={style(active === 'amazon')} aria-current={active === 'amazon' ? 'page' : undefined} onClick={() => onChange('amazon')}>Amazon weeks</button>
+      {canStandard && <button type="button" style={style(active === 'standard')} aria-current={active === 'standard' ? 'page' : undefined} onClick={() => onChange('standard')}>Standard weeks</button>}
+      {canAmazon && <button type="button" style={style(active === 'amazon')} aria-current={active === 'amazon' ? 'page' : undefined} onClick={() => onChange('amazon')}>Amazon weeks</button>}
+      <button type="button" style={style(active === 'ytd')} aria-current={active === 'ytd' ? 'page' : undefined} onClick={() => onChange('ytd')}>Year to date</button>
     </nav>
   )
 }
