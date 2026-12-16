@@ -684,8 +684,8 @@
     "subtotal": -65,
     "totalCredits": 0,
     "totalDebits": 0,
-    "payBeforeCredits": -32.5,
-    "checkAmount": -32.5
+    "payBeforeCredits": -65,
+    "checkAmount": -65
    }
   },
   {
@@ -949,8 +949,8 @@
     "subtotal": -65,
     "totalCredits": 0,
     "totalDebits": 0,
-    "payBeforeCredits": -32.5,
-    "checkAmount": -32.5
+    "payBeforeCredits": -65,
+    "checkAmount": -65
    }
   },
   {
@@ -1214,8 +1214,8 @@
     "subtotal": -65,
     "totalCredits": 0,
     "totalDebits": 0,
-    "payBeforeCredits": -32.5,
-    "checkAmount": -32.5
+    "payBeforeCredits": -65,
+    "checkAmount": -65
    }
   },
   {
@@ -1470,8 +1470,8 @@
     "subtotal": -254.79,
     "totalCredits": 0,
     "totalDebits": 0,
-    "payBeforeCredits": -127.39,
-    "checkAmount": -127.39
+    "payBeforeCredits": -254.79,
+    "checkAmount": -254.79
    }
   },
   {
@@ -1735,8 +1735,8 @@
     "subtotal": -224.75,
     "totalCredits": 0,
     "totalDebits": 0,
-    "payBeforeCredits": -112.37,
-    "checkAmount": -112.37
+    "payBeforeCredits": -224.75,
+    "checkAmount": -224.75
    }
   },
   {
@@ -3186,7 +3186,7 @@
     ],
     "credits": [],
     "debits": [],
-    "checkAmount": -60
+    "checkAmount": -120
    }
   },
   {
@@ -3461,7 +3461,7 @@
     ],
     "credits": [],
     "debits": [],
-    "checkAmount": -209.54
+    "checkAmount": -419.09
    }
   }
  ],
@@ -4461,8 +4461,8 @@
     "driverName": "drv-amz-b",
     "gross": 0,
     "expenses": 65,
-    "driverPay": -32.5,
-    "profit": -32.5
+    "driverPay": -65,
+    "profit": 0
    },
    {
     "periodStart": "2026-09-27",
@@ -4497,8 +4497,8 @@
     "driverName": "drv-amz-b",
     "gross": 0,
     "expenses": 65,
-    "driverPay": -32.5,
-    "profit": -32.5
+    "driverPay": -65,
+    "profit": 0
    },
    {
     "periodStart": "2026-09-27",
@@ -4533,8 +4533,8 @@
     "driverName": "drv-amz-b",
     "gross": 0,
     "expenses": 65,
-    "driverPay": -32.5,
-    "profit": -32.5
+    "driverPay": -65,
+    "profit": 0
    },
    {
     "periodStart": "2026-09-27",
@@ -4569,8 +4569,8 @@
     "driverName": "drv-amz-b",
     "gross": 0,
     "expenses": 254.79,
-    "driverPay": -127.39,
-    "profit": -127.4
+    "driverPay": -254.79,
+    "profit": 0
    },
    {
     "periodStart": "2026-10-04",
@@ -4605,8 +4605,8 @@
     "driverName": "drv-amz-b",
     "gross": 0,
     "expenses": 224.75,
-    "driverPay": -112.37,
-    "profit": -112.38
+    "driverPay": -224.75,
+    "profit": 0
    },
    {
     "periodStart": "2026-10-11",
@@ -4629,9 +4629,9 @@
   ],
   "week": {
    "revenue": 11895,
-   "driverPay": 7434.84,
+   "driverPay": 7307.44,
    "expenses": 2693.53,
-   "profit": 1766.63,
+   "profit": 1894.03,
    "rows": [
     {
      "periodStart": "2026-10-04",
@@ -4648,8 +4648,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 254.79,
-     "driverPay": -127.39,
-     "profit": -127.4
+     "driverPay": -254.79,
+     "profit": 0
     },
     {
      "periodStart": "2026-10-04",
@@ -4673,9 +4673,9 @@
   },
   "range": {
    "revenue": 62417,
-   "driverPay": 41102.58,
+   "driverPay": 40765.3,
    "expenses": 11738.23,
-   "profit": 9576.19,
+   "profit": 9913.47,
    "rows": [
     {
      "periodStart": "2026-09-27",
@@ -4692,8 +4692,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 65,
-     "driverPay": -32.5,
-     "profit": -32.5
+     "driverPay": -65,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4728,8 +4728,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 65,
-     "driverPay": -32.5,
-     "profit": -32.5
+     "driverPay": -65,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4764,8 +4764,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 65,
-     "driverPay": -32.5,
-     "profit": -32.5
+     "driverPay": -65,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4800,8 +4800,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 254.79,
-     "driverPay": -127.39,
-     "profit": -127.4
+     "driverPay": -254.79,
+     "profit": 0
     },
     {
      "periodStart": "2026-10-04",
@@ -4836,8 +4836,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 224.75,
-     "driverPay": -112.37,
-     "profit": -112.38
+     "driverPay": -224.75,
+     "profit": 0
     },
     {
      "periodStart": "2026-10-11",
@@ -4861,9 +4861,9 @@
   },
   "prorated": {
    "revenue": 26872.69,
-   "driverPay": 17434.88,
+   "driverPay": 17283.89,
    "expenses": 5280.33,
-   "profit": 4157.48,
+   "profit": 4308.47,
    "rows": [
     {
      "periodStart": "2026-09-27",
@@ -4880,8 +4880,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 27.86,
-     "driverPay": -13.93,
-     "profit": -13.93
+     "driverPay": -27.86,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4916,8 +4916,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 27.86,
-     "driverPay": -13.93,
-     "profit": -13.93
+     "driverPay": -27.86,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4952,8 +4952,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 27.86,
-     "driverPay": -13.93,
-     "profit": -13.93
+     "driverPay": -27.86,
+     "profit": 0
     },
     {
      "periodStart": "2026-09-27",
@@ -4988,8 +4988,8 @@
      "driverName": "drv-amz-b",
      "gross": 0,
      "expenses": 218.39,
-     "driverPay": -109.19,
-     "profit": -109.2
+     "driverPay": -218.39,
+     "profit": 0
     },
     {
      "periodStart": "2026-10-04",

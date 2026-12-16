@@ -61,6 +61,16 @@ describe('calcDriverPay — verified against production pay sheets (plus the 2% 
     expect(r.checkAmount).toBe(0)
     expect(r.totalCredits).toBe(0)
   })
+
+  it('expenses with no gross → the driver owes the full amount, not a percent of it', () => {
+    const r = calcDriverPay([], { payPercent: 0.5, expensesBeforePercent: true, factoringFeePct: 0 }, ded(1_126.67))
+    expect(r.checkAmount).toBe(-1_126.67)
+  })
+
+  it('a profitable week still takes the percent of the net', () => {
+    const r = calcDriverPay(tripsTotaling(3_000), { payPercent: 0.5, expensesBeforePercent: true, factoringFeePct: 0 }, ded(1_000))
+    expect(r.checkAmount).toBe(1_000)
+  })
 })
 
 describe('factoring fee — Amazon is never factored', () => {
@@ -153,8 +163,8 @@ describe('credits — extra pay added to the check', () => {
 
   it('credits can lift a negative check back into the black', () => {
     const r = calcDriverPay(tripsTotaling(500), { payPercent: 0.5, expensesBeforePercent: true }, ded(900), credit(300))
-    expect(r.payBeforeCredits).toBeCloseTo(-205, 2)   // 50% × (500 − 900 − 10 fee)
-    expect(r.checkAmount).toBeCloseTo(95, 2)
+    expect(r.payBeforeCredits).toBeCloseTo(-410, 2)   // the full (500 − 900 − 10 fee) — no percent of a loss
+    expect(r.checkAmount).toBeCloseTo(-110, 2)
   })
 
   it('no credits → check is unchanged from the pre-credit pay', () => {

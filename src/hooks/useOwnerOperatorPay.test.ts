@@ -72,7 +72,7 @@ describe('useOwnerOperatorPay', () => {
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.rows).toHaveLength(1)
     expect(result.current.rows[0].trips).toEqual([])
-    expect(result.current.rows[0].statement.checkAmount).toBe(-200)
+    expect(result.current.rows[0].statement.checkAmount).toBe(-400)
   })
 
   it('flags a load whose reference already settled the week before', async () => {

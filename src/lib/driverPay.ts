@@ -518,7 +518,9 @@ export function calcDriverPay(
   if (setting.expensesBeforePercent) {
     driverAmount     = gross
     subtotal         = round2(gross - totalDeductions)
-    payBeforeCredits = round2(pct * subtotal)
+    // A share only applies to a profit. When expenses exceed gross the driver owes the
+    // full shortfall — taking a percent of a negative would quietly halve their charges.
+    payBeforeCredits = subtotal < 0 ? subtotal : round2(pct * subtotal)
   } else {
     driverAmount     = round2(pct * gross)
     subtotal         = round2(driverAmount - totalDeductions)
