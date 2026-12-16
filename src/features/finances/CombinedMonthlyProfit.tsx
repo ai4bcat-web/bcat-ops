@@ -42,7 +42,7 @@ export function CombinedMonthlyProfit() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button onClick={() => setMonthOffset((o) => o + 1)} style={navBtn} aria-label="Previous month"><ChevronLeft size={15} /></button>
           <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--tms-text-2)', minWidth: 120, textAlign: 'center' }}>
-            {monthOffset === 0 ? 'This month' : monthLabel(range)}
+            {monthOffset === 0 ? 'This month to date' : monthLabel(range)}
           </span>
           <button onClick={() => setMonthOffset((o) => Math.max(0, o - 1))} disabled={monthOffset === 0} style={{ ...navBtn, opacity: monthOffset === 0 ? 0.4 : 1 }} aria-label="Next month"><ChevronRight size={15} /></button>
         </div>
