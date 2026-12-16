@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { OWNER_OP_FIRST_PERIOD } from '@/lib/ownerOperatorTrips'
 import { OwnerOperatorPayPage } from './OwnerOperatorPayPage'
+import { OwnerOperatorYtdPage } from './OwnerOperatorYtdPage'
 import { DriverPayPage } from '@/features/driver-pay/DriverPayPage'
 import { OwnerOperatorSettlementsSwitch, type SettlementsView } from './OwnerOperatorSettlementsSwitch'
 
@@ -18,14 +19,14 @@ export function OwnerOperatorSettlementsPage() {
   const everything = isAdmin || isOwner
   const canStandard = everything || hasPageAccess('ownerOperatorPay')
   const canAmazon = everything || hasPageAccess('driverPay')
-  const asked: SettlementsView = params.get('view') === 'amazon' ? 'amazon' : 'standard'
-  const view: SettlementsView = !canStandard ? 'amazon' : !canAmazon ? 'standard' : asked
+  const asked: SettlementsView = params.get('view') === 'ytd' ? 'ytd' : params.get('view') === 'amazon' ? 'amazon' : 'standard'
+  const view: SettlementsView = asked === 'ytd' ? 'ytd' : !canStandard ? 'amazon' : !canAmazon ? 'standard' : asked
   const [week, setWeek] = useState<string | null>(params.get('week'))
   const [driver] = useState<string | null>(params.get('driver'))
 
   const setView = (next: SettlementsView) => {
     const p = new URLSearchParams(params)
-    if (next === 'amazon') p.set('view', 'amazon'); else p.delete('view')
+    if (next === 'amazon' || next === 'ytd') p.set('view', next); else p.delete('view')
     setParams(p, { replace: true })
   }
   // Going back past the first owner-operator week (Sep 27) can only be Amazon weeks: move there instead of stopping.
@@ -35,6 +36,7 @@ export function OwnerOperatorSettlementsPage() {
   }
   const viewSwitch = <OwnerOperatorSettlementsSwitch active={view} onChange={setView} canStandard={canStandard} canAmazon={canAmazon} />
 
+  if (view === 'ytd') return <OwnerOperatorYtdPage viewSwitch={viewSwitch} />
   return view === 'amazon'
     ? <DriverPayPage week={week} onWeek={onWeek} viewSwitch={viewSwitch} initialDriverId={driver} />
     : <OwnerOperatorPayPage week={week} onWeek={onWeek} viewSwitch={viewSwitch} initialDriverId={driver} />

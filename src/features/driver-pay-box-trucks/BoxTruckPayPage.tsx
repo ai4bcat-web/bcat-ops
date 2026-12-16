@@ -1,5 +1,6 @@
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { useState, useRef, useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, Plus, Upload, Trash2, Settings, Download, Pencil, FileText, Mail, Boxes, CalendarDays, GripVertical, DownloadCloud, PlusCircle, SkipForward } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
@@ -12,7 +13,9 @@ import { persistDragOrder } from '@/lib/calendarOrder'
 import { buildBoxTruckPayStatementPdf, boxTruckPdfFilename, pdfToBase64 } from '@/lib/payPdfBoxTruck'
 import { sendDriverPayEmail, payCreditsDeployed } from '@/lib/apiClient'
 import { getColor } from '@/lib/driverColors'
-import { currentPeriodStart, shiftPeriod, periodEnd, periodLabelLong } from '@/lib/biweekly'
+import { currentPeriodStart, shiftPeriod, periodEnd, periodLabelLong, periodStartOfISO } from '@/lib/biweekly'
+import { PayYtdPanel } from '@/features/pay-ytd/PayYtdPanel'
+import { periodsBetween, type PayLine } from '@/features/pay-ytd/payYtd'
 import type { Driver } from '@/types'
 import { TripModal, ImportModal, SettingsModal, CreditModal } from './BoxTruckPayForms'
 import { DeductionModal, EmailModal } from '../driver-pay/DriverPayForms'
@@ -66,6 +69,18 @@ function download(name: string, text: string) {
 export function BoxTruckPayPage() {
   const [periodStart, setPeriodStart] = useState(currentPeriodStart)
   const pay = useBoxTruckPay(periodStart)
+  const [params, setParams] = useSearchParams()
+  const ytd = params.get('view') === 'ytd'
+  const setView = (v: 'periods' | 'ytd') => { const p = new URLSearchParams(params); if (v === 'ytd') p.set('view', 'ytd'); else p.delete('view'); setParams(p, { replace: true }) }
+  const viewTabs = (
+    <nav aria-label="Box truck pay views" style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      {([['periods', 'Pay periods'], ['ytd', 'Year to date']] as const).map(([v, label]) => {
+        const on = (v === 'ytd') === ytd
+        return <button key={v} type="button" aria-current={on ? 'page' : undefined} onClick={() => setView(v)}
+          style={{ display: 'flex', alignItems: 'center', height: 32, padding: '0 14px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', border: `1px solid ${on ? 'var(--tms-primary)' : 'var(--tms-border)'}`, background: on ? 'var(--tms-primary-tint)' : 'var(--tms-card)', color: on ? 'var(--tms-primary)' : 'var(--tms-text-2)', fontSize: 13, fontWeight: 600 }}>{label}</button>
+      })}
+    </nav>
+  )
   const { user, isOwner, isAdmin } = useAuth()
   // Only Ryne (owner) or an ADMIN can put money on a check outright; anyone else's credit
   // waits for approval and pings Ryne on Slack.
@@ -152,10 +167,26 @@ export function BoxTruckPayPage() {
     setEmailFor(null)
   }
 
+  if (ytd) {
+    const year = new Date().getFullYear()
+    const jan1 = `${year}-01-01`
+    let first = periodStartOfISO(jan1)
+    if (first < jan1) first = shiftPeriod(first, 1)
+    const periods = periodsBetween(first, currentPeriodStart(), (s) => shiftPeriod(s, 1))
+    const linesFor = (p: string): PayLine[] => pay.rowsFor(p).map((r) => ({ driverId: r.driver.id, name: r.driver.name, statement: r.statement }))
+    return (
+      <PayYtdPanel
+        title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Boxes size={20} /> Driver Pay — Box Trucks</span>}
+        subtitle={<>Year to date · gross, deductions and net pay by driver, pay period over pay period{viewTabs}</>}
+        periods={periods} periodLabel={periodLabelLong} linesFor={linesFor} loading={pay.loading} periodNoun="Period"
+      />
+    )
+  }
+
   return (
     <TmsScrollPage
       title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Boxes size={20} /> Driver Pay — Box Trucks</span>}
-      subtitle="Biweekly (Wed→Tue) — pull each driver's delivered loads from the calendar, then edit/reorder · % of net after expenses"
+      subtitle={<>Biweekly (Wed→Tue) — pull each driver's delivered loads from the calendar, then edit/reorder · % of net after expenses{viewTabs}</>}
       actions={pay.tripCount > 0 ? (
         <button onClick={handleClearPeriod} title="Delete all shipments for this period"
           style={{ display: 'flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 8, border: '1px solid var(--tms-badge-red)', background: 'var(--tms-card)', color: 'var(--tms-badge-red)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>

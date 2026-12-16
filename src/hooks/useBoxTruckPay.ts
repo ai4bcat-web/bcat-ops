@@ -46,6 +46,8 @@ export interface BoxTruckPayState {
   loading:     boolean
   error:       string | null
   rows:        BoxTruckPayRow[]
+  /** Statements for any period (year-to-date view). */
+  rowsFor:     (periodStart: string) => BoxTruckPayRow[]
   tripCount:   number
   unconfigured: Driver[]
   refresh:     () => void
@@ -117,7 +119,9 @@ export function useBoxTruckPay(periodStart: string): BoxTruckPayState {
     return loads.filter((l) => l.deliveryDriverId === driverId && deliveryDate(l) >= periodStart && deliveryDate(l) <= end)
   }, [loads, brokerIds, periodStart, end])
 
-  const rows = useMemo<BoxTruckPayRow[]>(() => {
+  /** The statements for ANY period from the data already read (year-to-date view). */
+  const rowsFor = useCallback((periodStart: string): BoxTruckPayRow[] => {
+    const end = periodEnd(periodStart)
     return boxTruckSettlementMembers(settings, drivers)
       .map(({ setting, driver }): BoxTruckPayRow => {
 
@@ -173,7 +177,8 @@ export function useBoxTruckPay(periodStart: string): BoxTruckPayState {
         return { driver, setting, trips: driverTrips, fuel, fuelTxns, deductions: ded, oneOffs, credits: driverCredits, pendingCredits, debits: driverDebits, fixedDebits, statement, unpulledLoadCount }
       })
       .sort((a, b) => a.driver.name.localeCompare(b.driver.name))
-  }, [settings, drivers, deliveredLoadsFor, trips, deductions, credits, fuelTxs, periodStart, end])
+  }, [settings, drivers, deliveredLoadsFor, trips, deductions, credits, fuelTxs])
+  const rows = useMemo(() => rowsFor(periodStart), [rowsFor, periodStart])
 
   const tripCount = useMemo(() => trips.filter((t) => t.periodStart === periodStart).length, [trips, periodStart])
 
@@ -331,7 +336,7 @@ export function useBoxTruckPay(periodStart: string): BoxTruckPayState {
   }, [trips])
 
   return {
-    loading, error, rows, tripCount, unconfigured, refresh, pullFromCalendar,
+    loading, error, rows, rowsFor, tripCount, unconfigured, refresh, pullFromCalendar,
     addTrip, updateTrip, removeTrip, pushTripToNextPeriod, clearPeriod, saveSetting,
     addDeduction, removeDeduction, addCredit, updateCredit, removeCredit, decideCredit,
   }

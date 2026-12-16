@@ -121,6 +121,8 @@ export interface OwnerOperatorPayState {
    */
   podsKnown: boolean
   rows: OwnerOperatorPayRow[]
+  /** Statements for any week (year-to-date view). */
+  rowsFor: (periodStart: string) => OwnerOperatorPayRow[]
   unconfigured: Driver[]
   refresh: () => void
   saveSetting: (driverId: string, patch: Omit<DriverPaySetting, 'id' | 'createdAt' | 'updatedAt' | 'driverId'>, expectedUpdatedAt: string | undefined) => Promise<void>
@@ -250,7 +252,7 @@ async function loadFactoringDirectory(): Promise<{ customers: CustomerRecord[]; 
   }
 }
 
-export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPayState {
+export function useOwnerOperatorPay(rawPeriodStart: string, opts?: { from?: string }): OwnerOperatorPayState {
   const periodStart = useMemo(() => ownerOpWeekAtOrAfterFirst(rawPeriodStart), [rawPeriodStart])
   const { drivers, updateDriver } = useDrivers()
   const { transactions: fuelTxs } = useFuelTransactions()
@@ -283,7 +285,8 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
     d.setUTCDate(d.getUTCDate() - 7)
     return d.toISOString().slice(0, 10)
   }, [periodStart])
-  const ready = useEnsureLoadRange(prevStart, end)
+  // `from` widens the loads read to a whole stretch (the year-to-date view); one week by default.
+  const ready = useEnsureLoadRange(opts?.from ?? prevStart, end)
 
   const load = useCallback(() =>
     Promise.all([
@@ -325,11 +328,11 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
     for (const l of loads) {
       if (!l.shipmentId) continue
       const day = (l.deliveryAppt ?? '').slice(0, 10)
-      if (day < prevStart || day > end) continue
+      if (day < (opts?.from ?? prevStart) || day > end) continue
       byShipment.set(l.shipmentId, [...(byShipment.get(l.shipmentId) ?? []), l.id])
     }
     return JSON.stringify([...byShipment].sort())
-  }, [loads, prevStart, end])
+  }, [loads, prevStart, end, opts?.from])
   useEffect(() => {
     let live = true
     const byShipment = new Map<string, string[]>(JSON.parse(shipmentKey) as [string, string[]][])
@@ -337,7 +340,10 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
     return () => { live = false }
   }, [shipmentKey, docsVersion])
 
-  const rows = useMemo<OwnerOperatorPayRow[]>(() => {
+  /** The statements for ANY week from the data already read — the page shows one, the year-to-date view walks them all. */
+  const rowsFor = useCallback((periodStart: string): OwnerOperatorPayRow[] => {
+    const end = periodEnd(periodStart)
+    const prevStart = (() => { const d = new Date(`${periodStart}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10) })()
     const driverById = new Map(drivers.map((d) => [d.id, d]))
     const customersById = new Map(customers.map((c) => [c.id, c]))
     const locationsById = new Map(locations.map((l) => [l.id, l]))
@@ -449,7 +455,8 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
       })
       .filter((r): r is OwnerOperatorPayRow => r !== null)
       .sort((a, b) => a.driver.name.localeCompare(b.driver.name))
-  }, [settings, settingsRead, drivers, loads, customers, locations, podIndex, podsKnown, manualByLoadId, deductions, credits, fuelTxs, periodStart, prevStart, end])
+  }, [settings, settingsRead, drivers, loads, customers, locations, podIndex, podsKnown, manualByLoadId, deductions, credits, fuelTxs])
+  const rows = useMemo(() => rowsFor(periodStart), [rowsFor, periodStart])
 
   // Owner operators with no setting who are not listed this week (their hire date is later): shown as the set-up chips, as before.
   const unconfigured = useMemo(() => {
@@ -506,7 +513,7 @@ export function useOwnerOperatorPay(rawPeriodStart: string): OwnerOperatorPaySta
   }, [])
 
   return {
-    loading: loading || !ready, error, podsKnown, rows, unconfigured, refresh,
+    loading: loading || !ready, error, podsKnown, rows, rowsFor, unconfigured, refresh,
     saveSetting, addDeduction, removeDeduction,
     addCredit, updateCredit, removeCredit,
   }
