@@ -194,7 +194,11 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  overscroll-behavior: contain;
+  /* Vertical wheel / two-finger scroll over the table chains to the page when the grid has nothing
+   * (more) to scroll, so the page never feels stuck. Sideways stays contained so a trackpad swipe
+   * inside a wide table doesn't trigger the browser's back gesture. */
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
 }
 
 .tms-shell .tms-dg-table {
