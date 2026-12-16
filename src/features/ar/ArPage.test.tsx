@@ -532,7 +532,8 @@ describe('the AR dense grid', () => {
     const grid = screen.getByRole('table', { name: 'Invoiced' })
     expect(within(grid).getByText('$2,500.00', { selector: 'span' })).toBeTruthy()
     // No payment entry on the AR tabs (Ryne 2026-11-16): no links on a row, no tick boxes, no Record payment.
-    expect(within(grid).queryAllByRole('link')).toHaveLength(0)
+    // (The customer name links to the customer profile, never to payment entry.)
+    expect(within(grid).queryAllByRole('link').filter((l) => !/\/tms\/customers\?customer=/.test(l.getAttribute('href') ?? ''))).toHaveLength(0)
     // The only tick boxes are the reminder / Export selected ones (Ryne 2026-11-17, 2026-11-24); nothing selects an invoice for payment.
     expect(within(grid).queryAllByRole('checkbox').filter((box) => !/^Select invoice |Select all \d+ invoices shown/.test(box.getAttribute('aria-label') ?? ''))).toHaveLength(0)
     expect(screen.queryByText(/Record payment/)).toBeNull()
