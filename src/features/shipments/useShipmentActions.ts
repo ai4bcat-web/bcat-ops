@@ -271,8 +271,8 @@ export function useShipmentActions(
       onRemoveCarrier: async (loadCarrierId, outcome, reason, note, repostToDat) => {
         await call('Remove carrier', () => removeLoadCarrier({ loadCarrierId, outcome, reason, note, ...(repostToDat ? { repostToDat } : {}) }))
       },
-      onSetArStatus: async (status) => {
-        await call('AR status', () => setArStatus({ orderId: order?.id ?? '', status }))
+      onSetArStatus: async (status, reason) => {
+        await call('AR status', () => setArStatus({ orderId: order?.id ?? '', status, ...(reason ? { reason } : {}) }))
       },
       onCovered: async () => {
         if (shipmentId) onBundle(await getShipmentBundle(shipmentId))
