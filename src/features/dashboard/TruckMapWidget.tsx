@@ -60,9 +60,9 @@ function motionLabel(loc: TruckLocation, stale: boolean): { text: string; moving
   return { text: since ? `${base} · ${since}` : base, moving }
 }
 
-/** Header and every row share one grid; TABLE_MIN_WIDTH is its tracks at their minimums (796) + six 10px gaps + 2×20px padding. */
-const TABLE_COLUMNS = '48px minmax(80px, 1fr) 132px 84px minmax(130px, 1.3fr) 230px 92px'
-const TABLE_MIN_WIDTH = 896
+/** Header and every row share one grid; TABLE_MIN_WIDTH is its tracks at their minimums (976) + six 10px gaps + 2×20px padding. */
+const TABLE_COLUMNS = '56px minmax(100px, 1fr) 150px 140px minmax(140px, 1.2fr) 280px 110px'
+const TABLE_MIN_WIDTH = 1076
 
 export function TruckMapWidget() {
   const [locations, setLocations] = useState<TruckLocation[]>([])
@@ -322,7 +322,7 @@ export function TruckMapWidget() {
                     )}
                   </div>
                   {/* Motive share link, pasted once, copied on every call with a customer. */}
-                  <span data-label="Tracking" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span data-label="Tracking" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                     <TrackingLinkCell equip={equip} unit={unit} />
                     {/* One block to paste to a broker: driver, cell, truck, VIN, trailer, tracking link. */}
                     {assigned && (
@@ -339,7 +339,7 @@ export function TruckMapWidget() {
                         }}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 26, padding: '0 9px', borderRadius: 6, border: 'none', background: 'var(--tms-primary)', color: 'var(--tms-on-primary)', fontSize: 11.5, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap' }}
                       >
-                        <ClipboardCopy size={12} /> Copy driver info
+                        <ClipboardCopy size={12} /> Copy info
                       </button>
                     )}
                     {assigned && (
