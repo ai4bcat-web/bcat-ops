@@ -61,7 +61,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: '/owner-operator-pay',    label: 'Owner Operator Settlements', icon: Banknote, pageKey: 'ownerOperatorPay', section: 'ASSETS' },
   { to: '/ivan-driver-app',       label: 'Ivan Driver App',         icon: ClipboardList, pageKey: 'ivanDriverApp', section: 'ASSETS' },
   // Employee time cards. Beside the Ivan app because that is who clocks.
-  { to: '/hours',                 label: 'Employee Hours',          icon: Clock,  pageKey: 'hours', section: 'ASSETS' },
+  { to: '/hours',                 label: 'Company Drivers',          icon: Clock,  pageKey: 'hours', section: 'ASSETS' },
   { to: '/disputes',              label: 'Amazon Disputes',         icon: Scale,  pageKey: 'disputes', section: 'ASSETS' },
   { to: '/fleet-dashboard', label: 'Fleet Manager Dashboard', icon: Gauge, pageKey: 'fleetManagerDashboard', section: 'ASSETS' },
   { to: '/maintenance', label: 'Maintenance',     icon: Wrench,   pageKey: 'maintenance', section: 'ASSETS', badgeKey: 'maintenance' },

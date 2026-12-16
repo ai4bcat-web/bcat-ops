@@ -220,7 +220,7 @@ export function HoursPage() {
 
   return (
     <TmsScrollPage
-      title="Employee hours"
+      title="Company drivers"
       subtitle={<>Ivan drivers&rsquo; time cards, by fortnightly pay period. No overtime &mdash; hours are hours, at forty and at eighty. Truck times are from Motive for context only &mdash; drivers swap trucks, and a pre-trip or a slow dock puts the clock outside the driving window quite legitimately.</>}
       actions={
         <div className="flex items-center gap-3 print:hidden">

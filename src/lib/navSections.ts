@@ -116,7 +116,7 @@ const PAYROLL_CHILDREN: NavChildDef[] = [
   { to: '/driver-pay-box-trucks', label: 'Box Truck Settlements', pageKey: 'driverPayBoxTrucks' },
   // Amazon settlements are the Amazon-week view of this page; someone who holds only the Amazon grant still gets the entry.
   { to: '/owner-operator-pay', label: 'Owner Operator Settlements', pageKey: 'ownerOperatorPay', alsoPageKeys: ['driverPay'] },
-  { to: '/hours', label: 'Employee Hours', pageKey: 'hours' },
+  { to: '/hours', label: 'Company Drivers', pageKey: 'hours' },
 ]
 
 /** Under Calendar, in this order (Ryne 2026-11-09; Amazon disputes added 2026-11-14). */
