@@ -3692,6 +3692,21 @@ describe('pay-to profiles', () => {
     await expect(call('SET_CARRIER_PAYTO', { carrierId: CARRIER_ID, payToName: 'OTR Capital' }, BILLER)).rejects.toThrow(/Forbidden/)
   })
 
+  it('changes one unpaid bill from its factor to the carrier, and the carrier too unless told not to', async () => {
+    seedAssignment({ method: { recipientType: 'FACTOR', factorName: 'OTR Capital' } })
+    const bill = await recordBill()
+    expect(bill).toMatchObject({ payeeKind: 'FACTOR' })
+    const out = (await call('SET_BILL_PAYTO', { billId: bill.id, payToName: 'Wheeler Trucking' })) as { bill: Row }
+    expect(out.bill).toMatchObject({ payeeKind: 'CARRIER' })
+    expect((out.bill.remitTo as Row).name).toBe('Wheeler Trucking')
+    expect(table(TABLES.carrierMethod).get('cpm-1')).toMatchObject({ recipientType: 'CARRIER', factorName: null })
+    // Back to the factor for this bill only: the carrier's method stays direct.
+    const back = (await call('SET_BILL_PAYTO', { billId: bill.id, payToName: 'OTR Capital', updateCarrier: false })) as { bill: Row }
+    expect(back.bill).toMatchObject({ payeeKind: 'FACTOR' })
+    expect(table(TABLES.carrierMethod).get('cpm-1')).toMatchObject({ recipientType: 'CARRIER' })
+    await expect(call('SET_BILL_PAYTO', { billId: bill.id, payToName: 'Wheeler Trucking' }, BILLER)).rejects.toThrow(/Forbidden/)
+  })
+
   it('e-mails the profile\'s address for a carrier whose factor is typed as one of the profile\'s aliases', async () => {
     seedAssignment({ method: { recipientType: 'FACTOR', factorName: 'OTR CAPITAL INC', payeeEmail: 'old@otr.test' } })
     await call('SET_PAYTO_PROFILE', { payeeName: 'OTR Capital LLC', email: 'remit@otr.test', aliases: ['OTR Capital Funding'] })

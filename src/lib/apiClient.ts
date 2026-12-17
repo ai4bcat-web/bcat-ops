@@ -8914,6 +8914,11 @@ export async function setCarrierPayTo(input: { carrierId: string; payToName: str
   return financeAction<{ carrierId: string; paymentMethodId: string; payTo: string; via: 'FACTOR' | 'DIRECT' }>('SET_CARRIER_PAYTO', input)
 }
 
+/** Change who one unpaid bill pays: the carrier itself (pass its name) or a factor. `updateCarrier` (default true) moves the carrier's payment method too. */
+export async function setBillPayTo(input: { billId: string; payToName: string; updateCarrier?: boolean }): Promise<{ bill: CarrierBillRecord }> {
+  return financeAction<{ bill: CarrierBillRecord }>('SET_BILL_PAYTO', input)
+}
+
 export async function renderRemittancePdf(input: { paymentId: string }): Promise<{ payment: ApPaymentRecord }> {
   return financeAction<{ payment: ApPaymentRecord }>('RENDER_REMITTANCE_PDF', input)
 }

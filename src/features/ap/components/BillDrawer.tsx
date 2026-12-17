@@ -10,8 +10,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { TmsBadge, TmsButton, TmsDrawer } from '@/features/tms/kit'
-import { graphqlErrorText, setBillQuickPay, type CarrierPaymentInfo, type FinanceReviewShipment } from '@/lib/apiClient'
+import { TmsBadge, TmsButton, TmsDialog, TmsDrawer, TmsField, TmsInput } from '@/features/tms/kit'
+import { graphqlErrorText, setBillPayTo, setBillQuickPay, type CarrierPaymentInfo, type FinanceReviewShipment } from '@/lib/apiClient'
 import { billMoneyLockReason } from '@/lib/carrierBill'
 import { AP_QUICK_PAY_OPTIONS } from '@/lib/quickPay'
 import { formatCents } from '@/lib/invoiceBuild'
@@ -39,6 +39,7 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
   onDelete?: (bill: CarrierBillRecord) => void
 }) {
   const [busy, setBusy] = useState(false)
+  const [payToOpen, setPayToOpen] = useState(false)
   const fact = facts.get(bill.shipmentId)
   const pending = bill.datesPending === true
   const payLock = billMoneyLockReason(bill, { allowApproved: false })
@@ -46,6 +47,7 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
     ?? (bill.payeeKind === 'FACTOR' ? 'Paid through a factor; quick pay does not apply' : null)
   const current = bill.quickPay === true ? bill.quickPayDays ?? null : null
   const info = paymentInfoFor(bill, infos)
+  const payToLock = billMoneyLockReason(bill, { allowApproved: true })
 
   const chooseQuickPay = (days: number | null) => {
     if (days === current) return
@@ -155,7 +157,12 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
           <h3 className={heading}>Payment</h3>
           <dl className="m-0">
             {row('Carrier', bill.carrierName ?? '—')}
-            {row('Pay to', payToLabelFor(bill, infos))}
+            {row('Pay to', (
+              <span>
+                {payToLabelFor(bill, infos)}
+                {payToLock ? null : <button type="button" className="tms-link ml-3 text-xs" onClick={() => setPayToOpen(true)}>Change</button>}
+              </span>
+            ))}
             {remit ? row('Remit e-mail', remit) : null}
             {row('Payment info', (
               <button type="button" className="tms-link" onClick={() => onPaymentInfo(bill)}>
@@ -212,6 +219,72 @@ export function BillDrawer({ bill, facts, infos, onClose, onChanged, onAdjustPay
           </p>
         </section>
       </div>
+      <ChangePayToDialog bill={bill} infos={infos} open={payToOpen} onOpenChange={setPayToOpen} onDone={() => { setPayToOpen(false); onChanged() }} />
     </TmsDrawer>
+  )
+}
+
+/** Change who this one unpaid bill pays: the carrier itself, or a factor / other company by name. */
+function ChangePayToDialog({ bill, infos, open, onOpenChange, onDone }: {
+  bill: CarrierBillRecord
+  infos: readonly CarrierPaymentInfo[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onDone: () => void
+}) {
+  const carrier = bill.carrierName ?? 'the carrier'
+  const [direct, setDirect] = useState(true)
+  const [name, setName] = useState('')
+  const [alsoCarrier, setAlsoCarrier] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const known = [...new Set(infos.map((i) => i.factorName?.trim()).filter((n): n is string => !!n))].sort()
+  const target = direct ? carrier : name.trim()
+
+  const save = () => {
+    if (!target || saving) return
+    setSaving(true)
+    setError(null)
+    setBillPayTo({ billId: bill.id, payToName: target, updateCarrier: alsoCarrier })
+      .then(() => { toast.success(`Pay to is now ${target}`); onDone() })
+      .catch((err: unknown) => setError(graphqlErrorText(err)))
+      .finally(() => setSaving(false))
+  }
+
+  return (
+    <TmsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Change pay to"
+      footer={(
+        <>
+          <TmsButton variant="ghost" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</TmsButton>
+          <TmsButton variant="primary" disabled={saving || !target} onClick={save}>Save</TmsButton>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-3 text-sm">
+        <label className="flex items-center gap-2">
+          <input type="radio" name="pay-to-kind" checked={direct} onChange={() => setDirect(true)} />
+          Pay {carrier} directly
+        </label>
+        <label className="flex items-center gap-2">
+          <input type="radio" name="pay-to-kind" checked={!direct} onChange={() => setDirect(false)} />
+          Pay a factor or another company
+        </label>
+        {!direct && (
+          <TmsField label="Pay to name">
+            <TmsInput aria-label="Pay to name" list="bill-pay-to-names" value={name} placeholder="e.g. OTR Capital" onChange={(e) => setName(e.target.value)} />
+            <datalist id="bill-pay-to-names">{known.map((n) => <option key={n} value={n} />)}</datalist>
+          </TmsField>
+        )}
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={alsoCarrier} onChange={(e) => setAlsoCarrier(e.target.checked)} />
+          <span>Also change the carrier's profile, so new bills pay the same way. Bank details are not touched.</span>
+        </label>
+        <p className="tms-muted m-0">Only this bill changes otherwise. The remit e-mail and address follow the new pay to's profile. A factored bill carries no quick-pay fee, so the amount we pay can change.</p>
+        {error && <p role="alert" className="m-0 text-[color:var(--tms-badge-red)]">{error}</p>}
+      </div>
+    </TmsDialog>
   )
 }
