@@ -23,10 +23,10 @@ import {
   type PtoRow,
 } from '@/lib/ptoDays'
 import { addPtoDays, editPtoDay, removePtoDay } from '@/lib/ptoDaysApi'
-import { formatDays, ptoAllowanceForYear, ptoBalance, ptoStartDate, untilLabel, validHireDate } from '@/lib/ptoAllowance'
+import { earnsPto, formatDays, ptoAllowanceForYear, ptoBalance, ptoStartDate, untilLabel, validHireDate } from '@/lib/ptoAllowance'
 import { adjustmentForYear, carriedOverLabel, PTO_ADJUSTMENT_MINUTES_PER_DAY, type PtoAdjustment } from '@/lib/ptoAdjustment'
 
-export interface PtoDriver { id: string; name: string; ptoEligible?: boolean | null; hireDate?: string | null; ptoAdjustment?: unknown }
+export interface PtoDriver { id: string; name: string; ptoEligible?: boolean | null; fleetGroup?: string | null; hireDate?: string | null; ptoAdjustment?: unknown }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -122,9 +122,9 @@ function AddDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        <TmsField label="Driver" hint={driver && driver.ptoEligible !== true ? 'Not marked PTO eligible in the driver file. You can still record the day.' : undefined}>
+        <TmsField label="Driver" hint={driver && !earnsPto({ fleetGroup: driver.fleetGroup, ptoEligible: driver.ptoEligible }) ? 'Not marked PTO eligible in the driver file. You can still record the day.' : undefined}>
           <TmsSelect value={driverId} onChange={(e) => setDriverId(e.target.value)}>
-            {ordered.map((d) => <option key={d.id} value={d.id}>{d.name}{d.ptoEligible === true ? '' : ' · not PTO eligible'}</option>)}
+            {ordered.map((d) => <option key={d.id} value={d.id}>{d.name}{earnsPto({ fleetGroup: d.fleetGroup, ptoEligible: d.ptoEligible }) ? '' : ' · not PTO eligible'}</option>)}
           </TmsSelect>
         </TmsField>
         <div className="grid grid-cols-2 gap-3">
