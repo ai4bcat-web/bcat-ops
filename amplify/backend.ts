@@ -2844,6 +2844,8 @@ backend.storage.resources.bucket.grantRead(shipmentActionsFn, 'driver-docs/*')
 backend.storage.resources.bucket.grantRead(shipmentActionsFn, 'dispatch-media/*')
 // Intake e-mail files are copied onto the shipment when the load is linked.
 backend.storage.resources.bucket.grantRead(shipmentActionsFn, 'intake-attachments/*')
+// Forwarded-tender e-mails land under workflow-inbox/; filing their rate con onto the shipment copies from there.
+backend.storage.resources.bucket.grantRead(shipmentActionsFn, 'workflow-inbox/*')
 
 // ── Step P: postings, carrier offers and the demo seed ──────────────────────
 // POST_LOAD / UNPOST_LOAD own ShipmentPosting outright. The demo seed owns
