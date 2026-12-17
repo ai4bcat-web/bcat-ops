@@ -284,7 +284,7 @@ function RateEditor({ name, currentFrom, defaultFrom, initialRate, onSave, onCan
 }
 
 export function HoursPeriodView({
-  rows, periodLabel, defaultRateFrom, showPay, ratesReady, motive, ptoYear, ptoDays, rateInfo, onSaveRate, onExportCsv,
+  rows, periodLabel, defaultRateFrom, showPay, ratesReady, motive, ptoYear, ptoDays, ptoLeft, rateInfo, onSaveRate, onExportCsv,
   editing, setEditing, saving, onStartEdit, onAddDay, onSaveEdit, onDeleteEntry,
 }: {
   rows: DriverHoursRow[]
@@ -298,6 +298,8 @@ export function HoursPeriodView({
   ptoYear: string
   /** driverId -> PTO days used this calendar year, when loaded. */
   ptoDays: Record<string, number> | null
+  /** driverId -> PTO days left this year; null when no allowance applies. */
+  ptoLeft?: Record<string, number | null> | null
   /** driverId -> the current rate's start and value, for the editor. */
   rateInfo: (driverId: string) => { currentFrom: string | null; rate: number | null }
   onSaveRate: (driverId: string, rate: number, from: string) => Promise<void>
@@ -364,7 +366,7 @@ export function HoursPeriodView({
                 <button type="button" onClick={() => toggle(row.driverId)} className="min-w-0 text-left">
                   <span className="block truncate text-base font-semibold text-foreground">{row.name}</span>
                   <span className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
-                    {ptoDays && <span>PTO used {ptoYear}: {ptoDays[row.driverId] ?? 0} days</span>}
+                    {ptoDays && <span>PTO used {ptoYear}: {ptoDays[row.driverId] ?? 0} days{ptoLeft?.[row.driverId] != null ? ` · ${ptoLeft[row.driverId]} left` : ''}</span>}
                     {warnDays > 0 && (
                       <span className="inline-flex items-center gap-1 font-semibold text-[color:var(--tms-badge-red)]">
                         <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {warnDays} {warnDays === 1 ? 'day' : 'days'} to check

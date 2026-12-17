@@ -33,6 +33,7 @@ import { blankDraft, draftFor, resolveDraft, type DayDraft } from '@/lib/hoursEd
 import { addDay, changeDay, removeDay } from '@/lib/hoursEditApi'
 import type { TimeClockEntry } from '@/types'
 import { ptoDaysUsed, yearOf } from '@/lib/timeOff'
+import { ptoBalance } from '@/lib/ptoAllowance'
 import { carriedOverDays } from '@/lib/ptoAdjustment'
 import {
   summarizePayPeriod, payPeriodStartOf, payPeriodDays, recentPayPeriodStarts,
@@ -157,6 +158,15 @@ export function HoursPage() {
     if (!yearRows) return null
     return Object.fromEntries(clocking.map((d) => [d.id, ptoDaysUsed(yearRows.filter((e) => e.driverId === d.id), ptoYear) + carriedOverDays(d.ptoAdjustment, ptoYear)]))
   }, [yearRows, clocking, ptoYear])
+
+  // Days left this year per driver; null where there is no hire date or allowance to count against.
+  const ptoLeft = useMemo(() => {
+    if (!yearRows) return null
+    return Object.fromEntries(clocking.map((d) => {
+      const bal = ptoBalance(d.hireDate, todayChicago(), yearRows.filter((e) => e.driverId === d.id && e.kind === 'PTO').map((e) => ({ workDate: e.workDate, minutes: e.minutes ?? 480 })), d.ptoAdjustment)
+      return [d.id, bal && bal.allowance > 0 ? bal.remaining : null]
+    }))
+  }, [yearRows, clocking])
 
   const exportCsv = () => {
     const blob = new Blob([periodCsv(byDriver, canSeePay)], { type: 'text/csv;charset=utf-8' })
@@ -284,6 +294,7 @@ export function HoursPage() {
             motive={motive}
             ptoYear={ptoYear}
             ptoDays={ptoDays}
+            ptoLeft={ptoLeft}
             rateInfo={(id) => {
               const st = paySettings.get(id)
               return { currentFrom: st ? currentRateFrom(st) : null, rate: st?.hourlyRate ?? null }
