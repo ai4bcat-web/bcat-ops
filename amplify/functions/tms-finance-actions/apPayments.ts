@@ -32,7 +32,7 @@ import {
   type Caller,
 } from '../_shared/actionInputs'
 import { deliverNotice } from '../_shared/shipmentNotices'
-import { apFundingSplit, billStatusAfter } from '../../../src/lib/carrierBill'
+import { apFundingSplit, billMoneyLockReason, billPayee, billStatusAfter, rebilledMoney } from '../../../src/lib/carrierBill'
 import { billPayableProblems } from './paymentInfoGate'
 import { autoApproveBill } from './bills'
 import {
@@ -1026,9 +1026,8 @@ export async function setPayToProfile(input: Row, caller: Caller): Promise<Row> 
  * or, when the target is the carrier's own name, pays the carrier directly. Bank details stay on the method as they
  * were; the method's own remit address is left alone (the profile's takes precedence while it has one).
  */
-export async function setCarrierPayTo(input: Row, caller: Caller): Promise<Row> {
-  const carrierId = assertString(input.carrierId, 'carrierId')
-  const payTo = assertString(input.payToName, 'payToName').trim()
+async function payToTarget(carrierId: string, payToName: string) {
+  const payTo = payToName.trim()
   const carrier = await getById(CARRIER_TABLE_NAME, carrierId)
   if (!carrier) throw new Error('Carrier not found')
   const methods = (await queryIndex(
@@ -1049,6 +1048,12 @@ export async function setCarrierPayTo(input: Row, caller: Caller): Promise<Row> 
   const patch = own
     ? { recipientType: 'CARRIER', factorName: null }
     : { recipientType: 'FACTOR', factorName: profileName }
+  return { carrier, methods, method, own, profileName, patch }
+}
+
+export async function setCarrierPayTo(input: Row, caller: Caller): Promise<Row> {
+  const carrierId = assertString(input.carrierId, 'carrierId')
+  const { carrier, method, own, profileName, patch } = await payToTarget(carrierId, assertString(input.payToName, 'payToName'))
   const now = nowIso()
   await transact(
     [updateTx(CARRIER_PAYMENT_METHOD_TABLE_NAME, method.id, { ...patch, updatedAt: now, updatedBy: caller.email })],
@@ -1062,6 +1067,60 @@ export async function setCarrierPayTo(input: Row, caller: Caller): Promise<Row> 
     factorName: patch.factorName,
   })
   return { carrierId, paymentMethodId: method.id, payTo: own ? String(carrier.name ?? '') : profileName, via: own ? 'DIRECT' : 'FACTOR' }
+}
+
+/**
+ * Change who ONE unpaid bill pays: the carrier itself (direct) or a factor/pay-to by name. The bill's frozen payee is
+ * rebuilt from the carrier's payment method with the new pay-to applied, and the money follows (a factor is never
+ * discounted, so the quick-pay fee comes off or goes on). With `updateCarrier` the carrier's payment method is moved
+ * too, so new bills follow; without it only this bill changes. Refused once money has been applied or the bill is on
+ * a pay run.
+ */
+export async function setBillPayTo(input: Row, caller: Caller): Promise<Row> {
+  const billId = assertString(input.billId, 'billId')
+  const updateCarrier = input.updateCarrier !== false
+  const bill = (await getById(CARRIER_BILL_TABLE_NAME, billId)) as unknown as CarrierBillRecord | null
+  if (!bill) throw new Error(`Bill not found: ${billId}`)
+  const lock = billMoneyLockReason(bill, { allowApproved: true })
+  if (lock) throw new Error(lock)
+  const target = await payToTarget(bill.carrierId, assertString(input.payToName, 'payToName'))
+  if (updateCarrier) await setCarrierPayTo({ carrierId: bill.carrierId, payToName: input.payToName }, caller)
+  const methods = target.methods.map((m) => (m.id === target.method.id ? { ...m, ...target.patch } : m)) as unknown as CarrierPaymentMethodRecord[]
+  const payee = billPayee(target.carrier as unknown as Parameters<typeof billPayee>[0], methods)
+  const fields: Row = { payeeKind: payee.kind, paymentMethodId: payee.paymentMethodId, remitTo: payee.remitTo as unknown as Row }
+  if (payee.kind !== bill.payeeKind) {
+    const money = rebilledMoney({ ...bill, payeeKind: payee.kind }, bill.grossCents)
+    fields.quickPayFeeCents = money.quickPayFeeCents
+    fields.netCents = money.netCents
+    fields.balanceCents = money.balanceCents
+  }
+  const now = nowIso()
+  await transact(
+    [
+      updateTx(
+        CARRIER_BILL_TABLE_NAME,
+        billId,
+        {
+          ...fields,
+          status: bill.status,
+          updatedAt: now,
+          updatedBy: caller.email,
+          version: (bill.version ?? 1) + 1,
+        },
+        {
+          condition: '#status = :status AND version = :expectedVersion',
+          extraValues: { ':expectedVersion': { N: String(bill.version ?? 1) } },
+        },
+      ),
+    ],
+    'bill pay-to',
+  )
+  await writeAudit('CarrierBill', billId, 'SET_BILL_PAYTO', caller, {
+    from: { payeeKind: bill.payeeKind, name: bill.remitTo?.name ?? null, netCents: bill.netCents },
+    to: { payeeKind: payee.kind, name: payee.remitTo?.name ?? null, netCents: (fields.netCents as number | undefined) ?? bill.netCents },
+    updateCarrier,
+  })
+  return { bill: (await getById(CARRIER_BILL_TABLE_NAME, billId)) ?? {} }
 }
 
 export async function sendRemittance(input: Row, caller: Caller): Promise<Row> {

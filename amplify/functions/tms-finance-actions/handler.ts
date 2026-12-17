@@ -63,6 +63,7 @@ import {
   setFactorRemitEmail,
   setPayToProfile,
   setCarrierPayTo,
+  setBillPayTo,
 } from './apPayments'
 import { archiveApPaymentsThrough, unarchiveApPayments } from './archivePayments'
 import { repointInvoicedCustomer } from './repoint'
@@ -152,6 +153,7 @@ type Action =
   | 'SET_FACTOR_REMIT_EMAIL'
   | 'SET_PAYTO_PROFILE'
   | 'SET_CARRIER_PAYTO'
+  | 'SET_BILL_PAYTO'
   | 'RENDER_REMITTANCE_PDF'
   | 'MARK_REMITTANCE_SENT'
   | 'SAVE_AP_SETTINGS'
@@ -220,6 +222,7 @@ const AP_ACTIONS: Record<string, true> = {
   SET_FACTOR_REMIT_EMAIL: true,
   SET_PAYTO_PROFILE: true,
   SET_CARRIER_PAYTO: true,
+  SET_BILL_PAYTO: true,
   RENDER_REMITTANCE_PDF: true,
   MARK_REMITTANCE_SENT: true,
   SAVE_AP_SETTINGS: true,
@@ -465,6 +468,8 @@ export const handler = async (event: AppSyncEvent): Promise<Row> => {
       return setPayToProfile(input, caller)
     case 'SET_CARRIER_PAYTO':
       return setCarrierPayTo(input, caller)
+    case 'SET_BILL_PAYTO':
+      return setBillPayTo(input, caller)
     case 'RENDER_REMITTANCE_PDF':
       return renderRemittancePdf(input, caller)
     case 'MARK_REMITTANCE_SENT':
