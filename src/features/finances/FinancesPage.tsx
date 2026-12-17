@@ -3,6 +3,7 @@ import { ClipboardList } from 'lucide-react'
 import { FleetPLTrendChart } from '@/features/fleet-profitability/FleetPLTrendChart'
 import { FleetProfitabilitySection } from '@/features/fleet-profitability/FleetProfitabilitySection'
 import { MonthlyFleetPL } from '@/features/fleet-profitability/MonthlyFleetPL'
+import { CashGrowthTarget } from './CashGrowthTarget'
 import { CombinedMonthlyProfit } from './CombinedMonthlyProfit'
 import { FleetExpensesCard } from './FleetExpensesCard'
 import { DispatchCostsCard } from './DispatchCostsCard'
@@ -33,6 +34,7 @@ export function FinancesPage() {
           <ClipboardList size={14} /> Profit Review — month over month, what to change, rate-per-mile projections
         </Link>
         <CombinedMonthlyProfit />
+        <CashGrowthTarget />
         <FleetPLTrendChart />
         <FleetProfitabilitySection />
         <MonthlyFleetPL />
