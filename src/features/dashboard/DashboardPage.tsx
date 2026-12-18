@@ -123,7 +123,7 @@ const FUEL_FLEETS: { key: FuelFleet; label: string; color: string }[] = [
   { key: 'OTHER', label: 'Other', color: FLEET_COLORS.UNASSIGNED },
 ]
 
-/** Fuel spend this week and this month to date, each against the same days before (fuel card transactions). */
+/** Fuel spend this month to date (the headline) and this week, each against the same days before (fuel card transactions). */
 function FuelCard() {
   const { transactions, loading } = useFuelTransactions()
   const equipment = useAppStore((st) => st.equipment)
@@ -143,7 +143,7 @@ function FuelCard() {
   const m = chip(f.month, f.lastMonthSame)
   return (
     <DashCard label="Fuel" dept="Ivan Cartage" icon={<Fuel size={16} />} accent="var(--tms-badge-orange)">
-      <Headline value={money0(f.week)} delta={w.text} deltaDir={w.dir} caption="This week · vs same days last week" />
+      <Headline value={money0(f.month)} delta={m.text} deltaDir={m.dir} caption={`Month to date · vs same days last month (${money0(f.lastMonthSame)})`} />
       <Sparkline points={trend} label="Fuel" format={money0} color="var(--tms-badge-orange)" />
       <SplitBar parts={FUEL_FLEETS.map((fl) => ({ key: fl.key, value: trucks.byFleet[fl.key], color: fl.color, title: `${fl.label}: ${trucks.byFleet[fl.key]}` }))} />
       <DashChips>
@@ -151,11 +151,11 @@ function FuelCard() {
       </DashChips>
       <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{trucks.total} truck{trucks.total === 1 ? '' : 's'} fueled this week</div>
       <DashChips>
+        <DashChip color="var(--tms-badge-orange)" label="This week" value={money0(f.week)} />
         <DashChip color="var(--tms-chart-9)" label="Last week" value={money0(f.lastWeekTotal)} />
-        <DashChip color="var(--tms-badge-orange)" label="Month to date" value={money0(f.month)} />
       </DashChips>
       <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>
-        Month <span style={{ color: m.dir === 'down' ? 'var(--tms-badge-red)' : m.dir === 'up' ? 'var(--tms-badge-green)' : undefined }}>{m.text}</span> vs same days last month ({money0(f.lastMonthSame)})
+        This week <span style={{ color: w.dir === 'down' ? 'var(--tms-badge-red)' : w.dir === 'up' ? 'var(--tms-badge-green)' : undefined }}>{w.text}</span> vs same days last week
       </div>
     </DashCard>
   )
