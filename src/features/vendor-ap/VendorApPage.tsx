@@ -31,7 +31,7 @@ import { VendorQuickEdit } from './VendorQuickEdit'
 import { VendorBillPreview } from './VendorBillPreview'
 import { missingFields, missingLabels, needsReview } from '@/lib/vendorApMissing'
 import './vendorReview.css'
-import { rereadVendorPayable, sendVendorRemittance } from '@/lib/apiClient'
+import { rereadVendorPayable, sendVendorRemittance, uploadVendorApFile } from '@/lib/apiClient'
 import { findVendorApDuplicates } from '@/lib/vendorApDuplicates'
 import { needsDetails } from '@/lib/vendorApBlank'
 import {
@@ -268,6 +268,90 @@ function AttachmentList({
   )
 }
 
+// ── Files on a bill: add more, replace, remove ──────────────────────────────
+
+const FILE_ACCEPT = 'application/pdf,image/png,image/jpeg,.pdf,.png,.jpg,.jpeg'
+
+function BillFiles({
+  item,
+  getAttachmentUrl,
+  onSetAttachments,
+}: {
+  item: VendorPayable
+  getAttachmentUrl: (key: string) => Promise<string>
+  onSetAttachments: (attachments: VendorApAttachment[]) => Promise<unknown>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [replacing, setReplacing] = useState<string | null>(null)
+  const addRef = useRef<HTMLInputElement | null>(null)
+  const swapRef = useRef<HTMLInputElement | null>(null)
+
+  const run = async (work: () => Promise<VendorApAttachment[]>, done: string) => {
+    setBusy(true)
+    try {
+      await onSetAttachments(await work())
+      toast.success(done)
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update the files')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const upload = (files: File[]) => Promise.all(files.map((f) => uploadVendorApFile(item.id, f)))
+  const addFiles = (files: File[]) => {
+    if (files.length === 0) return
+    void run(async () => [...item.attachments, ...(await upload(files))], files.length === 1 ? 'File added' : `${files.length} files added`)
+  }
+  const swapFile = (file: File | undefined) => {
+    const key = replacing
+    setReplacing(null)
+    if (!file || !key) return
+    void run(async () => {
+      const [fresh] = await upload([file])
+      return item.attachments.map((a) => (a.key === key ? fresh : a))
+    }, 'File replaced')
+  }
+  const remove = (key: string) => {
+    if (!window.confirm('Remove this file from the bill?')) return
+    void run(async () => item.attachments.filter((a) => a.key !== key), 'File removed')
+  }
+  const open = async (att: VendorApAttachment) => {
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    try {
+      const url = await getAttachmentUrl(att.key)
+      if (tab) tab.location.href = url
+      else window.location.assign(url)
+    } catch (err) {
+      tab?.close()
+      toast.error(err instanceof Error ? err.message : 'Failed to load attachment')
+    }
+  }
+
+  return (
+    <div style={{ display: 'grid', gap: 6 }} data-testid="bill-files">
+      <div className="tms-field-label">Files</div>
+      {item.attachments.length === 0 && <p className="tms-muted" style={{ fontSize: 13, margin: 0 }}>No file on this bill yet.</p>}
+      {item.attachments.map((att) => (
+        <div key={att.key} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="tms-link" onClick={() => void open(att)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: 320 }}>
+            <FileText size={13} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{att.name}</span>
+          </button>
+          <span className="tms-muted" style={{ fontSize: 12 }}>{(att.size / 1024).toFixed(1)} KB</span>
+          <TmsButton size="sm" variant="ghost" disabled={busy} onClick={() => { setReplacing(att.key); swapRef.current?.click() }} aria-label={`Replace ${att.name}`}>Replace</TmsButton>
+          <TmsButton size="sm" variant="ghost" disabled={busy} onClick={() => remove(att.key)} aria-label={`Remove ${att.name}`}>Remove</TmsButton>
+        </div>
+      ))}
+      <div>
+        <TmsButton size="sm" disabled={busy} onClick={() => addRef.current?.click()}>{busy ? <Loader2 size={13} /> : null} Add files</TmsButton>
+      </div>
+      <input ref={addRef} type="file" multiple accept={FILE_ACCEPT} hidden data-testid="bill-files-add" onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+      <input ref={swapRef} type="file" accept={FILE_ACCEPT} hidden data-testid="bill-files-replace" onChange={(e) => { swapFile(e.target.files?.[0]); e.target.value = '' }} />
+    </div>
+  )
+}
+
 // ── Details dialog ───────────────────────────────────────────────────────────
 
 function DetailsDialog({
@@ -283,6 +367,7 @@ function DetailsDialog({
   onReopen,
   onDelete,
   getAttachmentUrl,
+  onSetAttachments,
   onReread,
   onSaveNext,
   vendorPanel,
@@ -305,6 +390,7 @@ function DetailsDialog({
   onReopen: () => void
   onDelete: () => void
   getAttachmentUrl: (key: string) => Promise<string>
+  onSetAttachments?: (attachments: VendorApAttachment[]) => Promise<unknown>
 }) {
   const isEmail = item.source === 'EMAIL'
   const isPending = pendingIds.has(item.id)
@@ -537,7 +623,9 @@ function DetailsDialog({
           </div>
         </Section>}
 
-        {!isEmail && <AttachmentList attachments={item.attachments} getAttachmentUrl={getAttachmentUrl} />}
+        {onSetAttachments
+          ? <BillFiles item={item} getAttachmentUrl={getAttachmentUrl} onSetAttachments={onSetAttachments} />
+          : !isEmail && <AttachmentList attachments={item.attachments} getAttachmentUrl={getAttachmentUrl} />}
 
         {item.apInboxSourceUrl && (
           <p className="tms-muted" style={{ fontSize: 13 }} data-testid="ap-inbox-vendor-source">
@@ -872,6 +960,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     reopenPayable,
     removePayable,
     getAttachmentUrl,
+    setAttachments,
   } = useVendorPayables()
   const { user, hasPageAccess } = useAuth()
 
@@ -1537,6 +1626,7 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
           onReopen={() => handleReopen(detailItem)}
           onDelete={() => handleDelete(detailItem)}
           getAttachmentUrl={getAttachmentUrl}
+          onSetAttachments={(list) => setAttachments(detailItem.id, list)}
           onReread={detailItem.source === 'EMAIL' && detailItem.status === 'NEED_TO_PAY' ? () => handleReread([detailItem]).then(() => reloadDetails()) : undefined}
           onSaveNext={nextToReview ? () => openDetails(nextToReview) : undefined}
           vendorPanel={vendorPanelFor(detailItem)}

@@ -65,7 +65,7 @@ interface AppSyncEvent {
   identity?: AppSyncIdentity | null
 }
 
-type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'ROUTE_MAINTENANCE_VENDOR' | 'SEND_REMITTANCE'
+type Action = 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'ROUTE_MAINTENANCE_VENDOR' | 'SEND_REMITTANCE' | 'SET_ATTACHMENTS'
 
 interface ActionResult {
   item: VendorPayable
@@ -498,6 +498,71 @@ async function updateDetailsAction(
   return { item: unmarshall(result.Attributes) as VendorPayable }
 }
 
+const ATTACHMENT_TYPES = new Set(['application/pdf', 'image/png', 'image/jpeg'])
+const MAX_ATTACHMENTS = 20
+
+/**
+ * The bill's files, as a whole list: add more PDFs, swap one for a better copy, or drop one. A file is either one the bill
+ * already carries (the e-mail's, under intake-pdfs/vendor-ap/) or one the office uploaded for THIS bill under
+ * vendor-ap-files/{id}/. Nothing else can be named, so a request cannot point a bill at somebody else's file.
+ */
+async function setAttachmentsAction(
+  args: { id?: string | null; input?: Record<string, unknown> },
+): Promise<ActionResult> {
+  const id = assertDefined(args.id, 'id')
+  const input = args.input ?? {}
+  const expectedUpdatedAt = assertDefined(input.expectedUpdatedAt, 'expectedUpdatedAt')
+  if (typeof expectedUpdatedAt !== 'string') throw new Error('expectedUpdatedAt must be a string')
+  if (!Array.isArray(input.attachments)) throw new Error('attachments must be a list')
+  if (input.attachments.length > MAX_ATTACHMENTS) throw new Error(`A bill can carry at most ${MAX_ATTACHMENTS} files`)
+
+  const existing = await getAp(id)
+  if (!existing) throw new Error(`Vendor payable not found: ${id}`)
+  const have = new Set(((existing.attachments ?? []) as { key: string }[]).map((a) => a.key))
+  const mine = `vendor-ap-files/${id}/`
+  const seen = new Set<string>()
+  const next = (input.attachments as unknown[]).map((raw, index) => {
+    const a = (raw ?? {}) as Record<string, unknown>
+    const key = typeof a.key === 'string' ? a.key : ''
+    if (!key.startsWith(mine) && !have.has(key)) throw new Error(`File ${index + 1} does not belong to this bill`)
+    if (key.includes('..')) throw new Error(`File ${index + 1} has an invalid key`)
+    if (seen.has(key)) throw new Error(`File ${index + 1} is listed twice`)
+    seen.add(key)
+    const contentType = typeof a.contentType === 'string' ? a.contentType : ''
+    if (!ATTACHMENT_TYPES.has(contentType)) throw new Error('Only PDF, PNG or JPEG files can be attached')
+    const name = validateNonEmptyString(a.name, 200, 'name')
+    const size = typeof a.size === 'number' && Number.isFinite(a.size) && a.size >= 0 ? Math.trunc(a.size) : 0
+    return { key, name, contentType, size }
+  })
+
+  const now = nowIso()
+  let result
+  try {
+    result = await dynamo.send(
+      new UpdateItemCommand({
+        TableName: TABLE_NAME,
+        Key: marshall({ id }),
+        ConditionExpression: '#updatedAt = :expectedUpdatedAt',
+        UpdateExpression: 'SET #attachments = :attachments, #updatedAt = :updatedAt',
+        ExpressionAttributeNames: { '#attachments': 'attachments', '#updatedAt': 'updatedAt' },
+        ExpressionAttributeValues: {
+          ':attachments': marshall({ v: next }, { removeUndefinedValues: true }).v,
+          ':updatedAt': { S: now },
+          ':expectedUpdatedAt': { S: expectedUpdatedAt },
+        },
+        ReturnValues: 'ALL_NEW',
+      }),
+    )
+  } catch (err: unknown) {
+    if (errorName(err) === 'ConditionalCheckFailedException') {
+      throw conflictError('This invoice changed since you opened it. Refresh the queue and try again.', err)
+    }
+    throw err
+  }
+  if (!result.Attributes) throw new Error('Update failed')
+  return { item: unmarshall(result.Attributes) as VendorPayable }
+}
+
 async function completeAction(
   args: { id?: string | null; input?: Record<string, unknown> },
   caller: { email: string; sub: string },
@@ -898,6 +963,8 @@ export const handler = async (event: AppSyncEvent): Promise<ActionResult> => {
     }
     case 'REOPEN':
       return reopenAction({ id: event.arguments.id, input })
+    case 'SET_ATTACHMENTS':
+      return setAttachmentsAction({ id: event.arguments.id, input })
     case 'SEND_REMITTANCE':
       return sendRemittanceAction(input) as unknown as ActionResult
     case 'ROUTE_MAINTENANCE_VENDOR':

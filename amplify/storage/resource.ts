@@ -33,6 +33,11 @@ export const storage = defineStorage({
       allow.authenticated.to(['read', 'write', 'delete']),
       allow.groups(STAFF_GROUPS).to(['read', 'write', 'delete']),
     ],
+    // Invoice PDFs/pictures the office adds to (or swaps on) a Vendor AP bill by hand: vendor-ap-files/{payableId}/…
+    'vendor-ap-files/*': [
+      allow.authenticated.to(['read', 'write']),
+      allow.groups(STAFF_GROUPS).to(['read', 'write', 'delete']),
+    ],
     // Archived Amazon driver-pay master CSV uploads.
     'driver-pay-masters/*': [
       allow.authenticated.to(['read', 'write', 'delete']),

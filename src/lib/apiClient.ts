@@ -1250,7 +1250,7 @@ export async function getVendorPayable(id: string): Promise<VendorPayable> {
 }
 
 async function vendorPayableAction(
-  action: 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN',
+  action: 'SEND_MAINTENANCE' | 'UPDATE_DETAILS' | 'COMPLETE' | 'REOPEN' | 'SET_ATTACHMENTS',
   args: { id?: string; maintenanceInvoiceId?: string; input?: object },
 ): Promise<{ item: VendorPayable; duplicate: boolean }> {
   try {
@@ -1338,8 +1338,22 @@ export async function rereadVendorPayable(id: string): Promise<void> {
   await workflowAction<unknown>('REREAD_PAYABLE', { payableId: id })
 }
 
+/** Upload one invoice file for a Vendor AP bill. It is not on the bill until `setVendorPayableAttachments` lists it. */
+export async function uploadVendorApFile(payableId: string, file: File): Promise<VendorApAttachment> {
+  const safe = (file.name || 'invoice.pdf').replace(/[^\w.-]+/g, '_').slice(-120)
+  const key = `vendor-ap-files/${payableId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`
+  const contentType = file.type || (safe.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream')
+  await uploadData({ path: key, data: file, options: { contentType } }).result
+  return { key, name: file.name || safe, contentType, size: file.size }
+}
+
+/** Replace the bill's whole file list (add, swap or drop files). */
+export async function setVendorPayableAttachments(id: string, attachments: VendorApAttachment[], expectedUpdatedAt: string): Promise<VendorPayable> {
+  return (await vendorPayableAction('SET_ATTACHMENTS', { id, input: { attachments, expectedUpdatedAt } })).item
+}
+
 export async function getVendorApAttachmentUrl(key: string): Promise<string> {
-  if (!key.startsWith('intake-pdfs/vendor-ap/')) throw new Error('Invalid Vendor AP attachment')
+  if (!key.startsWith('intake-pdfs/vendor-ap/') && !key.startsWith('vendor-ap-files/')) throw new Error('Invalid Vendor AP attachment')
   return getIntakePdfUrl(key)
 }
 
