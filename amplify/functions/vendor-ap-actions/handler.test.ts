@@ -903,9 +903,9 @@ describe('SET_ATTACHMENTS', () => {
   it('keeps the e-mail file, adds an uploaded one for this bill, and writes the list with the CAS', async () => {
     send.mockResolvedValueOnce(row([pdf('intake-pdfs/vendor-ap/a/inv.pdf')])).mockResolvedValueOnce({ Attributes: marshall({ id: 'ap-1', attachments: [], updatedAt: 't2' }) })
     await handler(event({ action: 'SET_ATTACHMENTS', id: 'ap-1', input: { expectedUpdatedAt: 't1', attachments: [pdf('intake-pdfs/vendor-ap/a/inv.pdf'), pdf('vendor-ap-files/ap-1/2-b.pdf')] } }))
-    const update = send.mock.calls.map(asCommand).find((c) => c.input.UpdateExpression)
-    expect(update.input.ConditionExpression).toContain('#updatedAt = :expectedUpdatedAt')
-    expect(update.input.UpdateExpression).toContain('#attachments = :attachments')
+    const update = send.mock.calls.map(asCommand).map((c) => c.input as { UpdateExpression?: string; ConditionExpression?: string }).find((i) => i.UpdateExpression)
+    expect(update?.ConditionExpression).toContain('#updatedAt = :expectedUpdatedAt')
+    expect(update?.UpdateExpression).toContain('#attachments = :attachments')
   })
 
   it('refuses a file that is neither on the bill nor uploaded for it', async () => {
