@@ -896,6 +896,26 @@ describe('COMPLETE', () => {
   })
 })
 
+describe('SET_ATTACHMENTS', () => {
+  const row = (attachments: unknown[]) => ({ Item: marshall({ id: 'ap-1', status: 'NEED_TO_PAY', source: 'EMAIL', attachments, updatedAt: 't1' }) })
+  const pdf = (key: string) => ({ key, name: 'inv.pdf', contentType: 'application/pdf', size: 10 })
+
+  it('keeps the e-mail file, adds an uploaded one for this bill, and writes the list with the CAS', async () => {
+    send.mockResolvedValueOnce(row([pdf('intake-pdfs/vendor-ap/a/inv.pdf')])).mockResolvedValueOnce({ Attributes: marshall({ id: 'ap-1', attachments: [], updatedAt: 't2' }) })
+    await handler(event({ action: 'SET_ATTACHMENTS', id: 'ap-1', input: { expectedUpdatedAt: 't1', attachments: [pdf('intake-pdfs/vendor-ap/a/inv.pdf'), pdf('vendor-ap-files/ap-1/2-b.pdf')] } }))
+    const update = send.mock.calls.map(asCommand).find((c) => c.input.UpdateExpression)
+    expect(update.input.ConditionExpression).toContain('#updatedAt = :expectedUpdatedAt')
+    expect(update.input.UpdateExpression).toContain('#attachments = :attachments')
+  })
+
+  it('refuses a file that is neither on the bill nor uploaded for it', async () => {
+    send.mockResolvedValueOnce(row([]))
+    await expect(handler(event({ action: 'SET_ATTACHMENTS', id: 'ap-1', input: { expectedUpdatedAt: 't1', attachments: [pdf('vendor-ap-files/ap-2/x.pdf')] } }))).rejects.toThrow(/does not belong/)
+    send.mockResolvedValueOnce(row([]))
+    await expect(handler(event({ action: 'SET_ATTACHMENTS', id: 'ap-1', input: { expectedUpdatedAt: 't1', attachments: [{ ...pdf('vendor-ap-files/ap-1/x.exe'), contentType: 'application/x-msdownload' }] } }))).rejects.toThrow(/PDF, PNG or JPEG/)
+  })
+})
+
 describe('REOPEN', () => {
   function existingDoneAp(overrides?: Partial<Record<string, unknown>>) {
     return marshall({

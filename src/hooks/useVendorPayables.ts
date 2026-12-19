@@ -7,9 +7,10 @@ import {
   reopenVendorPayable,
   deleteVendorPayable,
   getVendorApAttachmentUrl,
+  setVendorPayableAttachments,
 } from '@/lib/apiClient'
 import { useAppStore } from '@/store/useAppStore'
-import type { VendorPayable, VendorPayableDetails, VendorPayment } from '@/types/vendorAp'
+import type { VendorApAttachment, VendorPayable, VendorPayableDetails, VendorPayment } from '@/types/vendorAp'
 
 const POLL_MS = 30_000
 
@@ -25,6 +26,8 @@ export interface UseVendorPayablesResult {
   reopenPayable: (id: string) => Promise<VendorPayable>
   removePayable: (id: string) => Promise<void>
   getAttachmentUrl: (key: string) => Promise<string>
+  /** Replace the bill's whole file list (add, swap or drop files). */
+  setAttachments: (id: string, attachments: VendorApAttachment[]) => Promise<VendorPayable>
 }
 
 function addPending(prev: Set<string>, id: string): Set<string> {
@@ -229,6 +232,14 @@ export function useVendorPayables(): UseVendorPayablesResult {
     [items, syncPending],
   )
 
+  const setAttachments = useCallback(async (id: string, attachments: VendorApAttachment[]) => {
+    const current = items.find((i) => i.id === id)
+    if (!current) throw new Error('Payable not found')
+    const updated = await setVendorPayableAttachments(id, attachments, current.updatedAt)
+    setItems((all) => all.map((i) => (i.id === id ? updated : i)))
+    return updated
+  }, [items])
+
   const getAttachmentUrl = useCallback(async (key: string) => {
     return getVendorApAttachmentUrl(key)
   }, [])
@@ -249,5 +260,6 @@ export function useVendorPayables(): UseVendorPayablesResult {
     reopenPayable,
     removePayable,
     getAttachmentUrl,
+    setAttachments,
   }
 }
