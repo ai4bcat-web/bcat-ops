@@ -24,7 +24,8 @@ export function OwnerOperatorMomCard() {
     const [y, mo] = m.key.split('-').map(Number)
     const start = `${m.key}-01`
     const monthEnd = `${m.key}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`
-    const agg = aggregateOwnerOperator(rows, start, m.partial ? today : monthEnd, { prorate: true })
+    // Through the month's last day even while it is in progress, like Combined profit: the pay weeks hold only loads delivered so far.
+    const agg = aggregateOwnerOperator(rows, start, monthEnd, { prorate: true })
     const loads = metrics.months.find((b) => b.key === m.key)?.loadsOwnerOp ?? 0
     return { ...m, revenue: agg.revenue, profit: agg.profit, loads }
   }), [months, rows, metrics.months, today])
