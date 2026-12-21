@@ -31,6 +31,7 @@ import { useAppStore } from '@/store/useAppStore'
 import { isPosted } from '@/lib/invoiceStatus'
 import { maintenanceMoM, maintenanceTrend } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
+import { MonthOverMonthView } from './MonthOverMonthView'
 
 const cents = dashCents
 const money0 = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -202,6 +203,8 @@ const RANGES: { value: DateRangeKey; label: string }[] = [
 
 export function DashboardPage() {
   const [rangeKey, setRangeKey] = useState<DateRangeKey>('this-month')
+  // 'Snapshot' is the cards; 'Month over month' lines every category up by month.
+  const [view, setView] = useState<'snapshot' | 'mom'>('snapshot')
   const kpi = useLegacyDashboardKpis(rangeKey)
   const metrics = kpi.kpis
   const kpiFinal = kpi.state !== 'loading'
@@ -226,8 +229,14 @@ export function DashboardPage() {
       subtitle={`Live snapshot · ${dateLabel}`}
       actions={(
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {/* Snapshot cards, or every category compared month over month */}
+          <div className="dash-range" role="group" aria-label="View">
+            {([['snapshot', 'Snapshot'], ['mom', 'Month over month']] as const).map(([v, label]) => (
+              <button key={v} type="button" className="dash-range-btn" data-testid={`dash-view-${v}`} aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>
+            ))}
+          </div>
           {/* Range chips */}
-          <div className="dash-range" role="group" aria-label="Period">
+          {view === 'snapshot' && <div className="dash-range" role="group" aria-label="Period">
             {RANGES.map((r) => (
               <button
                 key={r.value}
@@ -239,8 +248,8 @@ export function DashboardPage() {
                 {r.label}
               </button>
             ))}
-          </div>
-          {kpi.asOf && (
+          </div>}
+          {view === 'snapshot' && kpi.asOf && (
             <span
               data-testid="legacy-asof"
               className="dash-asof"
@@ -275,6 +284,10 @@ export function DashboardPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
 
         {canAsk && askOpen && <AssistantChat />}
+
+        {view === 'mom' && <MonthOverMonthView />}
+
+        {view === 'snapshot' && <>
 
         {/* ── Top cards: four KPI tiles, then four panels, on one four-column module (dashboardGrid.css) ── */}
         <div className="dash-top">
@@ -369,6 +382,7 @@ export function DashboardPage() {
 
         {/* ── Compliance alerts ─────────────────────────────────────────────── */}
         <LazyWidget enabled={kpiFinal} minHeight={260} label="compliance-alerts"><ComplianceAlertsWidget /></LazyWidget>
+        </>}
       </div>
     </TmsScrollPage>
   )
