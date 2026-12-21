@@ -32,6 +32,7 @@ import { isPosted } from '@/lib/invoiceStatus'
 import { maintenanceMoM, maintenanceTrend } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 import { MonthOverMonthView } from './MonthOverMonthView'
+import { OwnerOperatorMomCard } from './OwnerOperatorMomCard'
 
 const cents = dashCents
 const money0 = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -345,9 +346,9 @@ export function DashboardPage() {
               {hasPageAccess('carrierPay') && (
                 <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="accounting-ap"><PayablesCard /></LazyWidget></Cell>
               )}
-              {/* Delivery → Load review, week over week (Ryne 2026-11-15); anyone who works loads. */}
-              {(hasPageAccess('loads') || hasPageAccess('tms')) && (
-                <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget></Cell>
+              {/* Owner operators month over month (Ryne 2026-12-21), where Delivery → Load review used to sit. */}
+              {(isAdmin || hasPageAccess('invoicing') || hasPageAccess('carrierPay')) && (
+                <Cell><LazyWidget enabled={kpiFinal} minHeight={190} label="owner-operator-mom"><OwnerOperatorMomCard /></LazyWidget></Cell>
               )}
               {/* Vendor (non-carrier) bills, next to carrier AP. */}
               <Cell><VendorApCard onOpen={() => navigate('/tms/vendors')} /></Cell>
@@ -382,6 +383,11 @@ export function DashboardPage() {
 
         {/* ── Compliance alerts ─────────────────────────────────────────────── */}
         <LazyWidget enabled={kpiFinal} minHeight={260} label="compliance-alerts"><ComplianceAlertsWidget /></LazyWidget>
+
+        {/* ── Delivery → Load review, week over week: moved to the bottom (Ryne 2026-12-21); anyone who works loads ── */}
+        {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+          <LazyWidget enabled={kpiFinal} minHeight={190} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget>
+        )}
         </>}
       </div>
     </TmsScrollPage>
