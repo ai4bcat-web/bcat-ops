@@ -4,8 +4,9 @@
  * current month to date at the right, and the last completed month's change against the one before it. Each row reads
  * the same source as its dashboard card, so a month here is the card's month.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { TrendingDown, TrendingUp } from 'lucide-react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
+import { TrendingDown, TrendingUp, ChevronRight } from 'lucide-react'
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 import { useAuth } from '@/hooks/useAuth'
 import { useAppStore } from '@/store/useAppStore'
 import { useFuelTransactions } from '@/hooks/useFuelTransactions'
@@ -90,6 +91,8 @@ export function MonthOverMonthView() {
     return out
   }, [metrics, transactions, fuelLoading, maintenance, vendorItems, vendorLoading, invoices, bills, months, showFuel, showAr, showAp])
 
+  // The row whose graph is open (click a row; click it again to close).
+  const [openKey, setOpenKey] = useState<string | null>(null)
   const last = months.length - 2 // last completed month; the final column is this month to date
   return (
     <div className="tms-card" data-testid="mom-view" style={{ overflowX: 'auto' }}>
@@ -116,10 +119,20 @@ export function MonthOverMonthView() {
             const color = good == null ? 'var(--tms-muted)' : good ? 'var(--tms-badge-green)' : 'var(--tms-badge-red)'
             const Icon = delta != null && delta < 0 ? TrendingDown : TrendingUp
             return (
-              <tr key={r.key} data-testid={`mom-row-${r.key}`} style={{ borderTop: '1px solid var(--tms-border)' }}>
+              <Fragment key={r.key}>
+              <tr
+                data-testid={`mom-row-${r.key}`}
+                role="button" tabIndex={0} aria-expanded={openKey === r.key}
+                title="Show the graph"
+                onClick={() => setOpenKey(openKey === r.key ? null : r.key)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenKey(openKey === r.key ? null : r.key) } }}
+                style={{ borderTop: '1px solid var(--tms-border)', cursor: 'pointer', background: openKey === r.key ? 'var(--tms-surface-hover)' : undefined }}
+              >
                 <td style={{ ...td, textAlign: 'left' }}>
                   {(i === 0 || rows[i - 1].group !== r.group) && <div style={{ fontSize: 10.5, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--tms-muted)', marginBottom: 2 }}>{r.group}</div>}
-                  <div style={{ fontWeight: 600, color: 'var(--tms-text)' }}>{r.label}</div>
+                  <div style={{ fontWeight: 600, color: 'var(--tms-text)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <ChevronRight size={13} style={{ transform: openKey === r.key ? 'rotate(90deg)' : undefined, transition: 'transform .12s', color: 'var(--tms-muted)' }} />{r.label}
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--tms-muted)' }}>{r.note}</div>
                 </td>
                 {months.map((m) => (
@@ -131,6 +144,14 @@ export function MonthOverMonthView() {
                   {delta == null ? '—' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><Icon size={12} />{delta > 0 ? '+' : ''}{delta}%</span>}
                 </td>
               </tr>
+              {openKey === r.key && (
+                <tr data-testid={`mom-graph-${r.key}`}>
+                  <td colSpan={months.length + 2} style={{ padding: '8px 20px 16px', background: 'var(--tms-surface-hover)' }}>
+                    {r.values ? <RowGraph row={r} months={months} /> : <div style={{ padding: 24, color: 'var(--tms-muted)', fontSize: 13 }}>Still loading…</div>}
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             )
           })}
         </tbody>
@@ -139,5 +160,45 @@ export function MonthOverMonthView() {
   )
 }
 
-const th: React.CSSProperties = { padding: '10px 14px', fontWeight: 600, whiteSpace: 'nowrap' }
+const th: React.CSSProperties = { textAlign: 'right', padding: '10px 14px', fontWeight: 600, whiteSpace: 'nowrap' }
 const td: React.CSSProperties = { padding: '9px 14px', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'middle' }
+
+/** One category's months as bars, the current (partial) month faded; the tooltip adds the change from the month before. */
+function RowGraph({ row, months }: { row: Row; months: { key: string; label: string; partial: boolean }[] }) {
+  const data = months.map((m, i) => {
+    const value = row.values?.[m.key] ?? 0
+    const prev = i > 0 ? row.values?.[months[i - 1].key] ?? 0 : null
+    return { label: m.label, value, partial: m.partial, change: prev == null ? null : pctChange(prev, value) }
+  })
+  const color = row.goodWhen === 'up' ? 'var(--tms-badge-green)' : 'var(--tms-chart-5)'
+  return (
+    <div>
+      <div style={{ fontSize: 12, color: 'var(--tms-muted)', marginBottom: 6 }}>{row.label} by month · {row.note} · faded bar is the month so far</div>
+      <ResponsiveContainer width="100%" height={220}>
+        <BarChart data={data} margin={{ top: 22, right: 12, left: 4, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--tms-border)" />
+          <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+          <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} width={60} tickFormatter={(v) => row.fmt(v as number)} />
+          <RTooltip
+            cursor={{ fill: 'var(--tms-surface-hover)' }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.[0]) return null
+              const d = payload[0].payload as (typeof data)[number]
+              return (
+                <div style={{ background: 'var(--tms-card)', border: '1px solid var(--tms-border)', borderRadius: 8, padding: '8px 12px', fontSize: 13, boxShadow: 'var(--tms-shadow-pop)' }}>
+                  <div style={{ fontWeight: 600 }}>{d.label}{d.partial ? ' · to date' : ''}</div>
+                  <div style={{ fontWeight: 700 }}>{row.fmt(d.value)}</div>
+                  {d.change != null && <div style={{ color: 'var(--tms-muted)' }}>{d.change > 0 ? '+' : ''}{d.change}% vs the month before</div>}
+                </div>
+              )
+            }}
+          />
+          <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={64}>
+            {data.map((d, i) => <Cell key={i} fill={color} fillOpacity={d.partial ? 0.45 : 1} />)}
+            <LabelList dataKey="value" position="top" formatter={(v: unknown) => row.fmt(Number(v))} style={{ fontSize: 11, fill: 'var(--tms-text-2)' }} />
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
