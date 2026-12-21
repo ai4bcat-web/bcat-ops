@@ -17,6 +17,8 @@ import { isFuelSpend } from '@/lib/fuelSpend'
 import { isPosted } from '@/lib/invoiceStatus'
 import { momMonths, pctChange, sumByMonth } from '@/lib/monthOverMonth'
 import { TZ } from '@/lib/date'
+import { monthRows, monthRowsFromRep } from '@/lib/brokerageRevenue'
+import { useBrokerageDashboard } from './useBrokerageDashboard'
 import type { CarrierBillRecord, InvoiceRecord } from '@/types/tms'
 
 const money0 = (cents: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(cents / 100)
@@ -47,6 +49,14 @@ export function MonthOverMonthView() {
   const { transactions, loading: fuelLoading } = useFuelTransactions()
   const maintenance = useAppStore((s) => s.maintenanceInvoices)
   const { items: vendorItems, loading: vendorLoading } = useVendorPayables()
+
+  // Brokerage (BCAT Logistics): the same rollup rows the Brokerage section reads; a rep sees only their own.
+  const brokerage = useBrokerageDashboard(months[0].key, months[months.length - 1].key)
+  const brokerageMonths = useMemo(() => {
+    if (brokerage.state !== 'ready') return null
+    const keys = months.map((m) => m.key)
+    return brokerage.scope === 'OWN' ? monthRowsFromRep(brokerage.repMonths, keys, brokerage.divisions) : monthRows(brokerage.rows, keys, brokerage.divisions)
+  }, [brokerage, months])
 
   // Invoices and carrier bills are read a month at a time; fetch the six once, only when this view is open.
   const [invoices, setInvoices] = useState<InvoiceRecord[] | null>(null)
@@ -88,8 +98,12 @@ export function MonthOverMonthView() {
     if (showAp) {
       out.push({ key: 'ap-billed', label: 'Carrier bills', note: 'accounts payable, by bill date', group: 'Receivable & payable', fmt: money0, goodWhen: 'down', values: bills ? sumByMonth(bills.filter((b) => b.status !== 'VOID'), months, (b) => b.billMonth ?? b.billDate, (b) => b.grossCents) : null })
     }
+    const fromBrokerage = (pick: (b: NonNullable<typeof brokerageMonths>[number]) => number) => brokerageMonths ? Object.fromEntries(brokerageMonths.map((b) => [b.month, pick(b)])) : null
+    out.push({ key: 'bk-loads', label: 'Brokerage loads', note: 'BCAT Logistics, delivered', group: 'Brokerage', fmt: count, goodWhen: 'up', values: fromBrokerage((b) => b.loads) })
+    out.push({ key: 'bk-revenue', label: 'Brokerage revenue', note: 'BCAT Logistics', group: 'Brokerage', fmt: money0, goodWhen: 'up', values: fromBrokerage((b) => b.revenueCents) })
+    out.push({ key: 'bk-profit', label: 'Brokerage profit', note: 'revenue less carrier and other costs', group: 'Brokerage', fmt: money0, goodWhen: 'up', values: fromBrokerage((b) => b.profitCents) })
     return out
-  }, [metrics, transactions, fuelLoading, maintenance, vendorItems, vendorLoading, invoices, bills, months, showFuel, showAr, showAp])
+  }, [brokerageMonths, metrics, transactions, fuelLoading, maintenance, vendorItems, vendorLoading, invoices, bills, months, showFuel, showAr, showAp])
 
   // The row whose graph is open (click a row; click it again to close).
   const [openKey, setOpenKey] = useState<string | null>(null)
