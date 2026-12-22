@@ -33,6 +33,7 @@ import { maintenanceMoM, maintenanceTrend } from '@/lib/maintenanceMoM'
 import { AssistantChat } from '@/features/dashboards/assistant/AssistantChat'
 import { MonthOverMonthView } from './MonthOverMonthView'
 import { OwnerOperatorMomCard } from './OwnerOperatorMomCard'
+import { FuelDetailCard } from './FuelDetailCard'
 
 const cents = dashCents
 const money0 = (n: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -385,9 +386,15 @@ export function DashboardPage() {
         <LazyWidget enabled={kpiFinal} minHeight={260} label="compliance-alerts"><ComplianceAlertsWidget /></LazyWidget>
 
         {/* ── Delivery → Load review, week over week: moved to the bottom (Ryne 2026-12-21); anyone who works loads ── */}
-        {(hasPageAccess('loads') || hasPageAccess('tms')) && (
-          <LazyWidget enabled={kpiFinal} minHeight={190} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget>
-        )}
+        {/* …next to Fuel detail (spend, gallons and cost per gallon, week and month over month), Ryne 2026-12-22. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 10, alignItems: 'stretch' }}>
+          {(hasPageAccess('loads') || hasPageAccess('tms')) && (
+            <LazyWidget enabled={kpiFinal} minHeight={190} label="delivery-to-review"><DeliveryToReviewCard /></LazyWidget>
+          )}
+          {(isAdmin || hasPageAccess('fuel')) && (
+            <LazyWidget enabled={kpiFinal} minHeight={190} label="fuel-detail"><FuelDetailCard /></LazyWidget>
+          )}
+        </div>
         </>}
       </div>
     </TmsScrollPage>

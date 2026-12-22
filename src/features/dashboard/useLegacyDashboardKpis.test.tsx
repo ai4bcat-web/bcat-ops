@@ -28,6 +28,7 @@ vi.mock('./TruckLocationsCard', () => ({ TruckLocationsCard: () => <div data-tes
 vi.mock('./DeliveryToReviewCard', () => ({ DeliveryToReviewCard: () => <div data-testid="widget-DeliveryToReviewCard" /> }))
 vi.mock('./LocalFleetCostShareCard', () => ({ LocalFleetCostShareCard: () => <div data-testid="widget-LocalFleetCostShareCard" /> }))
 vi.mock('./YearProfitWidget', () => { return { YearProfitWidget: () => <div data-testid="widget-YearProfitWidget" /> } })
+vi.mock('./FuelDetailCard', () => ({ FuelDetailCard: () => <div data-testid="widget-FuelDetailCard" /> }))
 vi.mock('./OwnerOperatorMomCard', () => ({ OwnerOperatorMomCard: () => <div data-testid="widget-OwnerOperatorMomCard" /> }))
 vi.mock('./DriverLeaderboardWidget', () => { return { DriverLeaderboardWidget: () => <div data-testid="widget-DriverLeaderboardWidget" /> } })
 vi.mock('./ComplianceAlertsWidget', () => { return { ComplianceAlertsWidget: () => <div data-testid="widget-ComplianceAlertsWidget" /> } })
