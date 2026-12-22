@@ -631,7 +631,7 @@ export const handler = async (event: FnUrlEvent) => {
                 to: null, from: signerName, cc: null,
                 subject: `Rate confirmation signed — load ${pro}`,
                 body: `${signerName} e-signed the rate confirmation (version ${version}) on ${now}. The signed copy is in the load's documents.`,
-                status: 'RECEIVED', error: null, messageId: `<signed-${randomUUID()}@bcat>`, inReplyTo: null, providerRef: null,
+                status: 'RECEIVED', error: null, inReplyTo: null, providerRef: null,
                 attachments: null, documentIds: [filedDoc.documentId], trackingLinkId: null, workflowRunId: null,
                 authorKind: 'PERSON', authorName: signerName,
                 at: now, createdBy: 'rate-con-sign-api', createdAt: now, updatedAt: now,
@@ -644,7 +644,8 @@ export const handler = async (event: FnUrlEvent) => {
         // The full e-mail reply on that thread: a short confirmation to the carrier's dispatcher (tracking@ on CC) with the signed copy
         // attached. Handed to the tracking-actions Lambda, which owns sending and the thread; fire and forget, so a mail problem can
         // never undo or slow the signature.
-        if (TRACKING_ACTIONS_FUNCTION && row.shipmentId && row.dispatcherEmail) {
+        const signedReplyTo = String(row.dispatcherEmail || row.rateConSentTo || '').trim()
+        if (TRACKING_ACTIONS_FUNCTION && row.shipmentId && signedReplyTo) {
           try {
             await lambdaClient.send(new InvokeCommand({
               FunctionName: TRACKING_ACTIONS_FUNCTION,
@@ -655,7 +656,7 @@ export const handler = async (event: FnUrlEvent) => {
                   action: 'SEND_SHIPMENT_MESSAGE',
                   input: JSON.stringify({
                     shipmentId: row.shipmentId, loadCarrierId: row.id, loadId: row.loadId, channel: 'EMAIL', kind: 'RATE_CON', party: 'CARRIER',
-                    to: row.dispatcherEmail, cc: 'tracking@bcatcorp.com',
+                    to: signedReplyTo, cc: 'tracking@bcatcorp.com', copyThreadCc: true,
                     body: [
                       `Thank you, ${signerName}. We received the signed rate confirmation for load ${pro} (version ${version}); a copy is attached.`,
                       '',
