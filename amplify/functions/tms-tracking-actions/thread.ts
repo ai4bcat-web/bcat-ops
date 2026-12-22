@@ -130,6 +130,10 @@ function cleanRecipient(value: unknown): string | null {
   return v && v.trim() ? v.trim() : null
 }
 
+function to_lc(to: string | null): string[] {
+  return (to ?? '').split(/[,;]/).map((a) => a.trim().toLowerCase()).filter(Boolean)
+}
+
 function cleanKind(value: unknown): ShipmentMessageKind {
   const v = optionalString(value, 40)
   return assertEnum(v ?? 'OTHER', MESSAGE_KINDS, 'kind')
@@ -195,7 +199,7 @@ export async function sendShipmentMessage(deps: ThreadDeps, input: Row, caller: 
   const now = deps.now()
   const isEmail = channel === 'EMAIL'
   const explicitTo = cleanRecipient(input.to)
-  const cc = cleanRecipient(input.cc)
+  let cc = cleanRecipient(input.cc)
   let subject = optionalString(input.subject, 1000)
   const body = optionalString(input.body, 50000)
   let inReplyTo = optionalString(input.inReplyTo, 500)
@@ -209,6 +213,17 @@ export async function sendShipmentMessage(deps: ThreadDeps, input: Row, caller: 
       const base = String(first.subject).replace(/^(re:\s*)+/i, '')
       subject = `Re: ${base}`
       inReplyTo ??= [...emails].reverse().map((m) => optionalString(m.messageId, 500)).find(Boolean) ?? null
+      // `copyThreadCc` (the signed-rate-con reply): everyone the thread's first e-mail copied, the BCAT sender included, stays on it,
+      // so the person who sent the rate con sees it come back signed in the same thread.
+      if (input.copyThreadCc === true) {
+        const seen = new Set<string>()
+        const merged: string[] = []
+        for (const addr of `${cc ?? ''},${String(first.cc ?? '')}`.split(/[,;]/).map((a) => a.trim()).filter(Boolean)) {
+          const k = addr.toLowerCase()
+          if (!seen.has(k) && !(to_lc(explicitTo)).includes(k)) { seen.add(k); merged.push(addr) }
+        }
+        cc = merged.length ? merged.join(', ') : cc
+      }
     }
   }
   const replyParty = cleanParty(input.party) ?? (isEmail ? 'DISPATCHER' : 'DRIVER')

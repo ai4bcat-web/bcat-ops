@@ -190,6 +190,16 @@ describe('sendShipmentMessage', () => {
     expect(call.inReplyTo).toBe('<b@carrier>')
   })
 
+  it('copyThreadCc keeps everyone the first e-mail copied (the BCAT sender too) on the reply, minus the recipient', async () => {
+    const store = new MemoryStore()
+    seedShipment(store, { threadKey: threadKeyFor('shp-1') })
+    store.seed({ id: 'm1', __typename: 'ShipmentMessage', shipmentId: 'shp-1', channel: 'EMAIL', subject: 'Rate confirmation — load 20002 [ref shp-1]', messageId: '<a@bcat>', to: 'disp@swift.test', cc: 'tracking@bcatcorp.com, sender@bcatcorp.com, disp@swift.test', at: '2026-01-02T10:00:00.000Z' })
+    const deps = makeDeps(store)
+    await sendShipmentMessage(deps, { shipmentId: 'shp-1', channel: 'EMAIL', kind: 'RATE_CON', to: 'disp@swift.test', cc: 'tracking@bcatcorp.com', copyThreadCc: true, body: 'Signed.' }, CALLER)
+    const call = (deps.sendEmail as ReturnType<typeof vi.fn>).mock.calls[0][0]
+    expect(call.cc).toBe('tracking@bcatcorp.com, sender@bcatcorp.com')
+  })
+
   it('sends an SMS to the driver', async () => {
     const store = new MemoryStore()
     seedShipment(store, { threadKey: threadKeyFor('shp-1') })
