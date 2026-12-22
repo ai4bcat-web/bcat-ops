@@ -13,7 +13,7 @@
  */
 
 import { useInRouterContext, useNavigate } from 'react-router-dom'
-import { splitIntoSections } from './fleetSections'
+import { splitIntoSections, deliveredCents } from './fleetSections'
 import { tapOpensShipment } from './tapOpensShipment'
 import { useState, useRef, useCallback, useMemo, useEffect } from 'react'
 import { toast } from 'sonner'
@@ -419,6 +419,8 @@ function NotesCell({ load }: { load: Load }) {
 }
 
 // ── Rate cell (inline edit) ───────────────────────────────────────────────────
+const fmtDollars = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
+
 function RateCell({ load }: { load: Load }) {
   const { updateLoad } = useLoads()
   const [editing, setEditing] = useState(false)
@@ -1346,6 +1348,15 @@ export function PlannerView({ loads: allLoads, drivers, weekStart, numDays = 7, 
                   >
                     {section.label}
                     <span style={{ fontWeight: 500, color: 'var(--tms-muted)', letterSpacing: 0 }}>· {section.entries.length}</span>
+                    {section.key !== 'UNASSIGNED' && deliveredCents(section.entries) != null && (
+                      <span
+                        data-testid={`fleet-section-total-${section.key}`}
+                        title="Rate of the loads that delivered this day"
+                        style={{ marginLeft: 'auto', fontWeight: 700, letterSpacing: 0, color: 'var(--tms-badge-green)', fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        Delivered {fmtDollars(deliveredCents(section.entries)!)}
+                      </span>
+                    )}
                   </div>
                   {section.entries.map((entry) => (
                     <PlannerRow
