@@ -172,6 +172,19 @@ export function useVendorPayables(): UseVendorPayablesResult {
         syncPending(removePending(pendingIdsRef.current, id))
         return updated
       } catch (err) {
+        // The payment may have gone through even though this call failed (a resend after a slow reply is refused
+        // as a conflict, because the first one already moved the bill on). Read the bill: if it is paid exactly
+        // as asked, that is success, not an error.
+        try {
+          const fresh = await getVendorPayable(id)
+          if (fresh.status === 'DONE' && fresh.paymentMethod === payment.paymentMethod && fresh.paymentDate === payment.paymentDate) {
+            setItems((all) => all.map((i) => (i.id === id ? { ...fresh, emailBody: undefined } : i)))
+            syncMaintenanceInvoice(fresh)
+            snapshotRef.current.delete(id)
+            syncPending(removePending(pendingIdsRef.current, id))
+            return fresh
+          }
+        } catch { /* fall through to the original error */ }
         const snapshot = snapshotRef.current.get(id)
         if (snapshot) {
           setItems((all) => all.map((i) => (i.id === id ? snapshot : i)))

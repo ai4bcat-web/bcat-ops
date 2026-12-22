@@ -1024,6 +1024,17 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
     [loadDetails],
   )
 
+  // Safety net: with every dialog shut the page must take clicks. A modal that unmounts alongside another can leave
+  // `pointer-events: none` on the body, which makes X, Close and the tabs dead until a reload.
+  const noDialogOpen = detailId === null && paymentItem === null && !bulkPayOpen && profileFor === null
+  useEffect(() => {
+    if (!noDialogOpen) return
+    const t = window.setTimeout(() => {
+      if (document.body.style.pointerEvents === 'none' && !document.querySelector('[role="dialog"]')) document.body.style.pointerEvents = ''
+    }, 250)
+    return () => window.clearTimeout(t)
+  }, [noDialogOpen])
+
   const openPayment = useCallback((item: VendorPayable) => setPaymentItem(item), [])
 
   const closeDetails = useCallback(() => {
@@ -1093,9 +1104,10 @@ export function VendorApPage({ initialView = 'bills' }: { initialView?: VendorVi
         const updated = await recordPayment(id, payment)
         const wasOpen = detailIdRef.current === id
         if (wasOpen && updated.status === 'DONE') {
-          // Paid from the details dialog: the job is finished, so the dialog goes too.
-          closeDetails()
-        } else {
+          // Paid from the details dialog: the job is finished, so the dialog goes too. A beat after the payment
+          // dialog closes, never in the same instant: two dialogs leaving together can leave the page unclickable.
+          window.setTimeout(closeDetails, 80)
+        } else if (wasOpen) {
           setDetailFull((prev) => (prev ? { ...prev, ...updated, emailBody: prev.emailBody } : updated))
         }
         toast.success(updated.status === 'DONE' ? 'Paid — moved to Done' : 'Payment updated')
