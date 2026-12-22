@@ -191,6 +191,37 @@ describe('useVendorPayables', () => {
     expect(result.current.items[0].status).toBe('DONE')
   })
 
+  it('treats a refused resend as paid when the bill already holds exactly that payment', async () => {
+    const initial = payable({ id: 'vp-dup', status: 'NEED_TO_PAY', updatedAt: '2026-09-20T10:00:00Z' })
+    const paid = payable({ id: 'vp-dup', status: 'DONE', paymentMethod: 'Zelle', paymentDate: '2026-09-21', updatedAt: '2026-09-21T10:00:00Z' })
+    vi.mocked(listVendorPayables).mockResolvedValue([initial])
+    vi.mocked(completeVendorPayable).mockRejectedValue(new Error('Conflict: the linked maintenance invoice was paid or edited by someone else'))
+    vi.mocked(getVendorPayable).mockResolvedValue(paid)
+
+    const { result } = renderHook(() => useVendorPayables())
+    await act(async () => vi.advanceTimersByTime(0))
+    await waitFor(() => expect(result.current.items[0].status).toBe('NEED_TO_PAY'))
+
+    let out: VendorPayable | undefined
+    await act(async () => { out = await result.current.recordPayment('vp-dup', { paymentMethod: 'Zelle', paymentDate: '2026-09-21' }) })
+    expect(out?.status).toBe('DONE')
+    expect(result.current.items[0].status).toBe('DONE')
+  })
+
+  it('still fails, and rolls back, when the bill is not paid as asked', async () => {
+    const initial = payable({ id: 'vp-no', status: 'NEED_TO_PAY', updatedAt: '2026-09-20T10:00:00Z' })
+    vi.mocked(listVendorPayables).mockResolvedValue([initial])
+    vi.mocked(completeVendorPayable).mockRejectedValue(new Error('Conflict'))
+    vi.mocked(getVendorPayable).mockResolvedValue(payable({ id: 'vp-no', status: 'NEED_TO_PAY', updatedAt: '2026-09-20T11:00:00Z' }))
+
+    const { result } = renderHook(() => useVendorPayables())
+    await act(async () => vi.advanceTimersByTime(0))
+    await waitFor(() => expect(result.current.items[0].status).toBe('NEED_TO_PAY'))
+
+    await expect(act(async () => { await result.current.recordPayment('vp-no', { paymentMethod: 'Zelle', paymentDate: '2026-09-21' }) })).rejects.toThrow('Conflict')
+    expect(result.current.items[0].status).toBe('NEED_TO_PAY')
+  })
+
   it('updates the local maintenance invoice after a linked payment without a second backend mutation', async () => {
     const initial = payable({
       id: 'vp-link',
