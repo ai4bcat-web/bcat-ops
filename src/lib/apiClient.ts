@@ -2865,7 +2865,19 @@ async function listAllByIndex<T>(
  * is rethrown, so a refusal ("customer is on credit hold") reaches the toast intact
  * instead of `[object Object]`.
  */
+/** Edit actions the server gates behind a change reason once a shipment has an invoice (mirror of POST_INVOICE_GUARDED_ACTIONS). */
+const POST_INVOICE_GUARDED = new Set(['SAVE_ORDER_FORM', 'UPDATE_ORDER_DETAILS', 'UPDATE_STOP', 'UPDATE_LOAD_CARRIER_DETAILS', 'RECALC_CHARGES', 'UPDATE_CARRIER_CHARGES'])
+let postInvoiceReason: string | null = null
+/** Runs `fn` with `reason` attached to every guarded edit action it makes (the shipment form's save of an invoiced shipment). */
+export async function withPostInvoiceReason<T>(reason: string | null, fn: () => Promise<T>): Promise<T> {
+  postInvoiceReason = reason
+  try { return await fn() } finally { postInvoiceReason = null }
+}
+
 export async function shipmentAction<T>(action: string, input: unknown): Promise<T> {
+  if (postInvoiceReason && POST_INVOICE_GUARDED.has(action) && input && typeof input === 'object' && !('changeReason' in input)) {
+    input = { ...(input as Record<string, unknown>), changeReason: postInvoiceReason }
+  }
   let r: { data: { tmsShipmentActions: unknown } }
   try {
     r = await client.graphql({

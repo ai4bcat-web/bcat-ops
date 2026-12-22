@@ -15,8 +15,16 @@ import {
   runCreate, runEditSave, runSaveDraft, runSubmit, runUploadQueued,
   type PipelineCtx, type PipelineResult, type ResumePoint,
 } from './pipelines'
+import { withPostInvoiceReason } from '@/lib/apiClient'
 
 export const AUTOSAVE_MS = 10_000
+
+const INVOICED_AR: readonly string[] = ['UNPAID', 'PAID', 'PARTIAL']
+/** The server wants a reason for any edit once the order carries an invoice (or has been billed or paid). */
+export const bundleIsInvoiced = (b: ShipmentBundle | null): boolean => {
+  const o = b?.orders?.[0]
+  return !!o && (!!o.invoiceId || INVOICED_AR.includes(o.arStatus ?? ''))
+}
 
 export type RunKind = 'draft' | 'create' | 'save' | 'submit'
 
@@ -228,6 +236,16 @@ export function useShipmentForm(opts: UseShipmentFormOptions) {
     return true
   }, [email, customerOf, staff, reseed, onCreated, onCreatedPartly, onSubmitted])
 
+  // The change-reason prompt for an invoiced shipment: `run` awaits the answer (null = cancelled).
+  const [reasonAsk, setReasonAsk] = useState(false)
+  const reasonResolve = useRef<((reason: string | null) => void) | null>(null)
+  const askReason = useCallback(() => new Promise<string | null>((resolve) => { reasonResolve.current = resolve; setReasonAsk(true) }), [])
+  const answerReason = useCallback((reason: string | null) => {
+    setReasonAsk(false)
+    reasonResolve.current?.(reason)
+    reasonResolve.current = null
+  }, [])
+
   /** Resolves true when the save went through (so Save & exit knows it may leave). */
   const run = useCallback(async (kind: RunKind): Promise<boolean> => {
     if (inFlight.current) return false
@@ -248,11 +266,20 @@ export function useShipmentForm(opts: UseShipmentFormOptions) {
       }
       const pctx = pipelineCtxFor(v)
       const wasCreate = !bundle
+      // An invoiced shipment can still be edited, but the server wants to know why: ask once, before anything is sent.
+      let reason: string | null = null
+      if (bundle && kind !== 'draft' && dirty && bundleIsInvoiced(bundle)) {
+        reason = await askReason()
+        if (reason == null) return false
+      }
       let result: PipelineResult
-      if (kind === 'draft') result = await runSaveDraft(v, pctx, bundle)
-      else if (kind === 'submit') result = await runSubmit(v, pctx, bundle as ShipmentBundle)
-      else if (!bundle) result = await runCreate(v, pctx, { draftSave: false, resume: partial?.resume })
-      else result = await runEditSave(v, pctx, bundle)
+      const go = async (): Promise<PipelineResult> => {
+        if (kind === 'draft') return runSaveDraft(v, pctx, bundle)
+        if (kind === 'submit') return runSubmit(v, pctx, bundle as ShipmentBundle)
+        if (!bundle) return runCreate(v, pctx, { draftSave: false, resume: partial?.resume })
+        return runEditSave(v, pctx, bundle)
+      }
+      result = reason ? await withPostInvoiceReason(reason, go) : await go()
       return await finish(kind, result, wasCreate, kind === 'draft')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Save failed')
@@ -261,7 +288,7 @@ export function useShipmentForm(opts: UseShipmentFormOptions) {
       inFlight.current = false
       setBusy(false)
     }
-  }, [bundle, customerOf, settings, pipelineCtxFor, partial, finish, onBlocked])
+  }, [bundle, customerOf, settings, pipelineCtxFor, partial, finish, onBlocked, dirty, askReason])
 
   /** Retry only the steps of a half-created shipment; `CREATE_SHIPMENT` is never called again. */
   const retry = useCallback(async () => {
@@ -285,6 +312,6 @@ export function useShipmentForm(opts: UseShipmentFormOptions) {
     values, update, getValues, dirty, savedValues, updateSaved, savedAt, mode, bundle, setBundle, customer,
     issues, attempt, busy, partial, retry,
     drafts, resumeDraft, discardDraft, seedValues: reseed,
-    run,
+    run, reasonAsk, answerReason,
   }
 }

@@ -46,6 +46,7 @@ import type { FormApi } from './sectionRegistry'
 import { SummaryRail } from './SummaryRail'
 import { useFormActions } from './useFormActions'
 import { useShipmentForm, type RunKind } from './useShipmentForm'
+import { ChangeReasonDialog } from './ChangeReasonDialog'
 import { isFactoredLoad } from '@/lib/factorBilling'
 import { canCreateDirectoryRecords } from '@/lib/profileAccess'
 import { blockingIssues, issueSummary, missingDocIssues, missingOnLoadIssues } from './validation'
@@ -583,6 +584,7 @@ function ShipmentFormInner({ initialBundle, prefillCustomerId, intakeId }: { ini
       ) : null}
 
       {dialogs}
+      <ChangeReasonDialog open={form.reasonAsk} onAnswer={form.answerReason} />
       <TmsDialog
         open={confirmCancel} onOpenChange={setConfirmCancel} title="Discard unsaved changes?"
         footer={(
