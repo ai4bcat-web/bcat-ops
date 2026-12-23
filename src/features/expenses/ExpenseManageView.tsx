@@ -342,6 +342,12 @@ function AllocationsTab({ data, trucks }: { data: ExpenseDataState; trucks: Equi
   )
 }
 
+/** Last day of a YYYY-MM month: what a month-only end means, so a legacy row shows the day it really stops. */
+function monthEnd(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+}
+
 // ── Recurring tab ─────────────────────────────────────────────────────────────
 
 function RecurringTab({ data }: { data: ExpenseDataState }) {
@@ -354,12 +360,14 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
     monthlyAmount: '',
     startMonth:    '',
     endMonth:      '',
+    startDate:     '',
+    endDate:       '',
     active:        true,
     notes:         '',
   })
 
   function openAdd() {
-    setForm({ expenseTypeId: '', allocationId: '', monthlyAmount: '', startMonth: '', endMonth: '', active: true, notes: '' })
+    setForm({ expenseTypeId: '', allocationId: '', monthlyAmount: '', startMonth: '', endMonth: '', startDate: '', endDate: '', active: true, notes: '' })
     setAdding(true)
     setEditId(null)
   }
@@ -371,6 +379,8 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
       monthlyAmount: String(r.monthlyAmount),
       startMonth:    r.startMonth,
       endMonth:      r.endMonth ?? '',
+      startDate:     r.startDate ?? '',
+      endDate:       r.endDate ?? '',
       active:        r.active,
       notes:         r.notes ?? '',
     })
@@ -379,21 +389,24 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
   }
 
   async function save() {
-    if (!form.expenseTypeId || !form.allocationId || !form.monthlyAmount || !form.startMonth) return
+    if (!form.expenseTypeId || !form.allocationId || !form.monthlyAmount || !(form.startDate || form.startMonth)) return
     setSaving(true)
     try {
       const payload = {
         expenseTypeId: form.expenseTypeId,
         allocationId:  form.allocationId,
         monthlyAmount: parseFloat(form.monthlyAmount),
-        startMonth:    form.startMonth,
-        endMonth:      form.endMonth || null,
+        // An exact day wins over the month: the month it falls in is prorated by day.
+        startMonth:    form.startDate ? form.startDate.slice(0, 7) : form.startMonth,
+        endMonth:      form.endDate ? form.endDate.slice(0, 7) : (form.endMonth || null),
+        startDate:     form.startDate || null,
+        endDate:       form.endDate || null,
         active:        form.active,
         notes:         form.notes || null,
       }
       if (editId) {
         const before = data.recurring.find((r) => r.id === editId)
-        if (before && before.monthlyAmount !== payload.monthlyAmount && !before.endMonth) {
+        if (before && before.monthlyAmount !== payload.monthlyAmount && !before.endMonth && !payload.endDate && payload.startDate === (before.startDate ?? null)) {
           // A new amount takes effect today; the months before keep the old one. See recurringRevision.ts.
           const rev = reviseRecurringAmount(before, payload.monthlyAmount, todayChicago())
           if (rev.kind === 'update') await data.updateRecur(rev.id, { ...rev.patch, notes: payload.notes, allocationId: payload.allocationId })
@@ -404,7 +417,7 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
         }
         setEditId(null)
       } else {
-        await data.createRecur({ ...payload, startDate: payload.startMonth === todayChicago().slice(0, 7) ? todayChicago() : null })
+        await data.createRecur({ ...payload, startDate: payload.startDate ?? (payload.startMonth === todayChicago().slice(0, 7) ? todayChicago() : null) })
         setAdding(false)
       }
     } finally {
@@ -448,11 +461,11 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
           <Field label="Monthly Amount ($)">
             <Input type="number" min="0" step="0.01" value={form.monthlyAmount} onChange={(e) => setForm((f) => ({ ...f, monthlyAmount: e.target.value }))} placeholder="0.00" />
           </Field>
-          <Field label="Start Month">
-            <Input type="month" value={form.startMonth} onChange={(e) => setForm((f) => ({ ...f, startMonth: e.target.value }))} />
+          <Field label="Payments begin">
+            <Input type="date" value={form.startDate || (form.startMonth ? `${form.startMonth}-01` : '')} onChange={(e) => setForm((f) => ({ ...f, startDate: e.target.value, startMonth: e.target.value.slice(0, 7) }))} data-testid="recur-start" />
           </Field>
-          <Field label="End Month (optional)">
-            <Input type="month" value={form.endMonth} onChange={(e) => setForm((f) => ({ ...f, endMonth: e.target.value }))} />
+          <Field label="Payments end (optional)">
+            <Input type="date" value={form.endDate || (form.endMonth ? monthEnd(form.endMonth) : '')} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value, endMonth: e.target.value.slice(0, 7) }))} data-testid="recur-end" />
           </Field>
           <Field label="Notes">
             <Input value={form.notes} onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))} placeholder="optional" />
@@ -492,8 +505,8 @@ function RecurringTab({ data }: { data: ExpenseDataState }) {
                   {allocMap.get(r.allocationId) ? `${allocMap.get(r.allocationId)!.allocationMethod}` : '—'}
                 </td>
                 <td className="px-4 py-3 tabular-nums font-medium">{fmtMoney(r.monthlyAmount)}</td>
-                <td className="px-4 py-3 text-muted-foreground font-mono">{r.startMonth}</td>
-                <td className="px-4 py-3 text-muted-foreground font-mono">{r.endMonth ?? 'ongoing'}</td>
+                <td className="px-4 py-3 text-muted-foreground font-mono">{r.startDate ?? r.startMonth}</td>
+                <td className="px-4 py-3 text-muted-foreground font-mono">{r.endDate ?? r.endMonth ?? 'ongoing'}</td>
                 <td className="px-4 py-3">
                   <span className={cn('px-1.5 py-0.5 rounded text-[10px] font-medium', r.active ? 'bg-[color:var(--tms-badge-green-tint)] text-[color:var(--tms-badge-green)]' : 'bg-muted text-muted-foreground')}>
                     {r.active ? 'Active' : 'Paused'}

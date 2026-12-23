@@ -16,6 +16,9 @@ export interface TruckCostInputs {
   eldMonthly?:      number | null   // $/month — ELD / telematics subscription
   otherLabel?:      string | null
   otherAnnual?:     number | null   // $/year
+  /** The day these costs begin / stop (YYYY-MM-DD), for the loan, plates, ELD and other costs. Blank start = this month, blank end = ongoing. */
+  costStart?:       string | null
+  costEnd?:         string | null
 }
 
 type CostCategory = 'FINANCING' | 'INSURANCE' | 'PERMITS' | 'OTHER'
@@ -30,6 +33,8 @@ export interface ExistingTruckCost {
   recurringId:   string
   typeName:      string
   monthlyAmount: number
+  startDate?:    string | null
+  endDate?:      string | null
 }
 
 // Canonical per-category expense types reused across trucks (one "Insurance" type, etc.);
@@ -99,7 +104,9 @@ export function readTruckCosts(
     if (cat === 'INSURANCE') continue
     const slot = slotOf(cat, type.name)
     if (existing.some((e) => e.slot === slot)) continue   // first per slot
-    existing.push({ slot, category: cat, recurringId: r.id, typeName: type.name, monthlyAmount: r.monthlyAmount })
+    existing.push({ slot, category: cat, recurringId: r.id, typeName: type.name, monthlyAmount: r.monthlyAmount, startDate: r.startDate ?? null, endDate: r.endDate ?? null })
+    if (!inputs.costStart && r.startDate) inputs.costStart = r.startDate
+    if (!inputs.costEnd && r.endDate) inputs.costEnd = r.endDate
     if (slot === 'loan') inputs.loanMonthly = r.monthlyAmount
     else if (slot === 'insurance') inputs.insuranceAnnual = round2(r.monthlyAmount * 12)
     else if (slot === 'plates') inputs.platesAnnual = round2(r.monthlyAmount * 12)
@@ -136,11 +143,15 @@ export function legacyTruckInsuranceCents(
   return out
 }
 
+/** When a truck's costs begin and stop, as days; blank = this month / ongoing. */
+interface CostDates { start?: string | null; end?: string | null }
+const datesOf = (c: TruckCostInputs): CostDates => ({ start: c.costStart || null, end: c.costEnd || null })
+
 /** Find-or-create the expense type, then create a single-truck allocation + recurring row. */
 async function createCost(
   truckId: string, unitNumber: string,
   category: ExpenseCategory, name: string, monthly: number,
-  types: ExpenseTypeData[], startMonth: string,
+  types: ExpenseTypeData[], startMonth: string, dates: CostDates = {},
 ): Promise<void> {
   let type = types.find((t) => t.category === category && t.name.trim().toLowerCase() === name.toLowerCase())
   if (!type) {
@@ -152,6 +163,7 @@ async function createCost(
   })
   await createRecurringExpense({
     expenseTypeId: type.id, allocationId: alloc.id, monthlyAmount: round2(monthly), startMonth, active: true,
+    startDate: dates.start ?? null, endMonth: dates.end ? dates.end.slice(0, 7) : null, endDate: dates.end ?? null,
     notes: `Auto — truck ${unitNumber}`,
   })
 }
@@ -176,10 +188,11 @@ export async function provisionTruckCosts(
   const items = targetsFor(costs).filter((t) => t.monthly > 0)
   if (items.length === 0) return 0
   const types = await listExpenseTypes()
-  const startMonth = thisMonth()
+  const dates = datesOf(costs)
+  const startMonth = dates.start ? dates.start.slice(0, 7) : thisMonth()
   let created = 0
   for (const it of items) {
-    try { await createCost(truckId, unitNumber, it.category, it.name, it.monthly, types, startMonth); created++ }
+    try { await createCost(truckId, unitNumber, it.category, it.name, it.monthly, types, startMonth, dates); created++ }
     catch (err) { console.error(`[provisionTruckCosts] ${it.slot} failed for unit ${unitNumber}:`, err) }
   }
   return created
@@ -193,14 +206,22 @@ export async function applyTruckCosts(
   truckId: string, unitNumber: string, costs: TruckCostInputs, existing: ExistingTruckCost[],
 ): Promise<void> {
   const types = await listExpenseTypes()
-  const startMonth = thisMonth()
+  const dates = datesOf(costs)
+  const startMonth = dates.start ? dates.start.slice(0, 7) : thisMonth()
   const bySlot = new Map(existing.map((e) => [e.slot, e]))
   for (const tg of targetsFor(costs)) {
     try {
       const ex = bySlot.get(tg.slot)
       if (tg.monthly > 0) {
-        if (ex) await updateRecurringExpense(ex.recurringId, { monthlyAmount: round2(tg.monthly) })
-        else    await createCost(truckId, unitNumber, tg.category, tg.name, tg.monthly, types, startMonth)
+        if (ex) {
+          await updateRecurringExpense(ex.recurringId, {
+            monthlyAmount: round2(tg.monthly),
+            // The dates on the form are this truck's: blank clears them (a cost that had an end date and is now ongoing).
+            ...(dates.start ? { startMonth: dates.start.slice(0, 7), startDate: dates.start } : {}),
+            endMonth: dates.end ? dates.end.slice(0, 7) : null, endDate: dates.end ?? null,
+          })
+        }
+        else    await createCost(truckId, unitNumber, tg.category, tg.name, tg.monthly, types, startMonth, dates)
       } else if (ex) {
         await updateRecurringExpense(ex.recurringId, { active: false })   // cleared → stop billing
       }
