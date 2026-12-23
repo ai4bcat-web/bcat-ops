@@ -231,6 +231,8 @@ export function EquipmentForm({ initial, onSave, onClose, onDelete, initialCosts
     eldMonthly:              initialCosts?.eldMonthly != null ? String(initialCosts.eldMonthly) : '',
     otherLabel:              initialCosts?.otherLabel ?? '',
     otherAnnual:             initialCosts?.otherAnnual != null ? String(initialCosts.otherAnnual) : '',
+    costStart:               initialCosts?.costStart ?? '',
+    costEnd:                 initialCosts?.costEnd ?? '',
     notes:                   initial?.notes ?? '',
   })
 
@@ -293,6 +295,8 @@ export function EquipmentForm({ initial, onSave, onClose, onDelete, initialCosts
       eldMonthly:      parseFloat(form.eldMonthly)      || null,
       otherLabel:      form.otherLabel.trim() || null,
       otherAnnual:     parseFloat(form.otherAnnual)     || null,
+      costStart:       form.costStart || null,
+      costEnd:         form.costEnd || null,
     } : undefined)
   }
 
@@ -423,6 +427,17 @@ export function EquipmentForm({ initial, onSave, onClose, onDelete, initialCosts
                   <Field label="Other cost label">
                     <Input value={form.otherLabel} onChange={(e) => set('otherLabel', e.target.value)} placeholder="e.g. ELD subscription, parking" className="h-9" />
                   </Field>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
+                    <Field label="Payments begin (optional)">
+                      <Input type="date" value={form.costStart} onChange={(e) => set('costStart', e.target.value)} className="h-9" data-testid="cost-start" />
+                    </Field>
+                    <Field label="Payments end (optional)">
+                      <Input type="date" value={form.costEnd} onChange={(e) => set('costEnd', e.target.value)} className="h-9" data-testid="cost-end" />
+                    </Field>
+                  </div>
+                  <div style={{ fontSize: 11.5, color: 'var(--tms-muted)' }}>
+                    The begin and end dates apply to the loan, plates, ELD and other costs above (the month they start or stop is prorated by day). Insurance follows the truck: parking it stops its insurance that day.
+                  </div>
                   <div style={{ fontSize: 11.5, color: 'var(--tms-muted)' }}>
                     Annual amounts are spread to a monthly recurring cost and prorated per week in Profitability. {initial?.id ? 'Clearing a field stops that recurring cost.' : 'Leave any blank to skip.'} You can also manage these in Expenses → Manage.
                   </div>
