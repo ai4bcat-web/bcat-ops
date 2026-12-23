@@ -26,6 +26,7 @@ import { TmsEmptyState } from '@/features/tms/kit/TmsEmptyState'
 import { TmsInput } from '@/features/tms/kit/TmsInput'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { PrivateDocsModal } from './PrivateDocsModal'
+import { BulkAssetDocModal } from './BulkAssetDocModal'
 import { InviteDriverModal } from './InviteDriverModal'
 import { IvanPhones } from '@/features/driver-info/IvanPhones'
 import { DriverPhones } from '@/components/DriverPhones'
@@ -133,6 +134,7 @@ export function FilesPage() {
   useComplianceSettings()
   const [privateDocsOpen, setPrivateDocsOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
+  const [bulkDocOpen, setBulkDocOpen] = useState(false)
 
   const [tab, setTab] = useState<Tab>('TRUCK')
   const [query, setQuery] = useState('')
@@ -310,6 +312,11 @@ export function FilesPage() {
           {isAdmin && (
             <TmsButton onClick={() => setPrivateDocsOpen(true)} title="Choose which documents are hidden from everyone else">
               <EyeOff size={14} /> Private docs
+            </TmsButton>
+          )}
+          {tab !== 'DRIVER' && (
+            <TmsButton onClick={() => setBulkDocOpen(true)} title={`Put one document on every ${tab === 'TRAILER' ? 'trailer' : 'truck'} at once`} data-testid="bulk-doc-open">
+              <FileStack size={14} /> Add document to all
             </TmsButton>
           )}
           {tab === 'DRIVER' && (
@@ -495,6 +502,7 @@ export function FilesPage() {
         />
       )}
       {privateDocsOpen && <PrivateDocsModal onClose={() => setPrivateDocsOpen(false)} />}
+      {bulkDocOpen && tab !== 'DRIVER' && <BulkAssetDocModal units={assetsForTab} assetLabel={tab === 'TRAILER' ? 'trailers' : 'trucks'} hub={hub} onClose={() => setBulkDocOpen(false)} />}
       {inviteOpen && <InviteDriverModal onClose={() => setInviteOpen(false)} />}
       <DriverDrawer
         open={driverEdit.open}
