@@ -7620,6 +7620,51 @@ export async function deleteDriverPayCredit(id: string): Promise<void> {
 }
 
 
+// ── Owner operator debt ledger (what an owner operator owes the company; see src/lib/ownerOperatorDebt.ts) ──
+export interface OwnerOperatorDebtEntry {
+  id: string
+  driverId: string
+  periodStart: string
+  kind: 'CHARGE' | 'PAYMENT'
+  amount: number
+  reason?: string | null
+  notes?: string | null
+  date?: string | null
+  createdBy?: string | null
+  createdAt: string
+  updatedAt: string
+}
+export type OwnerOperatorDebtEntryInput = Omit<OwnerOperatorDebtEntry, 'id' | 'createdAt' | 'updatedAt'>
+const DEBT_FIELDS = 'id driverId periodStart kind amount reason notes date createdBy createdAt updatedAt'
+
+export async function listOwnerOperatorDebtEntries(): Promise<OwnerOperatorDebtEntry[]> {
+  try {
+    const result = await client.graphql({
+      query: `query ListOwnerOperatorDebtEntries { listOwnerOperatorDebtEntries(limit: 10000) { items { ${DEBT_FIELDS} } } }`,
+    }) as { data: { listOwnerOperatorDebtEntries: { items: OwnerOperatorDebtEntry[] } } }
+    return result.data.listOwnerOperatorDebtEntries.items ?? []
+  } catch (err) {
+    // The model ships with this feature: until the backend deploy lands there is no such type, so the ledger reads as empty.
+    if (/OwnerOperatorDebtEntr/i.test(JSON.stringify(err ?? ''))) return []
+    throw err
+  }
+}
+
+export async function createOwnerOperatorDebtEntry(input: OwnerOperatorDebtEntryInput): Promise<OwnerOperatorDebtEntry> {
+  const result = await client.graphql({
+    query: `mutation CreateOwnerOperatorDebtEntry($input: CreateOwnerOperatorDebtEntryInput!) { createOwnerOperatorDebtEntry(input: $input) { ${DEBT_FIELDS} } }`,
+    variables: { input },
+  }) as { data: { createOwnerOperatorDebtEntry: OwnerOperatorDebtEntry } }
+  return result.data.createOwnerOperatorDebtEntry
+}
+
+export async function deleteOwnerOperatorDebtEntry(id: string): Promise<void> {
+  await client.graphql({
+    query: `mutation DeleteOwnerOperatorDebtEntry($input: DeleteOwnerOperatorDebtEntryInput!) { deleteOwnerOperatorDebtEntry(input: $input) { id } }`,
+    variables: { input: { id } },
+  })
+}
+
 /**
  * Tell #appts-ivan about an appointment.
  *
