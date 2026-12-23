@@ -16,6 +16,7 @@ import { mileageDeductionLine } from '@/lib/mileageDeduction'
 import { creditLineLabel } from '@/lib/payCredits'
 import { payCreditsDeployed, sendDriverPayEmail, setLoadPaidDirect, getShipmentBundle, type DriverPayCredit } from '@/lib/apiClient'
 import { paidDirectNote, lumperSuggestion } from '@/lib/paidDirect'
+import { useOwnerOperatorDebt } from '@/hooks/useOwnerOperatorDebt'
 import { buildOwnerOperatorStatementPdf, ownerOperatorPdfFilename, pdfToBase64 } from '@/lib/payPdfOwnerOperator'
 import { getColor } from '@/lib/driverColors'
 import { weekLabelLong, sundayOf, shiftWeek } from '@/features/driver-pay/week'
@@ -355,16 +356,17 @@ export function OwnerOperatorPayPage({ week, onWeek, viewSwitch, initialDriverId
   // The statement going out by email, as on the Amazon page.
   const [emailFor, setEmailFor] = useState<OwnerOperatorPayRow | null>(null)
 
+  const { fetchDebt } = useOwnerOperatorDebt()
   const handlePdf = async (row: OwnerOperatorPayRow) => {
     try {
-      const doc = await buildOwnerOperatorStatementPdf(row, periodStart)
+      const doc = await buildOwnerOperatorStatementPdf(row, periodStart, await fetchDebt(row.driver.id, periodStart))
       doc.save(ownerOperatorPdfFilename(row, periodStart))
     } catch (e) {
       toast.error(`Couldn't build PDF: ${e instanceof Error ? e.message : 'unknown error'}`)
     }
   }
   const preparePdf = async (row: OwnerOperatorPayRow) => {
-    const doc = await buildOwnerOperatorStatementPdf(row, periodStart)
+    const doc = await buildOwnerOperatorStatementPdf(row, periodStart, await fetchDebt(row.driver.id, periodStart))
     return { base64: pdfToBase64(doc), blobUrl: doc.output('bloburl').toString() }
   }
   const handleSendEmail = async (row: OwnerOperatorPayRow, fields: { to: string; cc: string; subject: string; bodyText: string; pdfBase64: string }) => {

@@ -4,6 +4,8 @@
  * share, and whether the load is on this check or held for its POD. Used for the PDF
  * button and the email attachment on the Owner Operator Settlements page.
  */
+import { drawDebtBlock } from '@/lib/payPdfDebt'
+import type { DebtWeek } from '@/lib/ownerOperatorDebt'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { OwnerOperatorPayRow } from '@/hooks/useOwnerOperatorPay'
@@ -53,7 +55,7 @@ export function ownerOperatorPdfRows(row: OwnerOperatorPayRow): string[][] {
   })
 }
 
-export async function buildOwnerOperatorStatementPdf(row: OwnerOperatorPayRow, periodStart: string): Promise<jsPDF> {
+export async function buildOwnerOperatorStatementPdf(row: OwnerOperatorPayRow, periodStart: string, debt?: DebtWeek | null): Promise<jsPDF> {
   const { driver, setting, trips, statement, deductions } = row
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' })
   const W = doc.internal.pageSize.getWidth()
@@ -196,6 +198,7 @@ export async function buildOwnerOperatorStatementPdf(row: OwnerOperatorPayRow, p
   if (statement.totalCredits > 0) totalRow('Total credits', `+${money(statement.totalCredits)}`, false, green)
   if (statement.totalDebits > 0) totalRow('Debits (after net)', `(${money(statement.totalDebits)})`, false, red)
   totalRow('CHECK AMOUNT', money(statement.checkAmount), true, statement.checkAmount >= 0 ? green : red)
+  y = drawDebtBlock(doc, debt, y, M, W)
 
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(8)
