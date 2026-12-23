@@ -583,7 +583,14 @@ async function completeAction(
   const existing = await getAp(id)
   if (!existing) throw new Error(`Vendor payable not found: ${id}`)
 
-  const sourceInvoiceId = existing.sourceInvoiceId
+  // A link to a maintenance invoice that is gone (deleted, or never saved) must not strand the payable: then only the AP row changes
+  // (Ryne 2026-12-23: Lyons Truck Parts could not be marked paid).
+  let sourceInvoiceId = existing.sourceInvoiceId
+  const source = sourceInvoiceId ? await getMaintenanceInvoice(sourceInvoiceId) : null
+  if (sourceInvoiceId && !source) {
+    console.warn(`[vendor-ap-actions] ${id}: linked maintenance invoice ${sourceInvoiceId} not found; continuing without it`)
+    sourceInvoiceId = null
+  }
   const now = nowIso()
 
   const transactItems: TransactWriteItem[] = []
@@ -618,11 +625,7 @@ async function completeAction(
     '#paymentReference = :reference', '#paidBy = :paidBy', '#paidAt = :paidAt',
   ]
 
-  if (sourceInvoiceId) {
-    const source = await getMaintenanceInvoice(sourceInvoiceId)
-    if (!source) {
-      throw new Error(`Linked maintenance invoice not found: ${sourceInvoiceId}.`)
-    }
+  if (sourceInvoiceId && source) {
 
     // The source may have been edited (vendor typo, amount fix) since it was sent.
     // The source `updatedAt` guard below makes this read consistent with the write, so
@@ -834,7 +837,14 @@ async function reopenAction(
     throw new Error('Cannot reopen: vendor payable is not completed')
   }
 
-  const sourceInvoiceId = existing.sourceInvoiceId
+  // A link to a maintenance invoice that is gone (deleted, or never saved) must not strand the payable: then only the AP row changes
+  // (Ryne 2026-12-23: Lyons Truck Parts could not be marked paid).
+  let sourceInvoiceId = existing.sourceInvoiceId
+  const source = sourceInvoiceId ? await getMaintenanceInvoice(sourceInvoiceId) : null
+  if (sourceInvoiceId && !source) {
+    console.warn(`[vendor-ap-actions] ${id}: linked maintenance invoice ${sourceInvoiceId} not found; continuing without it`)
+    sourceInvoiceId = null
+  }
   const now = nowIso()
 
   const transactItems: TransactWriteItem[] = []
@@ -866,12 +876,8 @@ async function reopenAction(
     },
   })
 
-  if (sourceInvoiceId) {
-    const source = await getMaintenanceInvoice(sourceInvoiceId)
-    splitLines = typeof source?.vendorPayableId === 'string' && source.vendorPayableId !== ''
-    if (!source) {
-      throw new Error(`Linked maintenance invoice not found: ${sourceInvoiceId}. Cannot reopen without source.`)
-    }
+  if (sourceInvoiceId && source) {
+    splitLines = typeof source.vendorPayableId === 'string' && source.vendorPayableId !== ''
 
     const apMethod = existing.paymentMethod ?? ''
     const apDate = existing.paymentDate ?? ''

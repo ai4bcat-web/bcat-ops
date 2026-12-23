@@ -634,6 +634,20 @@ describe('COMPLETE', () => {
     ).rejects.toThrow('paymentMethod cannot be empty')
   })
 
+  it('marks paid when the linked maintenance invoice no longer exists (AP row only)', async () => {
+    send
+      .mockResolvedValueOnce({ Item: existingAp() })
+      .mockResolvedValueOnce({ Item: undefined })
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ Item: existingAp({ status: 'DONE', paymentMethod: 'Check', paymentDate: '2026-05-16' }) })
+    const result = await handler(
+      event({ action: 'COMPLETE', id: 'maintenance:m-1', input: { expectedUpdatedAt: '2026-05-15T00:00:00.000Z', paymentMethod: 'Check', paymentDate: '2026-05-16' } }),
+    )
+    expect(result.item.status).toBe('DONE')
+    const transact = send.mock.calls.map(asCommand).find(isTransact)
+    expect(transact!.input.TransactItems).toHaveLength(1)
+  })
+
   it('completes AP and linked maintenance invoice atomically', async () => {
     send
       .mockResolvedValueOnce({ Item: existingAp() })
