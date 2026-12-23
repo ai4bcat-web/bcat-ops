@@ -185,6 +185,7 @@ export function BoxTruckPayPage() {
 
   return (
     <TmsScrollPage
+      stickyHead
       title={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Boxes size={20} /> Driver Pay — Box Trucks</span>}
       subtitle={<>Biweekly (Wed→Tue) — pull each driver's delivered loads from the calendar, then edit/reorder · % of net after expenses{viewTabs}</>}
       actions={pay.tripCount > 0 ? (
