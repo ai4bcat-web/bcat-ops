@@ -6,6 +6,8 @@
  * "CARTAGE CO." banner and diagonal accents), so it sits on a white chip to read
  * on the black band. Used for the "Download PDF" button and the email attachment.
  */
+import { drawDebtBlock } from '@/lib/payPdfDebt'
+import type { DebtWeek } from '@/lib/ownerOperatorDebt'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { DriverPayRow } from '@/hooks/useAmazonPay'
@@ -39,7 +41,7 @@ export function payPdfFilename(row: DriverPayRow, periodStart: string): string {
 }
 
 /** Build the branded statement. Returns the jsPDF doc (call .save() or .output()). */
-export async function buildPayStatementPdf(row: DriverPayRow, periodStart: string): Promise<jsPDF> {
+export async function buildPayStatementPdf(row: DriverPayRow, periodStart: string, debt?: DebtWeek | null): Promise<jsPDF> {
   const { driver, setting, trips, statement, deductions } = row
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
   const W = doc.internal.pageSize.getWidth()
@@ -243,6 +245,7 @@ export async function buildPayStatementPdf(row: DriverPayRow, periodStart: strin
   if (statement.totalCredits > 0) totalRow('Total credits', `+${money(statement.totalCredits)}`, false, [21, 128, 61])
   if (statement.totalDebits > 0) totalRow('Debits (after net)', `(${money(statement.totalDebits)})`, false, [220, 38, 38])
   totalRow('CHECK AMOUNT', money(statement.checkAmount), true, statement.checkAmount >= 0 ? [21, 128, 61] : [220, 38, 38])
+  y = drawDebtBlock(doc, debt, y, M, W)
 
   // ── Footer ──────────────────────────────────────────────────────────────────
   doc.setFont('helvetica', 'normal')

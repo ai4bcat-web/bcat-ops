@@ -10,6 +10,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useDrivers } from '@/hooks/useDrivers'
 import { tripPayAmount, FACTORING_FEE_LABEL, AMAZON_OVERLAP_NOTE } from '@/lib/driverPay'
 import { persistDragOrder } from '@/lib/calendarOrder'
+import { useOwnerOperatorDebt } from '@/hooks/useOwnerOperatorDebt'
 import { buildPayStatementPdf, payPdfFilename, pdfToBase64 } from '@/lib/payPdf'
 import { sendDriverPayEmail, payCreditsDeployed } from '@/lib/apiClient'
 import { creditLineLabel } from '@/lib/payCredits'
@@ -167,9 +168,10 @@ export function DriverPayPage({ week, onWeek, viewSwitch, initialDriverId = null
     }
   }
 
+  const { fetchDebt } = useOwnerOperatorDebt()
   const handlePdf = async (row: DriverPayRow) => {
     try {
-      const doc = await buildPayStatementPdf(row, periodStart)
+      const doc = await buildPayStatementPdf(row, periodStart, await fetchDebt(row.driver.id, periodStart))
       doc.save(payPdfFilename(row, periodStart))
     } catch (e) {
       toast.error(`Couldn't build PDF: ${e instanceof Error ? e.message : 'unknown error'}`)
@@ -178,7 +180,7 @@ export function DriverPayPage({ week, onWeek, viewSwitch, initialDriverId = null
 
   // Build the statement PDF for the modal preview + attachment.
   const preparePdf = async (row: DriverPayRow) => {
-    const doc = await buildPayStatementPdf(row, periodStart)
+    const doc = await buildPayStatementPdf(row, periodStart, await fetchDebt(row.driver.id, periodStart))
     return { base64: pdfToBase64(doc), blobUrl: doc.output('bloburl').toString() }
   }
 
