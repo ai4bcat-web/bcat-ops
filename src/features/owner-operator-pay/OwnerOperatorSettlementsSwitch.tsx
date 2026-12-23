@@ -1,4 +1,4 @@
-export type SettlementsView = 'standard' | 'amazon' | 'ytd'
+export type SettlementsView = 'standard' | 'amazon' | 'ytd' | 'debts'
 
 /**
  * One Owner Operator Settlements page, two views of the same drivers: an owner operator is paid as one or the other each week (set per
@@ -24,6 +24,7 @@ export function OwnerOperatorSettlementsSwitch({ active, onChange, canStandard =
       {canStandard && <button type="button" style={style(active === 'standard')} aria-current={active === 'standard' ? 'page' : undefined} onClick={() => onChange('standard')}>Standard weeks</button>}
       {canAmazon && <button type="button" style={style(active === 'amazon')} aria-current={active === 'amazon' ? 'page' : undefined} onClick={() => onChange('amazon')}>Amazon weeks</button>}
       <button type="button" style={style(active === 'ytd')} aria-current={active === 'ytd' ? 'page' : undefined} onClick={() => onChange('ytd')}>Year to date</button>
+      <button type="button" style={style(active === 'debts')} aria-current={active === 'debts' ? 'page' : undefined} onClick={() => onChange('debts')}>Debts</button>
     </nav>
   )
 }

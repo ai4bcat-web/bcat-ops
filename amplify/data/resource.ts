@@ -708,6 +708,24 @@ const schema = a.schema(stageTypes({
     .disableOperations(['subscriptions'])
     .authorization((allow) => [allow.authenticated()]),
 
+  // What an owner operator owes the company, as a running ledger (src/lib/ownerOperatorDebt.ts). CHARGE adds to the balance, PAYMENT
+  // is a contribution recorded by hand; contributions taken off a settlement check are 'Debt payment' DriverPayCredit debits and are
+  // read from there, so nothing here touches a check.
+  OwnerOperatorDebtEntry: a
+    .model({
+      driverId:    a.string().required(),
+      periodStart: a.string().required(),  // Sunday of the week it lands on
+      kind:        a.string().required(),  // 'CHARGE' | 'PAYMENT'
+      amount:      a.float().required(),   // dollars, positive
+      reason:      a.string(),
+      notes:       a.string(),
+      date:        a.string(),             // YYYY-MM-DD it happened
+      createdBy:   a.string(),
+    })
+    .secondaryIndexes((index) => [index('driverId').sortKeys(['periodStart'])])
+    .disableOperations(['subscriptions'])
+    .authorization((allow) => [allow.authenticated()]),
+
   // ── Driver PWA submissions ─────────────────────────────────────────────────
   // Rate confirmations and PODs uploaded by drivers from the mobile PWA. Drivers
   // never touch AppSync; the driver-app-api Lambda writes these rows on their behalf.
