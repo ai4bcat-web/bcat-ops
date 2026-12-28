@@ -10,6 +10,7 @@ import { ComplianceAlertsWidget } from './ComplianceAlertsWidget'
 import { VendorApCard } from './VendorApCard'
 import { DriverLeaderboardWidget } from './DriverLeaderboardWidget'
 import { YearProfitWidget } from './YearProfitWidget'
+import { TruckDayProfitWidget } from './TruckDayProfitWidget'
 import { LocalFleetCostShareCard } from './LocalFleetCostShareCard'
 import { useAuth } from '@/hooks/useAuth'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
@@ -378,6 +379,7 @@ export function DashboardPage() {
 
         {/* ── Combined profit (above Brokerage), month over month by source ─── */}
         <LazyWidget enabled={kpiFinal} minHeight={320} label="year-profit"><YearProfitWidget /></LazyWidget>
+        <LazyWidget enabled={kpiFinal} minHeight={240} label="truck-day-profit"><TruckDayProfitWidget /></LazyWidget>
 
         {/* ── Brokerage (BCAT Logistics): right under the top cards ─ */}
         <LazyWidget enabled={kpiFinal} minHeight={420} label="brokerage"><BrokerageSection /></LazyWidget>

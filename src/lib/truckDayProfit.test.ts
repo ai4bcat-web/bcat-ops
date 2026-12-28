@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { calcTruckDays, dieselPrice, loadDays } from './truckDayProfit'
+
+const trucks = [{ truckId: 't1', unitNumber: '27', driverId: 'd1', driverName: 'Sam' }]
+const base = {
+  range: { start: '2026-12-22', end: '2026-12-23' }, today: '2026-12-28', trucks, driverTruck: {},
+  loads: [], mileage: [], fuel: [], clock: [], hourlyRate: () => 30, fixedPerDay: () => 50,
+}
+
+describe('loadDays', () => {
+  it('spreads a load over pickup day through delivery day', () => {
+    expect(loadDays({ pickupAppt: '2026-12-22T15:00:00Z', deliveryAppt: '2026-12-23T15:00:00Z' })).toEqual(['2026-12-22', '2026-12-23'])
+  })
+  it('keeps a same-day load on one day and a stale pickup on the delivery day', () => {
+    expect(loadDays({ pickupAppt: '2026-12-23T14:00:00Z', deliveryAppt: '2026-12-23T20:00:00Z' })).toEqual(['2026-12-23'])
+    expect(loadDays({ pickupAppt: '2026-12-01', deliveryAppt: '2026-12-23' })).toEqual(['2026-12-23'])
+  })
+})
+
+describe('dieselPrice', () => {
+  it('is the fuel-card average per gallon, ignoring DEF and old rows', () => {
+    const fuel = [
+      { transactionDate: '2026-12-20', amount: 400, quantity: 100, itemCategory: 'FUEL', fuelType: 'ULSD' },
+      { transactionDate: '2026-12-21', amount: 300, quantity: 100, itemCategory: 'FUEL', fuelType: 'ULSD' },
+      { transactionDate: '2026-12-21', amount: 90, quantity: 10, itemCategory: 'FUEL', fuelType: 'DEFD' },
+      { transactionDate: '2026-10-01', amount: 900, quantity: 100, itemCategory: 'FUEL', fuelType: 'ULSD' },
+    ]
+    expect(dieselPrice(fuel, '2026-12-28')).toBe(3.5)
+  })
+})
+
+describe('calcTruckDays', () => {
+  it('pro-rates a two-day load, prices diesel from the card average and pays the driver by the hour', () => {
+    const r = calcTruckDays({
+      ...base,
+      loads: [{ id: 'a', rate: 100_000, pickupAppt: '2026-12-22T15:00:00Z', deliveryAppt: '2026-12-23T15:00:00Z', truckId: 't1' }],
+      mileage: [{ truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 200, gallons: 40 }, { truckId: 't1', periodStart: '2026-12-23', periodType: 'DAY', miles: 100 }],
+      fuel: [{ transactionDate: '2026-12-20', amount: 400, quantity: 100, itemCategory: 'FUEL', fuelType: 'ULSD' }],
+      clock: [{ driverId: 'd1', workDate: '2026-12-22', minutes: 600 }, { driverId: 'd1', workDate: '2026-12-23', minutes: 300 }],
+    })
+    const [d22, d23] = r.days
+    expect(d22.revenue).toBe(500)
+    expect(d22.fuel).toBe(160) // 40 gal × $4.00
+    expect(d22.driverCost).toBe(300)
+    expect(d22.profit).toBe(-10) // 500 − 160 − 300 − 50
+    expect(d22.verdict).toBe('LOSS')
+    expect(d22.revenuePerHour).toBe(50)
+    expect(d23.gallonsEstimated).toBe(true) // no gallons that day: miles ÷ the truck's own MPG (5.0)
+    expect(d23.fuel).toBe(80)
+    expect(d23.profit).toBe(500 - 80 - 150 - 50)
+    expect(d23.verdict).toBe('PROFIT')
+  })
+
+  it('flags a driving day with no clock hours and skips a parked day', () => {
+    const r = calcTruckDays({ ...base, mileage: [{ truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 150 }] })
+    expect(r.days).toHaveLength(1)
+    expect(r.days[0].noHours).toBe(true)
+    expect(r.days[0].driverCost).toBe(0)
+  })
+
+  it('does not count revenue for days after today', () => {
+    const r = calcTruckDays({ ...base, today: '2026-12-22', loads: [{ id: 'a', rate: 100_000, pickupAppt: '2026-12-22', deliveryAppt: '2026-12-23', truckId: 't1' }] })
+    expect(r.days.map((d) => d.revenue)).toEqual([500])
+  })
+
+  it('attributes a load with no truck through its driver', () => {
+    const r = calcTruckDays({ ...base, driverTruck: { d1: 't1' }, loads: [{ id: 'a', rate: 60_000, deliveryAppt: '2026-12-22', deliveryDriverId: 'd1' }] })
+    expect(r.days[0].revenue).toBe(600)
+  })
+})
