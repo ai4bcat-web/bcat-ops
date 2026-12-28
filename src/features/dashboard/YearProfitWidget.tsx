@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Wallet } from 'lucide-react'
-import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from 'recharts'
 import { useProfitReview } from '@/hooks/useProfitReview'
 import { monthMetrics } from '@/lib/profitReview'
 import { useAmazonProfitability, aggregateAmazon } from '@/hooks/useAmazonProfitability'
@@ -42,7 +42,12 @@ export function YearProfitWidget() {
 
   const ytd = useMemo(() => data.reduce((acc, d) => ({ ivan: acc.ivan + d.ivan, oo: acc.oo + d.oo, amazon: acc.amazon + d.amazon, total: acc.total + d.total }), { ivan: 0, oo: 0, amazon: 0, total: 0 }), [data])
   const loading = (ivanLoading && ivanMonths.every((m) => m.revenue === 0)) || amzLoading || ooLoading
-  const thisMonth = data[data.length - 1]
+  // Click a month on the chart to see its breakdown on the left; click it again (or "Back to this month") to return.
+  const [pickedKey, setPickedKey] = useState<string | null>(null)
+  const latest = data[data.length - 1]
+  const thisMonth = data.find((d) => d.key === pickedKey) ?? latest
+  const isCurrent = thisMonth === latest
+  const pick = (key: string | undefined) => { if (key) setPickedKey((cur) => (cur === key || key === latest?.key ? null : key)) }
 
   return (
     <div className="tms-card">
@@ -51,7 +56,7 @@ export function YearProfitWidget() {
         <div style={{ padding: '14px 20px', minWidth: isMobile ? undefined : 300, borderRight: isMobile ? 'none' : '1px solid var(--tms-border)', borderBottom: isMobile ? '1px solid var(--tms-border)' : 'none' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Wallet size={15} style={{ color: 'var(--tms-primary)' }} />
-            <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Combined profit · {thisMonth ? `${thisMonth.month} ${now.getFullYear()}${thisMonth.partial ? ' to date' : ''}` : 'this month'}</span>
+            <span style={{ fontSize: 14.5, fontWeight: 700, color: 'var(--tms-text)' }}>Combined profit · {thisMonth ? `${thisMonth.month} ${thisMonth.key.slice(0, 4)}${thisMonth.partial ? ' to date' : ''}` : 'this month'}</span>
           </div>
           <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.1, marginTop: 6, color: netColor(thisMonth?.total ?? 0), fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>{loading || !thisMonth ? '…' : money0(thisMonth.total)}</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, auto)', gap: '6px 16px', marginTop: 10, fontSize: 11.5 }}>
@@ -62,6 +67,9 @@ export function YearProfitWidget() {
               </div>
             ))}
           </div>
+          {!isCurrent && (
+            <button type="button" onClick={() => setPickedKey(null)} data-testid="year-profit-back" style={{ marginTop: 8, fontSize: 11.5, color: 'var(--tms-primary)', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>← Back to {latest?.month}</button>
+          )}
           {!loading && data.length > 0 && (
             <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--tms-border)', fontSize: 11.5, color: 'var(--tms-muted)' }}>
               {data[0].month} {now.getFullYear()} to date: <span style={{ fontWeight: 700, color: netColor(ytd.total) }}>{money0(ytd.total)}</span>
@@ -72,9 +80,10 @@ export function YearProfitWidget() {
 
         {/* Month over month: one line, the combined profit. The three sources are the figures on the left. */}
         <div style={{ flex: 1, minWidth: 0, padding: '14px 12px 6px' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--tms-muted)', padding: '0 8px 4px' }}>Combined profit by month</div>
+          <div style={{ fontSize: 12.5, color: 'var(--tms-muted)', padding: '0 8px 4px' }}>Combined profit by month · click a month for its breakdown</div>
           <ResponsiveContainer width="100%" height={190}>
-            <AreaChart data={data} margin={{ top: 8, right: 14, bottom: 0, left: 0 }}>
+            <AreaChart data={data} margin={{ top: 8, right: 14, bottom: 0, left: 0 }} style={{ cursor: 'pointer' }}
+              onClick={(e) => pick((e as { activePayload?: { payload?: { key?: string } }[] } | null)?.activePayload?.[0]?.payload?.key)}>
               <defs>
                 <linearGradient id="yearProfitFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--tms-chart-5)" stopOpacity={0.35} />
@@ -88,6 +97,7 @@ export function YearProfitWidget() {
               <Tooltip formatter={(value) => [money0(Number(value)), 'Combined profit']} labelFormatter={(l, p) => { const d = p?.[0]?.payload as { partial?: boolean } | undefined; return `${l}${d?.partial ? ' (to date)' : ''}` }}
                 contentStyle={{ background: 'var(--tms-card)', color: 'var(--tms-text)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 12, boxShadow: 'var(--tms-shadow-pop)' }} />
               <Area type="monotone" dataKey="total" name="Combined profit" stroke="var(--tms-chart-5)" strokeWidth={2} fill="url(#yearProfitFill)" dot={{ r: 3, fill: 'var(--tms-card)', stroke: 'var(--tms-chart-5)', strokeWidth: 2 }} activeDot={{ r: 5 }} />
+              {!isCurrent && <ReferenceDot x={thisMonth.month} y={thisMonth.total} r={6} fill="var(--tms-chart-5)" stroke="var(--tms-card)" strokeWidth={2} />}
             </AreaChart>
           </ResponsiveContainer>
         </div>
