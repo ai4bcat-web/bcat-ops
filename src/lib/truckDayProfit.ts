@@ -137,6 +137,12 @@ export function weekdaysIn(start: string, end: string): number {
   return n
 }
 
+/** The weekday a day's money belongs to: itself, or the Monday after a Saturday or Sunday. */
+export function bizDay(date: string): string {
+  const dow = new Date(`${date}T12:00:00Z`).getUTCDay()
+  return dow === 6 ? addDays(date, 2) : dow === 0 ? addDays(date, 1) : date
+}
+
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** Chicago calendar day of an ISO instant or a plain date. */
@@ -148,15 +154,18 @@ export function chicagoDay(value: string | null | undefined): string | null {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t))
 }
 
-/** The days a load's revenue is spread over: pickup day through delivery day, or just the delivery day. */
+/**
+ * The weekdays a load's revenue is spread over: pickup day through delivery day, with a Saturday or Sunday counted as
+ * the Monday after it (revenue and expenses are made on weekdays), or just the delivery day.
+ */
 export function loadDays(load: Pick<TdLoad, 'pickupAppt' | 'deliveryAppt'>): string[] {
   const del = chicagoDay(load.deliveryAppt)
   if (!del) return []
   const pu = chicagoDay(load.pickupAppt)
-  if (!pu || pu >= del) return [del]
+  if (!pu || pu >= del) return [bizDay(del)]
   const n = Math.round((dayMs(del) - dayMs(pu)) / MS) + 1
-  if (n > MAX_SPAN_DAYS) return [del]
-  return Array.from({ length: n }, (_, i) => addDays(pu, i))
+  if (n > MAX_SPAN_DAYS) return [bizDay(del)]
+  return [...new Set(Array.from({ length: n }, (_, i) => bizDay(addDays(pu, i))))]
 }
 
 /** Fuel-card average $/gal over the window ending on `today`: Σ amount ÷ Σ gallons of fuel rows. */
@@ -236,21 +245,29 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
       : credit(deliveryTruck, d, share, { ...note, role: 'DELIVERY', amount: 0 })))
   }
 
-  const miles = new Map<string, { miles: number; gallons: number | null }>()
+  // Weekend miles and gallons count on the Monday after, with the rest of that truck's weekday work.
+  const miles = new Map<string, { miles: number; gallons: number | null; missing: boolean }>()
   for (const m of input.mileage) {
     if (m.periodType !== 'DAY') continue
-    miles.set(`${m.truckId}|${m.periodStart}`, { miles: m.miles, gallons: (m.gallons ?? 0) > 0 ? (m.gallons as number) : null })
+    const key = `${m.truckId}|${bizDay(m.periodStart)}`
+    const cur = miles.get(key) ?? { miles: 0, gallons: 0, missing: false }
+    const g = (m.gallons ?? 0) > 0 ? (m.gallons as number) : null
+    cur.miles += m.miles
+    if (g != null) cur.gallons = (cur.gallons ?? 0) + g
+    else if (m.miles > 0) cur.missing = true
+    miles.set(key, cur)
   }
 
   const minutes = new Map<string, number>() // driverId|date
   for (const c of input.clock) {
     if ((c.kind ?? 'WORK') !== 'WORK' || !(c.minutes && c.minutes > 0)) continue
-    const key = `${c.driverId}|${c.workDate}`
+    const key = `${c.driverId}|${bizDay(c.workDate)}`
     minutes.set(key, (minutes.get(key) ?? 0) + c.minutes)
   }
 
   const days: TruckDay[] = []
   for (let d = range.start; d <= range.end && d <= today; d = addDays(d, 1)) {
+    if (!isWeekday(d)) continue // weekend work was rolled into the Monday after
     for (const t of trucks) {
       const rev = revenue.get(`${t.truckId}|${d}`) ?? 0
       const mi = miles.get(`${t.truckId}|${d}`)
@@ -261,7 +278,7 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
 
       let gallons: number | null = null
       let estimated = false
-      if (mi?.gallons != null) gallons = mi.gallons
+      if (mi && !mi.missing && (mi.gallons ?? 0) > 0) gallons = mi.gallons
       else if (milesToday > 0) {
         const m = mpg.byTruck.get(t.truckId) ?? mpg.fleet
         if (m) { gallons = milesToday / m; estimated = true }
