@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TruckDay } from '@/lib/truckDayProfit'
 
 const day = (truckId: string, unit: string, date: string, over: Partial<TruckDay> = {}): TruckDay => ({
-  truckId, unitNumber: unit, driverName: 'Sam', date, revenue: 500, miles: 100, gallons: 20, gallonsEstimated: false, fuel: 90, hours: 8, driverCost: 240, fixed: 50,
+  truckId, unitNumber: unit, driverName: 'Sam', date, revenue: 500, miles: 100, gallons: 20, gallonsEstimated: false, fuel: 90, hours: 8, driverCost: 240, fixed: 50, fixedParts: [{ label: 'Truck loan', amount: 30 }, { label: 'Maintenance (90-day avg)', amount: 20 }],
   profit: 120, revenuePerHour: 62, breakEvenPerHour: 47, handoffs: [], noHours: false, noRate: false, verdict: 'PROFIT', ...over,
 })
 const days = [
@@ -34,5 +34,6 @@ describe('TruckDayProfitWidget grid', () => {
     const detail = screen.getByTestId('truck-day-detail')
     expect(detail.textContent).toContain('Load 20416 split between trucks')
     expect(detail.textContent).toContain('Profit')
+    expect(detail.textContent).toContain('Maintenance (90-day avg)$20')
   })
 })

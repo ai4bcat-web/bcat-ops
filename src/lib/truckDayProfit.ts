@@ -53,8 +53,10 @@ export interface TruckDayInput {
   clock: readonly TdClock[]
   /** The driver's hourly rate on a day, or null when none is on file. */
   hourlyRate: (driverId: string, date: string) => number | null
-  /** The truck's non-fuel cost for one day, dollars. */
+  /** The truck's non-fuel cost for one day, dollars. Used when `fixedParts` is not given. */
   fixedPerDay: (truckId: string, date: string) => number
+  /** The same cost split into labelled lines (loans, insurance, average maintenance, tolls, trailers...). When given, their sum is the day's fixed cost. */
+  fixedParts?: (truckId: string, date: string) => { label: string; amount: number }[]
 }
 
 /** A load two trucks shared: one picked it up, the other delivered it. */
@@ -84,6 +86,8 @@ export interface TruckDay {
   hours: number | null
   driverCost: number
   fixed: number
+  /** What the fixed cost is made of, largest first. */
+  fixedParts: { label: string; amount: number }[]
   profit: number
   revenuePerHour: number | null
   /** Hours the truck would need to earn its costs: (fuel + fixed) ÷ revenue-per-hour needed is not used; this is break-even revenue per hour. */
@@ -253,13 +257,14 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
       const hours = mins ? mins / 60 : null
       const rate = t.driverId && hours != null ? input.hourlyRate(t.driverId, d) : null
       const driverCost = hours != null && rate != null ? hours * rate : 0
-      const fixed = input.fixedPerDay(t.truckId, d)
+      const parts = (input.fixedParts?.(t.truckId, d) ?? []).filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount)
+      const fixed = input.fixedParts ? parts.reduce((n, x) => n + x.amount, 0) : input.fixedPerDay(t.truckId, d)
       const profit = rev - fuel - driverCost - fixed
       const worked = rev > 0 || milesToday >= 1 || hours != null
       days.push({
         truckId: t.truckId, unitNumber: t.unitNumber, driverName: t.driverName ?? null, date: d,
         revenue: r2(rev), miles: Math.round(milesToday), gallons: gallons != null ? r2(gallons) : null, gallonsEstimated: estimated,
-        fuel: r2(fuel), hours: hours != null ? r2(hours) : null, driverCost: r2(driverCost), fixed: r2(fixed), profit: r2(profit),
+        fuel: r2(fuel), hours: hours != null ? r2(hours) : null, driverCost: r2(driverCost), fixed: r2(fixed), fixedParts: parts.map((x) => ({ label: x.label, amount: r2(x.amount) })), profit: r2(profit),
         revenuePerHour: hours != null && hours > 0 ? r2(rev / hours) : null,
         breakEvenPerHour: hours != null && hours > 0 ? r2((fuel + driverCost + fixed) / hours) : null,
         handoffs: handoffs.get(`${t.truckId}|${d}`) ?? [],

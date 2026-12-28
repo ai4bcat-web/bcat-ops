@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useFleetProfitability } from './useFleetProfitability'
 import { useLoads } from './useLoads'
 import { useDrivers } from './useDrivers'
+import { useTrucks } from './useTrucks'
 import { listTimeClockEntries, listDriverPaySettings, type DriverPaySetting } from '@/lib/apiClient'
 import { driverForTruck } from '@/lib/assignments'
 import { rateOn } from '@/lib/hoursPay'
@@ -9,6 +10,7 @@ import { calcTruckDays, type TruckDayResult } from '@/lib/truckDayProfit'
 import type { TimeClockEntry } from '@/types'
 
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+const AVG_DAYS = 90
 const chicagoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date())
 
 export interface TruckDayProfitHook { data: TruckDayResult | null; loading: boolean; error: string | null; range: { start: string; end: string } }
@@ -24,6 +26,7 @@ export function useTruckDayProfit(days: number): TruckDayProfitHook {
   const fleet = useFleetProfitability(range, 'LOCAL')
   const { loads } = useLoads()
   const { drivers } = useDrivers()
+  const { equipment } = useTrucks()
   const [clock, setClock] = useState<TimeClockEntry[] | null>(null)
   const [settings, setSettings] = useState<DriverPaySetting[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -38,13 +41,40 @@ export function useTruckDayProfit(days: number): TruckDayProfitHook {
 
   const data = useMemo(() => {
     if (!fleet.data || !clock || !settings) return null
+    const nDays = Math.max(1, Math.round((Date.parse(`${range.end}T12:00:00Z`) - Date.parse(`${range.start}T12:00:00Z`)) / 86_400_000) + 1)
     const trucks = fleet.members.map((m) => {
       const d = driverForTruck(m.truckId, drivers)
       return { truckId: m.truckId, unitNumber: m.unitNumber, driverId: d?.id ?? null, driverName: d?.name ?? m.driverName ?? null }
     })
     const byDriver = new Map(settings.map((s) => [s.driverId, s]))
-    const nDays = Math.max(1, Math.round((Date.parse(`${range.end}T12:00:00Z`) - Date.parse(`${range.start}T12:00:00Z`)) / 86_400_000) + 1)
-    const fixedByTruck = new Map(fleet.data.trucks.map((t) => [t.truckId, (t.insurance + t.loan + t.otherExpenses) / nDays]))
+    // Fixed costs per truck per day, in labelled lines. Recurring costs (loans, insurance, plates, ELD, yard,
+    // trailer loan and lease) come from the window; maintenance and tolls arrive in lumps, so they are the
+    // trailing 90-day average per day instead. Trailers in the Ivan fleet are split across the Ivan trucks
+    // (owner-operator and Amazon equipment never are).
+    const exp = fleet.expensesByTruck(range)
+    const avgRange = { start: addDays(today, -(AVG_DAYS - 1)), end: today }
+    const avg = fleet.expensesByTruck(avgRange)
+    const ivanTruckIds = new Set(equipment.filter((e) => e.type === 'truck' && e.active !== false).map((e) => e.id))
+    const ivanCount = Math.max(1, fleet.members.filter((m) => ivanTruckIds.has(m.truckId) || !m.hasEquipment).length)
+    const ivanTrailers = equipment.filter((e) => e.type === 'trailer' && e.fleetGroup !== 'AMAZON' && e.active !== false)
+    // The insurance module already shares the trailers' premiums into each truck's insurance; everything else on a trailer is pooled here.
+    const trailerPerDay = ivanTrailers.reduce((n, t) => {
+      const w = exp[t.id], a = avg[t.id]
+      return n + (w ? w.financing + w.lease + w.permits + w.other : 0) / nDays + (a ? (a.maintenance + a.tolls) / AVG_DAYS : 0)
+    }, 0) / ivanCount
+    const insuranceByTruck = new Map(fleet.data.trucks.map((t) => [t.truckId, t.insurance]))
+    const partsFor = (truckId: string): { label: string; amount: number }[] => {
+      const w = exp[truckId], a = avg[truckId]
+      return [
+        { label: 'Truck loan', amount: (w?.financing ?? 0) / nDays },
+        { label: 'Insurance', amount: (insuranceByTruck.get(truckId) ?? 0) / nDays },
+        { label: 'Plates & permits', amount: (w?.permits ?? 0) / nDays },
+        { label: 'Lease, yard, ELD & other', amount: ((w?.lease ?? 0) + (w?.other ?? 0)) / nDays },
+        { label: 'Maintenance (90-day avg)', amount: (a?.maintenance ?? 0) / AVG_DAYS },
+        { label: 'Tolls (90-day avg)', amount: (a?.tolls ?? 0) / AVG_DAYS },
+        { label: 'Trailers (shared)', amount: trailerPerDay },
+      ]
+    }
     return calcTruckDays({
       range, today, trucks,
       driverTruck: Object.fromEntries(drivers.map((d) => [d.id, d.assignedTruckId ?? null])),
@@ -54,9 +84,10 @@ export function useTruckDayProfit(days: number): TruckDayProfitHook {
       fuel: fleet.fuelTxs.map((t) => ({ truckId: t.truckId, transactionDate: t.transactionDate, amount: t.amount, quantity: t.quantity, itemCategory: t.itemCategory, fuelType: t.fuelType })),
       clock: clock.map((c) => ({ driverId: c.driverId, workDate: c.workDate, kind: c.kind, minutes: c.minutes })),
       hourlyRate: (driverId, date) => { const s = byDriver.get(driverId); return s ? rateOn(s, date) : null },
-      fixedPerDay: (truckId) => fixedByTruck.get(truckId) ?? 0,
+      fixedPerDay: () => 0,
+      fixedParts: (truckId) => partsFor(truckId),
     })
-  }, [fleet.data, fleet.members, fleet.mileageRows, fleet.fuelTxs, clock, settings, drivers, loads, range, today])
+  }, [fleet.data, fleet.members, fleet.mileageRows, fleet.fuelTxs, fleet.expensesByTruck, equipment, clock, settings, drivers, loads, range, today])
 
   return { data, loading: fleet.loading || (!data && !error && !fleet.error), error: error ?? fleet.error, range }
 }
