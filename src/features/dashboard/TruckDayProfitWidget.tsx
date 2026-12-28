@@ -141,6 +141,7 @@ export function TruckDayProfitWidget() {
             <Line label={`Diesel${sel.gallons != null ? ` · ${sel.gallons.toFixed(1)} gal${sel.gallonsEstimated ? ' (est.)' : ''}` : ''}`} value={`−${money0(sel.fuel)}`} />
             <Line label={`Driver${sel.hours != null ? ` · ${sel.hours.toFixed(1)} h` : ''}`} value={`−${money0(sel.driverCost)}`} />
             <Line label="Fixed costs" value={`−${money0(sel.fixed)}`} />
+            {sel.fixedParts.map((p) => <div key={p.label} style={{ display: 'flex', justifyContent: 'space-between', paddingLeft: 12, fontSize: 11.5, color: 'var(--tms-muted)' }}><span>{p.label}</span><span style={{ fontVariantNumeric: 'tabular-nums' }}>{money0(p.amount)}</span></div>)}
             <div style={{ borderTop: '1px solid var(--tms-border)', margin: '4px 0' }} />
             <Line label="Profit" value={money0(sel.profit)} strong tone={color(sel.profit)} />
             <div style={{ color: 'var(--tms-muted)', marginTop: 6 }}>
@@ -153,7 +154,7 @@ export function TruckDayProfitWidget() {
         )}
 
         <div style={{ fontSize: 11, color: 'var(--tms-muted)', marginTop: 8 }}>
-          Each cell is that truck's profit for the day. Revenue is spread evenly over the days a load was out; when one driver picks a load up and another delivers it, each truck gets the days it ran (a same-day handoff splits 50/50), marked ⇄. Diesel = gallons × the fuel-card average ($/gal). Driver = clock hours × hourly rate (? = no hours or rate, so not counted). Fixed = the truck's insurance, loan and other costs ÷ days. Click a cell for its breakdown.
+          Each cell is that truck's profit for the day. Revenue is spread evenly over the days a load was out; when one driver picks a load up and another delivers it, each truck gets the days it ran (a same-day handoff splits 50/50), marked ⇄. Diesel = gallons × the fuel-card average ($/gal). Driver = clock hours × hourly rate (? = no hours or rate, so not counted). Fixed = per day: the truck loan, insurance, plates, ELD, yard and trailer loans/lease, plus the 90-day average for maintenance and tolls (so a single repair bill doesn't swing one day), plus the Ivan trailers' costs shared across the Ivan trucks. Owner operators and their equipment are excluded. Click a cell for its breakdown.
         </div>
       </div>
     </div>

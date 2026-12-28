@@ -91,4 +91,13 @@ describe('calcTruckDays', () => {
     const oo = calcTruckDays({ ...base, trucks: [two[0]], driverTruck: { d1: 't1', d2: 'oo-truck' }, loads: [load] })
     expect(oo.days[0].revenue).toBe(400) // the other half belongs to a truck outside this fleet
   })
+
+  it('builds the fixed cost from labelled lines, largest first', () => {
+    const r = calcTruckDays({
+      ...base, mileage: [{ truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 100 }],
+      fixedParts: () => [{ label: 'Insurance', amount: 20 }, { label: 'Truck loan', amount: 45 }, { label: 'Tolls', amount: 0 }],
+    })
+    expect(r.days[0].fixed).toBe(65)
+    expect(r.days[0].fixedParts.map((p) => p.label)).toEqual(['Truck loan', 'Insurance'])
+  })
 })

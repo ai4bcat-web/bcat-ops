@@ -13,6 +13,7 @@ import { useCurrentInsurance } from './useCurrentInsurance'
 import { isPosted } from '@/lib/invoiceStatus'
 import { withResolvedTruckIds } from '@/lib/fuelTruckResolve'
 import { calcFleetProfitability } from '@/lib/fleetProfitability'
+import { getFleetExpenses, type TruckExpenseSummary } from '@/lib/expenseAllocation'
 import type { DateRange, MemberTruck, FleetProfitabilityResult } from '@/lib/fleetProfitability'
 import type { ExpenseRecordInput, ExpenseTypeRecord } from '@/lib/expenseAllocation'
 import { useAppStore } from '@/store/useAppStore'
@@ -31,6 +32,8 @@ export interface FleetProfitabilityHookResult {
   computeForRange: (range: DateRange) => FleetProfitabilityResult
   /** Fuel transactions with truckId resolved from the card number where it was missing. */
   fuelTxs: FuelTransaction[]
+  /** Costs by equipment id over a range, by category (trucks and trailers). */
+  expensesByTruck: (range: DateRange) => Record<string, TruckExpenseSummary>
   /** Motive DAY mileage rows (miles + gallons burned per truck per day). */
   mileageRows: TruckMileage[]
 }
@@ -114,15 +117,11 @@ export function useFleetProfitability(range: DateRange, group: FleetGroup): Flee
     return loads.filter((l) => !l.deliveryAppt || l.deliveryAppt.slice(0, 10) <= today)
   }, [loads])
 
-  const computeForRange = useCallback((cfrRange: DateRange): FleetProfitabilityResult => {
-    if (members.length === 0) {
-      return { range: cfrRange, trucks: [], rollup: { revenue: 0, miles: 0, fuel: 0, insurance: 0, loan: 0, otherExpenses: 0, driverCost: 0, net: 0, revenuePerMile: null, fuelPerMile: null, categories: { insurance: 0, financing: 0, lease: 0, maintenance: 0, permits: 0, tolls: 0, other: 0 } }, revenueLeakage: { broker: 0, unattributed: 0, noTruck: 0 } }
-    }
-
-    // Fold MaintenanceInvoice rows (amount in CENTS, attributed to the equipment they
-    // were logged against) into the engine as DIRECT MAINTENANCE expense records, so
-    // repair spend counts toward fleet net. Invoices on non-member equipment (e.g.
-    // trailers not allocated to a truck) are dropped by the member filter.
+  // Fold MaintenanceInvoice rows (amount in CENTS, attributed to the equipment they
+  // were logged against) into the engine as DIRECT MAINTENANCE expense records, so
+  // repair spend counts toward fleet net. Invoices on non-member equipment (e.g.
+  // trailers not allocated to a truck) are dropped by the member filter.
+  const { expenseRecords, expenseTypes } = useMemo(() => {
     const expenseRecords: ExpenseRecordInput[] = [
       ...exp.records.map((r) => ({ expenseTypeId: r.expenseTypeId, allocationId: r.allocationId, amount: r.amount, periodMonth: r.periodMonth, transactionDate: r.transactionDate, directTruckId: r.directTruckId })),
       ...maintenanceInvoices
@@ -134,6 +133,21 @@ export function useFleetProfitability(range: DateRange, group: FleetGroup): Flee
       ...exp.expenseTypes.map((t) => ({ id: t.id, category: t.category })),
       { id: MAINT_INVOICE_TYPE_ID, category: 'MAINTENANCE' },
     ]
+    return { expenseRecords, expenseTypes }
+  }, [exp.records, exp.expenseTypes, maintenanceInvoices])
+
+  /** Every equipment id's costs over a range, by category: trucks AND trailers (the P&L only keeps member trucks). */
+  const expensesByTruck = useCallback((r: DateRange): Record<string, TruckExpenseSummary> => getFleetExpenses(r.start, r.end, {
+    fuelTxs: [], records: expenseRecords,
+    recurring: exp.recurring.map((x) => ({ expenseTypeId: x.expenseTypeId, allocationId: x.allocationId, monthlyAmount: x.monthlyAmount, startMonth: x.startMonth, endMonth: x.endMonth, active: x.active })),
+    allocations: exp.allocations.map((x) => ({ id: x.id, expenseTypeId: x.expenseTypeId, allocationMethod: x.allocationMethod, truckIds: x.truckIds ?? [] })),
+    expenseTypes,
+  }), [expenseRecords, expenseTypes, exp.recurring, exp.allocations])
+
+  const computeForRange = useCallback((cfrRange: DateRange): FleetProfitabilityResult => {
+    if (members.length === 0) {
+      return { range: cfrRange, trucks: [], rollup: { revenue: 0, miles: 0, fuel: 0, insurance: 0, loan: 0, otherExpenses: 0, driverCost: 0, net: 0, revenuePerMile: null, fuelPerMile: null, categories: { insurance: 0, financing: 0, lease: 0, maintenance: 0, permits: 0, tolls: 0, other: 0 } }, revenueLeakage: { broker: 0, unattributed: 0, noTruck: 0 } }
+    }
 
     return calcFleetProfitability(
       cfrRange,
@@ -156,9 +170,9 @@ export function useFleetProfitability(range: DateRange, group: FleetGroup): Flee
       // prorated to the range, replacing the legacy per-truck insurance in the P&L.
       insuranceRange(cfrRange),
     )
-  }, [members, deliveredLoads, fuelTxs, exp.records, exp.recurring, exp.allocations, exp.expenseTypes, mileage.rows, pay.payPeriods, drivers, maintenanceInvoices, group, insuranceRange])
+  }, [members, deliveredLoads, fuelTxs, expenseRecords, expenseTypes, exp.recurring, exp.allocations, mileage.rows, pay.payPeriods, drivers, maintenanceInvoices, group, insuranceRange])
 
   const data = useMemo<FleetProfitabilityResult | null>(() => computeForRange(range), [computeForRange, range])
 
-  return { data, members, loading, error, refresh, computeForRange, fuelTxs, mileageRows: mileage.rows }
+  return { data, members, loading, error, refresh, computeForRange, expensesByTruck, fuelTxs, mileageRows: mileage.rows }
 }
