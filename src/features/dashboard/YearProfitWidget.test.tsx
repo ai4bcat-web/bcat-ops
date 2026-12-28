@@ -35,6 +35,6 @@ describe('MonthTip', () => {
     expect(tip).toContain('Nov · $4,850')
     expect(tip).toContain('Local (Ivan + box truck)$5,000')
     expect(tip).toContain('Owner operators$100')
-    expect(tip).toContain('Amazon−$250')
+    expect(tip).toContain('Amazon-$250')
   })
 })
