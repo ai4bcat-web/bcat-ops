@@ -52,6 +52,7 @@ import { dispatchActions } from './functions/dispatch-actions/resource'
 import { dispatchTwilioWebhook } from './functions/dispatch-twilio-webhook/resource'
 import { dispatchSlackBridge } from './functions/dispatch-slack-bridge/resource'
 import { dispatchNudge } from './functions/dispatch-nudge/resource'
+import { tmsHealthMonitor } from './functions/tms-health-monitor/resource'
 import { brokerLoadAlert } from './functions/broker-load-alert/resource'
 import { rateconAssignedText } from './functions/ratecon-assigned-text/resource'
 import { amazonDisputeIntake } from './functions/amazon-dispute-intake/resource'
@@ -202,6 +203,7 @@ const backend = defineBackend({
   dispatchTwilioWebhook,
   dispatchSlackBridge,
   dispatchNudge,
+  tmsHealthMonitor,
 })
 
 // ── Staged schema deploy (amplify/data/stages.ts, Docs/tms-build/AW_STAGED_DEPLOY.md) ──
@@ -994,6 +996,7 @@ const dispatchWebhookFn = backend.dispatchTwilioWebhook.resources.lambda as Lamb
 const dispatchActionsFn = backend.dispatchActions.resources.lambda as LambdaFunction
 const dispatchSlackBridgeFn = backend.dispatchSlackBridge.resources.lambda as LambdaFunction
 const dispatchNudgeFn = backend.dispatchNudge.resources.lambda as LambdaFunction
+const healthMonitorFn = backend.tmsHealthMonitor.resources.lambda as LambdaFunction
 const dispatchParamPath = `/bcat/dispatch/${backend.auth.resources.userPool.userPoolId}`
 const dispatchParamArn = Stack.of(dispatchWebhookFn).formatArn({
   service: 'ssm',
@@ -1026,7 +1029,7 @@ function passDataTableSuffix(fn: LambdaFunction, tables: Readonly<Record<string,
   if (base) fn.addEnvironment('DATA_TABLE_SUFFIX', `${Fn.select(1, Fn.split('-', base.tableName))}-NONE`)
 }
 passDataTableSuffix(trackingActionsFn, TRACKING_ACTIONS_TABLES)
-for (const fn of [dispatchWebhookFn, dispatchActionsFn, dispatchSlackBridgeFn, dispatchNudgeFn, driverApiFn, trackingActionsFn]) {
+for (const fn of [dispatchWebhookFn, dispatchActionsFn, dispatchSlackBridgeFn, dispatchNudgeFn, healthMonitorFn, driverApiFn, trackingActionsFn]) {
   // trackingActionsFn takes its table names from DATA_TABLE_SUFFIX (passDataTableSuffix above).
   if (fn !== trackingActionsFn) {
     fn.addEnvironment('CONVERSATION_TABLE_NAME', dispatchConversationTable.tableName)
@@ -1113,6 +1116,25 @@ for (const fn of [dispatchWebhookFn, dispatchActionsFn, dispatchSlackBridgeFn, d
   dispatchNudgeFn.addToRolePolicy(new PolicyStatement({
     actions: ['dynamodb:Scan', 'dynamodb:UpdateItem'],
     resources: [nudgeLoadTable.tableArn],
+  }))
+}
+
+// TMS health monitor (amplify/functions/tms-health-monitor): reads Twilio, CloudWatch, Lambda and Amplify state
+// and posts to #tms-alerts; keeps its alert state in /bcat/health/state.
+{
+  healthMonitorFn.addEnvironment('DISPATCH_WEBHOOK_FUNCTION_NAME', dispatchWebhookFn.functionName)
+  healthMonitorFn.addToRolePolicy(new PolicyStatement({
+    actions: ['logs:FilterLogEvents'],
+    resources: [`arn:aws:logs:${Stack.of(healthMonitorFn).region}:${Stack.of(healthMonitorFn).account}:log-group:/aws/lambda/${dispatchWebhookFn.functionName}:*`],
+  }))
+  healthMonitorFn.addToRolePolicy(new PolicyStatement({ actions: ['cloudwatch:GetMetricData', 'lambda:ListFunctions'], resources: ['*'] }))
+  healthMonitorFn.addToRolePolicy(new PolicyStatement({
+    actions: ['amplify:ListJobs'],
+    resources: [`arn:aws:amplify:${Stack.of(healthMonitorFn).region}:${Stack.of(healthMonitorFn).account}:apps/*`],
+  }))
+  healthMonitorFn.addToRolePolicy(new PolicyStatement({
+    actions: ['ssm:GetParameter', 'ssm:PutParameter'],
+    resources: [`arn:aws:ssm:${Stack.of(healthMonitorFn).region}:${Stack.of(healthMonitorFn).account}:parameter/bcat/health/*`],
   }))
 }
 
