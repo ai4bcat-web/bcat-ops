@@ -83,7 +83,7 @@ export function YearProfitWidget() {
           <div style={{ fontSize: 12.5, color: 'var(--tms-muted)', padding: '0 8px 4px' }}>Combined profit by month · click a month for its breakdown</div>
           <ResponsiveContainer width="100%" height={190}>
             <AreaChart data={data} margin={{ top: 8, right: 14, bottom: 0, left: 0 }} style={{ cursor: 'pointer' }}
-              onClick={(e) => pick((e as { activePayload?: { payload?: { key?: string } }[] } | null)?.activePayload?.[0]?.payload?.key)}>
+              onClick={(e) => { const i = Number((e as { activeIndex?: number | string | null } | null)?.activeIndex); if (Number.isInteger(i)) pick(data[i]?.key) }}>
               <defs>
                 <linearGradient id="yearProfitFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="var(--tms-chart-5)" stopOpacity={0.35} />
@@ -96,7 +96,12 @@ export function YearProfitWidget() {
               <ReferenceLine y={0} stroke="var(--tms-chart-9)" />
               <Tooltip formatter={(value) => [money0(Number(value)), 'Combined profit']} labelFormatter={(l, p) => { const d = p?.[0]?.payload as { partial?: boolean } | undefined; return `${l}${d?.partial ? ' (to date)' : ''}` }}
                 contentStyle={{ background: 'var(--tms-card)', color: 'var(--tms-text)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 12, boxShadow: 'var(--tms-shadow-pop)' }} />
-              <Area type="monotone" dataKey="total" name="Combined profit" stroke="var(--tms-chart-5)" strokeWidth={2} fill="url(#yearProfitFill)" dot={{ r: 3, fill: 'var(--tms-card)', stroke: 'var(--tms-chart-5)', strokeWidth: 2 }} activeDot={{ r: 5 }} />
+              <Area type="monotone" dataKey="total" name="Combined profit" stroke="var(--tms-chart-5)" strokeWidth={2} fill="url(#yearProfitFill)" dot={(p: { cx?: number; cy?: number; index?: number; payload?: { key?: string } }) => (
+                <g key={p.index} onClick={(e) => { e.stopPropagation(); pick(p.payload?.key) }} style={{ cursor: 'pointer' }} data-testid={`year-profit-dot-${p.payload?.key}`}>
+                  <circle cx={p.cx} cy={p.cy} r={11} fill="transparent" />
+                  <circle cx={p.cx} cy={p.cy} r={p.payload?.key === thisMonth?.key ? 5 : 3} fill="var(--tms-card)" stroke="var(--tms-chart-5)" strokeWidth={2} />
+                </g>
+              )} activeDot={{ r: 5, onClick: (_: unknown, ev: unknown) => { const i = (ev as { index?: number } | null)?.index; if (typeof i === 'number') pick(data[i]?.key) }, style: { cursor: 'pointer' } }} />
               {!isCurrent && <ReferenceDot x={thisMonth.month} y={thisMonth.total} r={6} fill="var(--tms-chart-5)" stroke="var(--tms-card)" strokeWidth={2} />}
             </AreaChart>
           </ResponsiveContainer>
