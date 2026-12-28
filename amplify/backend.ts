@@ -3888,6 +3888,13 @@ new EventSourceMapping(Stack.of(brokerAlertFn), 'BrokerLoadStreamMapping', {
 {
   const automationFn = backend.trackingAutomation.resources.lambda as LambdaFunction
   automationFn.addEnvironment('TMS_TRACKING_ACTIONS_FUNCTION_NAME', backend.tmsTrackingActions.resources.lambda.functionName)
+  // The resource policy below carries a SourceArn condition, which a direct role-to-Lambda invoke never satisfies (SourceArn is only
+  // set for service principals), so on its own it denied every run (AccessDenied, 100% errors since before 11/28). Like the other
+  // callers of tmsTrackingActions, the role needs the identity-side grant too.
+  automationFn.addToRolePolicy(new PolicyStatement({
+    actions: ['lambda:InvokeFunction'],
+    resources: [backend.tmsTrackingActions.resources.lambda.functionArn],
+  }))
   backend.tmsTrackingActions.resources.lambda.addPermission('TrackingAutomationInvoke', {
     principal: automationFn.grantPrincipal,
     action: 'lambda:InvokeFunction',
