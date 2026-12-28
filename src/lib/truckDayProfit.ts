@@ -1,0 +1,244 @@
+/**
+ * Was a truck profitable on a given day? (Ryne 2026-12-28, own trucks only.)
+ *
+ *   profit = revenue (pro-rated across the days the load was out)
+ *          − diesel   (gallons burned × the fuel-card average $/gal)
+ *          − driver   (hours worked × the driver's hourly rate)
+ *          − fixed    (the truck's non-fuel monthly costs ÷ days in the month)
+ *
+ * Pure: the hook hands in rows already fetched. Money is DOLLARS on the way out (Load.rate is cents).
+ *
+ *  • Revenue: a load that picks up Monday and delivers Tuesday earns half on each day. The split is even
+ *    across the calendar days from pickup to delivery (Chicago), capped at MAX_SPAN_DAYS so a load with a
+ *    stale pickup date does not smear across weeks (it falls back to its delivery day).
+ *  • Diesel: the day's Motive gallons when known, else miles ÷ the truck's own recent MPG (fleet MPG when
+ *    the truck has none). Price is the fuel-card average over the trailing window: Σ amount ÷ Σ gallons.
+ *  • Hours: TimeClockEntry WORK minutes of the truck's driver that day. A day with miles but no hours is
+ *    flagged `noHours` and carries no driver cost rather than a made-up one.
+ */
+
+export const MAX_SPAN_DAYS = 4
+export const PRICE_WINDOW_DAYS = 30
+export const MPG_WINDOW_DAYS = 28
+
+export interface TdTruck { truckId: string; unitNumber: string; driverId?: string | null; driverName?: string | null }
+export interface TdLoad {
+  id: string
+  /** CENTS */
+  rate?: number | null
+  pickupAppt?: string | null
+  deliveryAppt?: string | null
+  truckId?: string | null
+  deliveryDriverId?: string | null
+  pickupDriverId?: string | null
+}
+export interface TdMileage { truckId: string; periodStart: string; periodType: string; miles: number; gallons?: number | null }
+export interface TdFuelTx { truckId?: string | null; transactionDate: string; amount: number; quantity?: number | null; itemCategory?: string | null; fuelType?: string | null }
+export interface TdClock { driverId: string; workDate: string; kind?: string | null; minutes?: number | null; truckId?: string | null }
+
+export interface TruckDayInput {
+  /** YYYY-MM-DD inclusive */
+  range: { start: string; end: string }
+  today: string
+  trucks: readonly TdTruck[]
+  /** Driver id → truck id (Driver.assignedTruckId), for loads that carry no truck. */
+  driverTruck: Readonly<Record<string, string | null | undefined>>
+  loads: readonly TdLoad[]
+  mileage: readonly TdMileage[]
+  fuel: readonly TdFuelTx[]
+  clock: readonly TdClock[]
+  /** The driver's hourly rate on a day, or null when none is on file. */
+  hourlyRate: (driverId: string, date: string) => number | null
+  /** The truck's non-fuel cost for one day, dollars. */
+  fixedPerDay: (truckId: string, date: string) => number
+}
+
+export type DayVerdict = 'PROFIT' | 'LOSS' | 'IDLE'
+
+export interface TruckDay {
+  truckId: string
+  unitNumber: string
+  driverName: string | null
+  date: string
+  revenue: number
+  miles: number
+  gallons: number | null
+  gallonsEstimated: boolean
+  fuel: number
+  hours: number | null
+  driverCost: number
+  fixed: number
+  profit: number
+  revenuePerHour: number | null
+  /** Hours the truck would need to earn its costs: (fuel + fixed) ÷ revenue-per-hour needed is not used; this is break-even revenue per hour. */
+  breakEvenPerHour: number | null
+  noHours: boolean
+  noRate: boolean
+  verdict: DayVerdict
+}
+
+export interface TruckDaySummary {
+  truckId: string
+  unitNumber: string
+  driverName: string | null
+  days: number
+  profitableDays: number
+  revenue: number
+  fuel: number
+  driverCost: number
+  fixed: number
+  profit: number
+  miles: number
+  hours: number
+}
+
+export interface TruckDayResult {
+  days: TruckDay[]
+  byTruck: TruckDaySummary[]
+  dieselPerGallon: number | null
+  fleetMpg: number | null
+}
+
+const MS = 86_400_000
+const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`)
+const addDays = (d: string, n: number) => new Date(dayMs(d) + n * MS).toISOString().slice(0, 10)
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** Chicago calendar day of an ISO instant or a plain date. */
+export function chicagoDay(value: string | null | undefined): string | null {
+  if (!value) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
+  const t = Date.parse(value)
+  if (!Number.isFinite(t)) return null
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t))
+}
+
+/** The days a load's revenue is spread over: pickup day through delivery day, or just the delivery day. */
+export function loadDays(load: Pick<TdLoad, 'pickupAppt' | 'deliveryAppt'>): string[] {
+  const del = chicagoDay(load.deliveryAppt)
+  if (!del) return []
+  const pu = chicagoDay(load.pickupAppt)
+  if (!pu || pu >= del) return [del]
+  const n = Math.round((dayMs(del) - dayMs(pu)) / MS) + 1
+  if (n > MAX_SPAN_DAYS) return [del]
+  return Array.from({ length: n }, (_, i) => addDays(pu, i))
+}
+
+/** Fuel-card average $/gal over the window ending on `today`: Σ amount ÷ Σ gallons of fuel rows. */
+export function dieselPrice(fuel: readonly TdFuelTx[], today: string): number | null {
+  const from = addDays(today, -PRICE_WINDOW_DAYS)
+  let amount = 0, gallons = 0
+  for (const t of fuel) {
+    if (t.transactionDate < from || t.transactionDate > today) continue
+    if (t.itemCategory && t.itemCategory !== 'FUEL') continue
+    if (/^(DEFD|SCLE|CASH)/i.test(t.fuelType ?? '')) continue // DEF, scale and cash are not diesel
+    const q = t.quantity ?? 0
+    if (!(q > 0) || !(t.amount > 0)) continue
+    amount += t.amount
+    gallons += q
+  }
+  return gallons > 0 ? amount / gallons : null
+}
+
+function mpgByTruck(mileage: readonly TdMileage[], today: string): { byTruck: Map<string, number>; fleet: number | null } {
+  const from = addDays(today, -MPG_WINDOW_DAYS)
+  const acc = new Map<string, { miles: number; gal: number }>()
+  let fm = 0, fg = 0
+  for (const m of mileage) {
+    if (m.periodType !== 'DAY' || m.periodStart < from || m.periodStart > today) continue
+    if (!(m.miles > 0) || !((m.gallons ?? 0) > 0)) continue
+    const a = acc.get(m.truckId) ?? { miles: 0, gal: 0 }
+    a.miles += m.miles; a.gal += m.gallons as number
+    acc.set(m.truckId, a)
+    fm += m.miles; fg += m.gallons as number
+  }
+  const byTruck = new Map<string, number>()
+  for (const [id, a] of acc) if (a.gal > 0 && a.miles / a.gal > 2 && a.miles / a.gal < 15) byTruck.set(id, a.miles / a.gal)
+  return { byTruck, fleet: fg > 0 ? fm / fg : null }
+}
+
+export function calcTruckDays(input: TruckDayInput): TruckDayResult {
+  const { range, today, trucks } = input
+  const diesel = dieselPrice(input.fuel, today)
+  const mpg = mpgByTruck(input.mileage, today)
+  const truckIds = new Set(trucks.map((t) => t.truckId))
+
+  // Revenue per truck per day (dollars).
+  const revenue = new Map<string, number>()
+  for (const l of input.loads) {
+    if (!(l.rate && l.rate > 0)) continue
+    const truckId = l.truckId ?? input.driverTruck[l.deliveryDriverId ?? ''] ?? input.driverTruck[l.pickupDriverId ?? ''] ?? null
+    if (!truckId || !truckIds.has(truckId)) continue
+    const span = loadDays(l)
+    if (span.length === 0) continue
+    const share = l.rate / 100 / span.length
+    for (const d of span) {
+      if (d > today) continue // not delivered yet
+      const key = `${truckId}|${d}`
+      revenue.set(key, (revenue.get(key) ?? 0) + share)
+    }
+  }
+
+  const miles = new Map<string, { miles: number; gallons: number | null }>()
+  for (const m of input.mileage) {
+    if (m.periodType !== 'DAY') continue
+    miles.set(`${m.truckId}|${m.periodStart}`, { miles: m.miles, gallons: (m.gallons ?? 0) > 0 ? (m.gallons as number) : null })
+  }
+
+  const minutes = new Map<string, number>() // driverId|date
+  for (const c of input.clock) {
+    if ((c.kind ?? 'WORK') !== 'WORK' || !(c.minutes && c.minutes > 0)) continue
+    const key = `${c.driverId}|${c.workDate}`
+    minutes.set(key, (minutes.get(key) ?? 0) + c.minutes)
+  }
+
+  const days: TruckDay[] = []
+  for (let d = range.start; d <= range.end && d <= today; d = addDays(d, 1)) {
+    for (const t of trucks) {
+      const rev = revenue.get(`${t.truckId}|${d}`) ?? 0
+      const mi = miles.get(`${t.truckId}|${d}`)
+      const milesToday = mi?.miles ?? 0
+      const mins = t.driverId ? minutes.get(`${t.driverId}|${d}`) : undefined
+      if (rev === 0 && milesToday < 1 && !mins) continue // parked all day: nothing to judge
+
+      let gallons: number | null = null
+      let estimated = false
+      if (mi?.gallons != null) gallons = mi.gallons
+      else if (milesToday > 0) {
+        const m = mpg.byTruck.get(t.truckId) ?? mpg.fleet
+        if (m) { gallons = milesToday / m; estimated = true }
+      }
+      const fuel = gallons != null && diesel != null ? gallons * diesel : 0
+
+      const hours = mins ? mins / 60 : null
+      const rate = t.driverId && hours != null ? input.hourlyRate(t.driverId, d) : null
+      const driverCost = hours != null && rate != null ? hours * rate : 0
+      const fixed = input.fixedPerDay(t.truckId, d)
+      const profit = rev - fuel - driverCost - fixed
+      const worked = rev > 0 || milesToday >= 1 || hours != null
+      days.push({
+        truckId: t.truckId, unitNumber: t.unitNumber, driverName: t.driverName ?? null, date: d,
+        revenue: r2(rev), miles: Math.round(milesToday), gallons: gallons != null ? r2(gallons) : null, gallonsEstimated: estimated,
+        fuel: r2(fuel), hours: hours != null ? r2(hours) : null, driverCost: r2(driverCost), fixed: r2(fixed), profit: r2(profit),
+        revenuePerHour: hours != null && hours > 0 ? r2(rev / hours) : null,
+        breakEvenPerHour: hours != null && hours > 0 ? r2((fuel + driverCost + fixed) / hours) : null,
+        noHours: milesToday >= 1 && hours == null,
+        noRate: hours != null && rate == null,
+        verdict: !worked ? 'IDLE' : profit > 0 ? 'PROFIT' : 'LOSS',
+      })
+    }
+  }
+
+  const sum = new Map<string, TruckDaySummary>()
+  for (const x of days) {
+    const s = sum.get(x.truckId) ?? { truckId: x.truckId, unitNumber: x.unitNumber, driverName: x.driverName, days: 0, profitableDays: 0, revenue: 0, fuel: 0, driverCost: 0, fixed: 0, profit: 0, miles: 0, hours: 0 }
+    s.days += 1
+    if (x.verdict === 'PROFIT') s.profitableDays += 1
+    s.revenue += x.revenue; s.fuel += x.fuel; s.driverCost += x.driverCost; s.fixed += x.fixed; s.profit += x.profit
+    s.miles += x.miles; s.hours += x.hours ?? 0
+    sum.set(x.truckId, s)
+  }
+  const byTruck = [...sum.values()].map((s) => ({ ...s, revenue: r2(s.revenue), fuel: r2(s.fuel), driverCost: r2(s.driverCost), fixed: r2(s.fixed), profit: r2(s.profit), hours: r2(s.hours) }))
+    .sort((a, b) => a.profit - b.profit)
+  return { days, byTruck, dieselPerGallon: diesel, fleetMpg: mpg.fleet }
+}
