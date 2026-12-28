@@ -31,6 +31,12 @@ describe('MobileLoadAgenda', () => {
     expect(refs[0].textContent).toContain('PU-77421')
   })
 
+  it('shows the TMS number and every pickup number on a load that has several', () => {
+    render(<MobileLoadAgenda loads={[{ ...loads[0], tmsId: 'SHI000001746', pickupNumber: 'SO-1767344, SO-1767346' } as Load, loads[1]]} drivers={[]} days={[day(16), day(18)]} />)
+    expect(screen.getByTestId('calendar-list-tms-ref').textContent).toContain('SHI000001746')
+    expect(screen.getByTestId('calendar-list-pu-ref').textContent).toMatch(/SO-1767344.*SO-1767346/)
+  })
+
   it('skips empty days for a month', () => {
     render(<MobileLoadAgenda loads={loads} drivers={[]} days={[day(16), day(17), day(18)]} skipEmptyDays />)
     expect(screen.getAllByTestId('calendar-list-day')).toHaveLength(2)

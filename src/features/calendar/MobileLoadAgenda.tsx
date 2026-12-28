@@ -136,6 +136,8 @@ function AgendaRow({ entry, order, nameOf, edit }: { entry: DriverEntry; order?:
   const pu = role === 'delivery' ? (handoffFrom ? `from ${nameOf(handoffFrom)}` : 'Yard') : apptTimeLabel(l.pickupAppt, l.pickupApptType, l.pickupApptEnd)
   const de = role === 'pickup' ? (handoffTo ? `to ${nameOf(handoffTo)}` : 'Yard') : apptTimeLabel(l.deliveryAppt, l.deliveryApptType, l.deliveryApptEnd)
   const status = loadStatusText(l)
+  // A shipment can carry several pickup numbers in one field (comma separated); show each.
+  const pickupRefs = (l.pickupNumber ?? '').split(/[,;\n]/).map((x) => x.trim()).filter((x) => x && x !== l.aljexId)
   const card = (
     <button
       type="button"
@@ -159,9 +161,14 @@ function AgendaRow({ entry, order, nameOf, edit }: { entry: DriverEntry; order?:
           {l.originCity || l.originName || '—'} → {l.destinationCity || l.destinationName || '—'}
           {l.customer && <span style={{ color: 'var(--tms-muted)' }}> · {l.customer}</span>}
         </span>
-        {l.pickupNumber && (
-          <span data-testid="calendar-list-pu-ref" style={{ fontSize: 11.5, color: 'var(--tms-text-2)', fontVariantNumeric: 'tabular-nums' }}>
-            <span style={{ fontWeight: 600, color: 'var(--tms-badge-blue)' }}>PU#</span> {l.pickupNumber}
+        {(l.tmsId || pickupRefs.length > 0) && (
+          <span data-testid="calendar-list-refs" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 10, fontSize: 11.5, color: 'var(--tms-text-2)', fontVariantNumeric: 'tabular-nums' }}>
+            {l.tmsId && l.tmsId !== l.aljexId && (
+              <span data-testid="calendar-list-tms-ref"><span style={{ fontWeight: 600, color: 'var(--tms-badge-purple)' }}>TMS</span> {l.tmsId}</span>
+            )}
+            {pickupRefs.length > 0 && (
+              <span data-testid="calendar-list-pu-ref"><span style={{ fontWeight: 600, color: 'var(--tms-badge-blue)' }}>PU#</span> {pickupRefs.join(' · ')}</span>
+            )}
           </span>
         )}
       </span>
