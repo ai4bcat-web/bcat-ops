@@ -110,8 +110,22 @@ describe('calcTruckDays', () => {
     expect(retired.days).toHaveLength(0)
   })
 
-  it('still shows a weekend day when the truck worked it', () => {
-    const r = calcTruckDays({ ...base, range: { start: '2026-12-26', end: '2026-12-27' }, mileage: [{ truckId: 't1', periodStart: '2026-12-27', periodType: 'DAY', miles: 120 }] })
-    expect(r.days.map((d) => d.date)).toEqual(['2026-12-27'])
+  it('counts weekend work on the Monday after, and spreads a Friday-to-Monday load over its weekdays only', () => {
+    // 2026-12-25 Fri, 12-26 Sat, 12-27 Sun, 12-28 Mon
+    const r = calcTruckDays({
+      ...base, range: { start: '2026-12-25', end: '2026-12-28' }, today: '2026-12-29',
+      loads: [{ id: 'a', rate: 100_000, pickupAppt: '2026-12-25T15:00:00Z', deliveryAppt: '2026-12-28T15:00:00Z', truckId: 't1' }],
+      mileage: [{ truckId: 't1', periodStart: '2026-12-27', periodType: 'DAY', miles: 120, gallons: 24 }, { truckId: 't1', periodStart: '2026-12-28', periodType: 'DAY', miles: 80, gallons: 16 }],
+      fuel: [{ transactionDate: '2026-12-20', amount: 400, quantity: 100, itemCategory: 'FUEL', fuelType: 'ULSD' }],
+    })
+    expect(r.days.map((d) => d.date)).toEqual(['2026-12-25', '2026-12-28'])
+    expect(r.days.map((d) => d.revenue)).toEqual([500, 500]) // not 250 each across four calendar days
+    expect(r.days[1].miles).toBe(200) // Sunday's 120 + Monday's 80
+    expect(r.days[1].gallons).toBe(40)
+  })
+
+  it('puts a load delivered on a weekend on the Monday after', () => {
+    const r = calcTruckDays({ ...base, range: { start: '2026-12-25', end: '2026-12-28' }, today: '2026-12-29', loads: [{ id: 'a', rate: 60_000, pickupAppt: '2026-12-26', deliveryAppt: '2026-12-26', truckId: 't1' }] })
+    expect(r.days.find((d) => d.date === '2026-12-28')!.revenue).toBe(600)
   })
 })
