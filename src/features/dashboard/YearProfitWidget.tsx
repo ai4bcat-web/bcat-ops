@@ -22,6 +22,27 @@ const COLORS = { ivan: 'var(--tms-chart-5)', oo: 'var(--tms-chart-6)', amazon: '
 /** Expense data starts here; earlier months have revenue but no costs and read as losses. */
 const PROFIT_START = '2026-06'
 
+type MonthRow = { month: string; key: string; ivan: number; oo: number; amazon: number; total: number; partial: boolean }
+
+/** Hover card for a month: the combined profit and what each source contributed. */
+export function MonthTip({ active, payload }: { active?: boolean; payload?: { payload?: MonthRow }[] }) {
+  const d = active ? payload?.[0]?.payload : undefined
+  if (!d) return null
+  const rows = [['Local (Ivan + box truck)', d.ivan, COLORS.ivan], ['Owner operators', d.oo, COLORS.oo], ['Amazon', d.amazon, COLORS.amazon]] as const
+  return (
+    <div data-testid="year-profit-tip" style={{ background: 'var(--tms-card)', color: 'var(--tms-text)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 12, boxShadow: 'var(--tms-shadow-pop)', padding: '8px 10px', minWidth: 200 }}>
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>{d.month}{d.partial ? ' (to date)' : ''} · {money0(d.total)}</div>
+      {rows.map(([label, v, c]) => (
+        <div key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: 14 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--tms-muted)' }}><span style={{ width: 8, height: 8, borderRadius: 2, background: c, display: 'inline-block' }} />{label}</span>
+          <span style={{ fontWeight: 600, color: netColor(v), fontVariantNumeric: 'tabular-nums' }}>{money0(v)}</span>
+        </div>
+      ))}
+      <div style={{ marginTop: 4, color: 'var(--tms-muted)', fontSize: 11 }}>Click the dot to pin this month on the left</div>
+    </div>
+  )
+}
+
 export function YearProfitWidget() {
   const isMobile = useIsMobile()
   const now = new Date()
@@ -94,8 +115,7 @@ export function YearProfitWidget() {
               <XAxis dataKey="month" tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} />
               <YAxis tickFormatter={(v) => moneyK(Number(v))} tick={{ fill: 'var(--tms-chart-axis)', fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
               <ReferenceLine y={0} stroke="var(--tms-chart-9)" />
-              <Tooltip formatter={(value) => [money0(Number(value)), 'Combined profit']} labelFormatter={(l, p) => { const d = p?.[0]?.payload as { partial?: boolean } | undefined; return `${l}${d?.partial ? ' (to date)' : ''}` }}
-                contentStyle={{ background: 'var(--tms-card)', color: 'var(--tms-text)', border: '1px solid var(--tms-border)', borderRadius: 8, fontSize: 12, boxShadow: 'var(--tms-shadow-pop)' }} />
+              <Tooltip content={<MonthTip />} cursor={{ stroke: 'var(--tms-border)' }} />
               <Area type="monotone" dataKey="total" name="Combined profit" stroke="var(--tms-chart-5)" strokeWidth={2} fill="url(#yearProfitFill)" dot={(p: { cx?: number; cy?: number; index?: number; payload?: { key?: string } }) => (
                 <g key={p.index} onClick={(e) => { e.stopPropagation(); pick(p.payload?.key) }} style={{ cursor: 'pointer' }} data-testid={`year-profit-dot-${p.payload?.key}`}>
                   <circle cx={p.cx} cy={p.cy} r={11} fill="transparent" />
