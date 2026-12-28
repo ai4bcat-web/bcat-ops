@@ -24,6 +24,8 @@ export const MPG_WINDOW_DAYS = 28
 export interface TdTruck { truckId: string; unitNumber: string; driverId?: string | null; driverName?: string | null }
 export interface TdLoad {
   id: string
+  /** What people call the load (PRO number), for the handoff note. */
+  ref?: string | null
   /** CENTS */
   rate?: number | null
   pickupAppt?: string | null
@@ -44,6 +46,8 @@ export interface TruckDayInput {
   /** Driver id → truck id (Driver.assignedTruckId), for loads that carry no truck. */
   driverTruck: Readonly<Record<string, string | null | undefined>>
   loads: readonly TdLoad[]
+  /** Driver id → name, for the handoff note. */
+  driverNames?: Readonly<Record<string, string>>
   mileage: readonly TdMileage[]
   fuel: readonly TdFuelTx[]
   clock: readonly TdClock[]
@@ -51,6 +55,18 @@ export interface TruckDayInput {
   hourlyRate: (driverId: string, date: string) => number | null
   /** The truck's non-fuel cost for one day, dollars. */
   fixedPerDay: (truckId: string, date: string) => number
+}
+
+/** A load two trucks shared: one picked it up, the other delivered it. */
+export interface Handoff {
+  loadId: string
+  ref: string | null
+  /** Which end of the load this truck ran that day. */
+  role: 'PICKUP' | 'DELIVERY'
+  pickupBy: string | null
+  deliveredBy: string | null
+  /** Dollars of this day's revenue that came from the shared load. */
+  amount: number
 }
 
 export type DayVerdict = 'PROFIT' | 'LOSS' | 'IDLE'
@@ -72,6 +88,8 @@ export interface TruckDay {
   revenuePerHour: number | null
   /** Hours the truck would need to earn its costs: (fuel + fixed) ÷ revenue-per-hour needed is not used; this is break-even revenue per hour. */
   breakEvenPerHour: number | null
+  /** Loads this truck shared with another truck on this day (revenue already split between them). */
+  handoffs: Handoff[]
   noHours: boolean
   noRate: boolean
   verdict: DayVerdict
@@ -163,20 +181,42 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
   const mpg = mpgByTruck(input.mileage, today)
   const truckIds = new Set(trucks.map((t) => t.truckId))
 
-  // Revenue per truck per day (dollars).
+  // Revenue per truck per day (dollars). When one driver picks a load up and another delivers it, each truck
+  // gets the days it ran: pickup day(s) to the pickup driver's truck, the delivery day to the delivery
+  // driver's truck, and a same-day handoff is split in half. Only trucks in this fleet are credited.
   const revenue = new Map<string, number>()
+  const handoffs = new Map<string, Handoff[]>()
+  const nameOf = (id: string | null | undefined) => (id ? input.driverNames?.[id] ?? null : null)
+  const credit = (truckId: string | null, day: string, amount: number, h?: Handoff) => {
+    if (!truckId || !truckIds.has(truckId) || day > today) return
+    const key = `${truckId}|${day}`
+    revenue.set(key, (revenue.get(key) ?? 0) + amount)
+    if (h) handoffs.set(key, [...(handoffs.get(key) ?? []), { ...h, amount: r2(amount) }])
+  }
   for (const l of input.loads) {
     if (!(l.rate && l.rate > 0)) continue
-    const truckId = l.truckId ?? input.driverTruck[l.deliveryDriverId ?? ''] ?? input.driverTruck[l.pickupDriverId ?? ''] ?? null
-    if (!truckId || !truckIds.has(truckId)) continue
     const span = loadDays(l)
     if (span.length === 0) continue
+    const deliveryTruck = l.truckId ?? input.driverTruck[l.deliveryDriverId ?? ''] ?? null
+    const pickupTruck = input.driverTruck[l.pickupDriverId ?? ''] ?? null
+    const shared = !!l.pickupDriverId && !!l.deliveryDriverId && l.pickupDriverId !== l.deliveryDriverId
+      && !!pickupTruck && !!deliveryTruck && pickupTruck !== deliveryTruck
     const share = l.rate / 100 / span.length
-    for (const d of span) {
-      if (d > today) continue // not delivered yet
-      const key = `${truckId}|${d}`
-      revenue.set(key, (revenue.get(key) ?? 0) + share)
+    if (!shared) {
+      const truckId = deliveryTruck ?? pickupTruck
+      for (const d of span) credit(truckId, d, share)
+      continue
     }
+    const note = { loadId: l.id, ref: l.ref ?? null, pickupBy: nameOf(l.pickupDriverId), deliveredBy: nameOf(l.deliveryDriverId) }
+    if (span.length === 1) {
+      credit(pickupTruck, span[0], share / 2, { ...note, role: 'PICKUP', amount: 0 })
+      credit(deliveryTruck, span[0], share / 2, { ...note, role: 'DELIVERY', amount: 0 })
+      continue
+    }
+    const last = span.length - 1
+    span.forEach((d, i) => (i < last
+      ? credit(pickupTruck, d, share, { ...note, role: 'PICKUP', amount: 0 })
+      : credit(deliveryTruck, d, share, { ...note, role: 'DELIVERY', amount: 0 })))
   }
 
   const miles = new Map<string, { miles: number; gallons: number | null }>()
@@ -222,6 +262,7 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
         fuel: r2(fuel), hours: hours != null ? r2(hours) : null, driverCost: r2(driverCost), fixed: r2(fixed), profit: r2(profit),
         revenuePerHour: hours != null && hours > 0 ? r2(rev / hours) : null,
         breakEvenPerHour: hours != null && hours > 0 ? r2((fuel + driverCost + fixed) / hours) : null,
+        handoffs: handoffs.get(`${t.truckId}|${d}`) ?? [],
         noHours: milesToday >= 1 && hours == null,
         noRate: hours != null && rate == null,
         verdict: !worked ? 'IDLE' : profit > 0 ? 'PROFIT' : 'LOSS',
