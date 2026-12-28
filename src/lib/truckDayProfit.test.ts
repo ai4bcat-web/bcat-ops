@@ -67,4 +67,28 @@ describe('calcTruckDays', () => {
     const r = calcTruckDays({ ...base, driverTruck: { d1: 't1' }, loads: [{ id: 'a', rate: 60_000, deliveryAppt: '2026-12-22', deliveryDriverId: 'd1' }] })
     expect(r.days[0].revenue).toBe(600)
   })
+
+  it('gives each truck the days it ran when one driver picks a load up and another delivers it', () => {
+    const two = [{ truckId: 't1', unitNumber: '27', driverId: 'd1', driverName: 'Sam' }, { truckId: 't2', unitNumber: '12', driverId: 'd2', driverName: 'Lee' }]
+    const load = { id: 'a', ref: '20416', rate: 100_000, pickupAppt: '2026-12-22T15:00:00Z', deliveryAppt: '2026-12-23T15:00:00Z', pickupDriverId: 'd1', deliveryDriverId: 'd2' }
+    const r = calcTruckDays({ ...base, trucks: two, driverTruck: { d1: 't1', d2: 't2' }, driverNames: { d1: 'Sam', d2: 'Lee' }, loads: [load], mileage: [
+      { truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 100 }, { truckId: 't2', periodStart: '2026-12-23', periodType: 'DAY', miles: 100 }] })
+    const t1 = r.days.find((d) => d.truckId === 't1' && d.date === '2026-12-22')!
+    const t2 = r.days.find((d) => d.truckId === 't2' && d.date === '2026-12-23')!
+    expect(t1.revenue).toBe(500)
+    expect(t1.handoffs[0]).toMatchObject({ ref: '20416', role: 'PICKUP', pickupBy: 'Sam', deliveredBy: 'Lee', amount: 500 })
+    expect(t2.revenue).toBe(500)
+    expect(t2.handoffs[0].role).toBe('DELIVERY')
+    expect(r.days.reduce((n, d) => n + d.revenue, 0)).toBe(1000)
+  })
+
+  it('splits a same-day handoff in half, and credits only our truck when the other driver is not in the fleet', () => {
+    const two = [{ truckId: 't1', unitNumber: '27', driverId: 'd1' }, { truckId: 't2', unitNumber: '12', driverId: 'd2' }]
+    const load = { id: 'a', rate: 80_000, pickupAppt: '2026-12-22T14:00:00Z', deliveryAppt: '2026-12-22T20:00:00Z', pickupDriverId: 'd1', deliveryDriverId: 'd2' }
+    const same = calcTruckDays({ ...base, trucks: two, driverTruck: { d1: 't1', d2: 't2' }, loads: [load], mileage: [
+      { truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 50 }, { truckId: 't2', periodStart: '2026-12-22', periodType: 'DAY', miles: 50 }] })
+    expect(same.days.map((d) => d.revenue)).toEqual([400, 400])
+    const oo = calcTruckDays({ ...base, trucks: [two[0]], driverTruck: { d1: 't1', d2: 'oo-truck' }, loads: [load] })
+    expect(oo.days[0].revenue).toBe(400) // the other half belongs to a truck outside this fleet
+  })
 })

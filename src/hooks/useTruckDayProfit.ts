@@ -48,7 +48,8 @@ export function useTruckDayProfit(days: number): TruckDayProfitHook {
     return calcTruckDays({
       range, today, trucks,
       driverTruck: Object.fromEntries(drivers.map((d) => [d.id, d.assignedTruckId ?? null])),
-      loads: loads.map((l) => ({ id: l.id, rate: l.rate, pickupAppt: l.pickupAppt, deliveryAppt: l.deliveryAppt, truckId: l.truckId, deliveryDriverId: l.deliveryDriverId, pickupDriverId: l.pickupDriverId })),
+      driverNames: Object.fromEntries(drivers.map((d) => [d.id, d.name])),
+      loads: loads.map((l) => ({ id: l.id, ref: l.aljexId, rate: l.rate, pickupAppt: l.pickupAppt, deliveryAppt: l.deliveryAppt, truckId: l.truckId, deliveryDriverId: l.deliveryDriverId, pickupDriverId: l.pickupDriverId })),
       mileage: fleet.mileageRows.map((m) => ({ truckId: m.truckId, periodStart: m.periodStart, periodType: m.periodType, miles: m.miles, gallons: m.gallons })),
       fuel: fleet.fuelTxs.map((t) => ({ truckId: t.truckId, transactionDate: t.transactionDate, amount: t.amount, quantity: t.quantity, itemCategory: t.itemCategory, fuelType: t.fuelType })),
       clock: clock.map((c) => ({ driverId: c.driverId, workDate: c.workDate, kind: c.kind, minutes: c.minutes })),
