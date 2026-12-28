@@ -154,7 +154,7 @@ export function TruckDayProfitWidget() {
         )}
 
         <div style={{ fontSize: 11, color: 'var(--tms-muted)', marginTop: 8 }}>
-          Each cell is that truck's profit for the day. Revenue is spread evenly over the days a load was out; when one driver picks a load up and another delivers it, each truck gets the days it ran (a same-day handoff splits 50/50), marked ⇄. Diesel = gallons × the fuel-card average ($/gal). Driver = clock hours × hourly rate (? = no hours or rate, so not counted). Fixed = per day: the truck loan, insurance, plates, ELD, yard and trailer loans/lease, plus the 90-day average for maintenance and tolls (so a single repair bill doesn't swing one day), plus the Ivan trailers' costs shared across the Ivan trucks. Owner operators and their equipment are excluded. Click a cell for its breakdown.
+          Each cell is that truck's profit for the day. Revenue is spread evenly over the days a load was out; when one driver picks a load up and another delivers it, each truck gets the days it ran (a same-day handoff splits 50/50), marked ⇄. Diesel = gallons × the fuel-card average ($/gal). Driver = clock hours × hourly rate (? = no hours or rate, so not counted). Fixed = per weekday (Mon-Fri; a truck that sits idle on a weekday still shows its costs as a loss, and a weekend only shows if the truck worked): the truck loan, insurance, plates, ELD, yard and trailer loans/lease, plus the 90-day average for maintenance and tolls (so a single repair bill doesn't swing one day), plus the Ivan trailers' costs shared across the Ivan trucks. Owner operators and their equipment are excluded. Click a cell for its breakdown.
         </div>
       </div>
     </div>

@@ -51,9 +51,8 @@ describe('calcTruckDays', () => {
     expect(d23.verdict).toBe('PROFIT')
   })
 
-  it('flags a driving day with no clock hours and skips a parked day', () => {
+  it('flags a driving day with no clock hours', () => {
     const r = calcTruckDays({ ...base, mileage: [{ truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 150 }] })
-    expect(r.days).toHaveLength(1)
     expect(r.days[0].noHours).toBe(true)
     expect(r.days[0].driverCost).toBe(0)
   })
@@ -87,9 +86,9 @@ describe('calcTruckDays', () => {
     const load = { id: 'a', rate: 80_000, pickupAppt: '2026-12-22T14:00:00Z', deliveryAppt: '2026-12-22T20:00:00Z', pickupDriverId: 'd1', deliveryDriverId: 'd2' }
     const same = calcTruckDays({ ...base, trucks: two, driverTruck: { d1: 't1', d2: 't2' }, loads: [load], mileage: [
       { truckId: 't1', periodStart: '2026-12-22', periodType: 'DAY', miles: 50 }, { truckId: 't2', periodStart: '2026-12-22', periodType: 'DAY', miles: 50 }] })
-    expect(same.days.map((d) => d.revenue)).toEqual([400, 400])
+    expect(same.days.filter((d) => d.date === '2026-12-22').map((d) => d.revenue)).toEqual([400, 400])
     const oo = calcTruckDays({ ...base, trucks: [two[0]], driverTruck: { d1: 't1', d2: 'oo-truck' }, loads: [load] })
-    expect(oo.days[0].revenue).toBe(400) // the other half belongs to a truck outside this fleet
+    expect(oo.days.find((d) => d.date === '2026-12-22')!.revenue).toBe(400) // the other half belongs to a truck outside this fleet
   })
 
   it('builds the fixed cost from labelled lines, largest first', () => {
@@ -99,5 +98,20 @@ describe('calcTruckDays', () => {
     })
     expect(r.days[0].fixed).toBe(65)
     expect(r.days[0].fixedParts.map((p) => p.label)).toEqual(['Truck loan', 'Insurance'])
+  })
+
+  it('shows an idle weekday as a loss of its fixed costs, and skips an idle weekend or a retired truck', () => {
+    // 2026-12-25 Fri, 12-26 Sat, 12-27 Sun, 12-28 Mon
+    const wk = { ...base, range: { start: '2026-12-25', end: '2026-12-28' }, today: '2026-12-28' }
+    const r = calcTruckDays({ ...wk, fixedParts: (_t: string, d: string) => (d === '2026-12-26' || d === '2026-12-27' ? [] : [{ label: 'Truck loan', amount: 100 }]) })
+    expect(r.days.map((d) => d.date)).toEqual(['2026-12-25', '2026-12-28'])
+    expect(r.days[0]).toMatchObject({ revenue: 0, fixed: 100, profit: -100, verdict: 'LOSS' })
+    const retired = calcTruckDays({ ...wk, trucks: [{ ...trucks[0], active: false }] })
+    expect(retired.days).toHaveLength(0)
+  })
+
+  it('still shows a weekend day when the truck worked it', () => {
+    const r = calcTruckDays({ ...base, range: { start: '2026-12-26', end: '2026-12-27' }, mileage: [{ truckId: 't1', periodStart: '2026-12-27', periodType: 'DAY', miles: 120 }] })
+    expect(r.days.map((d) => d.date)).toEqual(['2026-12-27'])
   })
 })

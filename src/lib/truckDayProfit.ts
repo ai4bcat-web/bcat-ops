@@ -21,7 +21,7 @@ export const MAX_SPAN_DAYS = 4
 export const PRICE_WINDOW_DAYS = 30
 export const MPG_WINDOW_DAYS = 28
 
-export interface TdTruck { truckId: string; unitNumber: string; driverId?: string | null; driverName?: string | null }
+export interface TdTruck { truckId: string; unitNumber: string; driverId?: string | null; driverName?: string | null; /** False for a retired truck: it carries no cost on an idle day. */ active?: boolean }
 export interface TdLoad {
   id: string
   /** What people call the load (PRO number), for the handoff note. */
@@ -124,6 +124,19 @@ export interface TruckDayResult {
 const MS = 86_400_000
 const dayMs = (d: string) => Date.parse(`${d}T12:00:00Z`)
 const addDays = (d: string, n: number) => new Date(dayMs(d) + n * MS).toISOString().slice(0, 10)
+/** Monday to Friday: the days revenue and the fixed costs are counted on. */
+export function isWeekday(date: string): boolean {
+  const dow = new Date(`${date}T12:00:00Z`).getUTCDay()
+  return dow >= 1 && dow <= 5
+}
+
+/** How many weekdays fall in an inclusive range. */
+export function weekdaysIn(start: string, end: string): number {
+  let n = 0
+  for (let d = start; d <= end; d = addDays(d, 1)) if (isWeekday(d)) n += 1
+  return n
+}
+
 const r2 = (n: number) => Math.round(n * 100) / 100
 
 /** Chicago calendar day of an ISO instant or a plain date. */
@@ -243,7 +256,8 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
       const mi = miles.get(`${t.truckId}|${d}`)
       const milesToday = mi?.miles ?? 0
       const mins = t.driverId ? minutes.get(`${t.driverId}|${d}`) : undefined
-      if (rev === 0 && milesToday < 1 && !mins) continue // parked all day: nothing to judge
+      // A truck that sat still on a weekday still owes its fixed costs, so it shows as a loss. A weekend nobody worked is skipped.
+      if (rev === 0 && milesToday < 1 && !mins && !(isWeekday(d) && t.active !== false)) continue
 
       let gallons: number | null = null
       let estimated = false
@@ -270,7 +284,7 @@ export function calcTruckDays(input: TruckDayInput): TruckDayResult {
         handoffs: handoffs.get(`${t.truckId}|${d}`) ?? [],
         noHours: milesToday >= 1 && hours == null,
         noRate: hours != null && rate == null,
-        verdict: !worked ? 'IDLE' : profit > 0 ? 'PROFIT' : 'LOSS',
+        verdict: profit > 0 ? 'PROFIT' : !worked && fixed === 0 ? 'IDLE' : 'LOSS',
       })
     }
   }
