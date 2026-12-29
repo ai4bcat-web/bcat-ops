@@ -114,7 +114,10 @@ export async function handleEvent(event: FnUrlEvent, deps: Deps): Promise<Reply>
   const params = parseFormBody(event)
   if (config.authToken) {
     const sig = event.headers?.['x-twilio-signature'] ?? event.headers?.['X-Twilio-Signature']
-    if (!signatureMatches(config.authToken, requestUrl(event), params, sig)) {
+    const url = requestUrl(event)
+    // Twilio signs the URL it was given; tolerate a stray double slash in a configured callback.
+    const tidy = url.replace(/^(https:\/\/[^/]+)\/{2,}/, '$1/')
+    if (!signatureMatches(config.authToken, url, params, sig) && !signatureMatches(config.authToken, tidy, params, sig)) {
       console.warn('[dispatch-webhook] bad signature', { route })
       return text('forbidden', 403)
     }

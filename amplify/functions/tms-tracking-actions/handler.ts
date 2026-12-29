@@ -156,7 +156,9 @@ const OWN_ASSET_FRESH_FIX_MS = 2 * 3_600_000
 const BUCKET_NAME = process.env.BUCKET_NAME ?? ''
 const USER_POOL_ID = process.env.USER_POOL_ID ?? 'us-east-1_IbPKPNJC9'
 const PORTAL_ORIGIN = process.env.PORTAL_ORIGIN ?? ''
-const WEBHOOK_URL = process.env.WEBHOOK_URL ?? ''
+// No trailing slash: `${WEBHOOK_URL}/status` must be the exact URL Twilio signs, or the
+// delivery callback is refused as a bad signature (same trim as the other senders).
+const WEBHOOK_URL = (process.env.WEBHOOK_URL ?? '').replace(/\/+$/, '')
 const FROM_ADDRESS = process.env.FROM_ADDRESS ?? 'notifications@bcatcorp.com'
 
 const OWNER_EMAIL = 'ryne@bcatcorp.com'
@@ -971,7 +973,7 @@ async function sendTrackingLink(input: Row, caller: Caller): Promise<Row> {
       id: `msg:${shipmentId}:${randomUUID()}`, __typename: 'ShipmentMessage', shipmentId, threadKey: threadKeyFor(shipmentId), loadId, loadCarrierId,
       direction: 'OUT', channel: 'SMS', kind: 'OTHER', party: 'DRIVER', to: phone ?? null, from: caller.email, cc: null, subject: null,
       body: via === 'COPY' ? 'Tracking link created to copy' : sms.status === 'SENT' ? `Tracking link texted to ${phone}` : `Tracking link could not be texted to ${phone}`,
-      status: sms.status === 'SENT' || via === 'COPY' ? 'SENT' : 'FAILED', error: sms.error ?? null, messageId: null, inReplyTo: null, providerRef: null,
+      status: sms.status === 'SENT' || via === 'COPY' ? 'SENT' : 'FAILED', error: sms.error ?? null, inReplyTo: null, providerRef: null, // no messageId: it is an index key, and DynamoDB refuses a null one
       attachments: null, documentIds: null, trackingLinkId: token, workflowRunId: null, authorKind: 'PERSON', authorName: caller.email,
       at, createdBy: caller.email, createdAt: at, updatedAt: at,
     }, false)], 'tracking link thread')
