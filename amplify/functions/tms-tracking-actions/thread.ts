@@ -508,7 +508,9 @@ export async function ingestShipmentMessage(deps: ThreadDeps, input: Row, caller
     from: optionalString(input.from, 500),
     cc: cleanRecipient(input.cc),
     subject: optionalString(input.subject, 1000),
-    body: optionalString(input.body, 50000),
+    // An inbound e-mail is never refused for being long: a rejection made the sender retry the same message every 5 minutes
+    // forever. Keep the first 50,000 characters.
+    body: optionalString(input.body)?.slice(0, 50000) ?? null,
     status: 'RECEIVED',
     error: null,
     messageId,

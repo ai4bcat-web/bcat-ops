@@ -464,6 +464,20 @@ describe('ingestShipmentMessage', () => {
     expect(JSON.stringify(msg).length).toBeLessThan(5_000)
   })
 
+  it('keeps the first 50,000 characters of an oversized inbound body instead of refusing it', async () => {
+    const store = new MemoryStore()
+    seedShipment(store, { threadKey: threadKeyFor('shp-1') })
+    seedLoad(store)
+    const result = await ingestShipmentMessage(
+      makeDeps(store),
+      { messageId: '<huge@example.com>', to: threadReplyAddress('shp-1'), from: 'broker@example.com', subject: 'Big', body: 'x'.repeat(80_000) },
+      CALLER,
+    )
+    expect(result.routed).toBe(true)
+    const msg = store.queryIndex('ShipmentMessage-test', 'shipmentMessagesByShipmentIdAndAt', 'shipmentId', 'shp-1')[0]
+    expect(String(msg.body).length).toBe(50_000)
+  })
+
   it('inboundAttachmentMeta drops junk entries and returns null when nothing is left', () => {
     expect(inboundAttachmentMeta(undefined)).toBeNull()
     expect(inboundAttachmentMeta([null, 3, { contentType: 'x' }])).toBeNull()
