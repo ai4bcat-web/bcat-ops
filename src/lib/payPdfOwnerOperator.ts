@@ -5,7 +5,7 @@
  * button and the email attachment on the Owner Operator Settlements page.
  */
 import { drawDebtBlock } from '@/lib/payPdfDebt'
-import type { DebtWeek } from '@/lib/ownerOperatorDebt'
+import type { DebtWeekDetail } from '@/lib/ownerOperatorDebt'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { OwnerOperatorPayRow } from '@/hooks/useOwnerOperatorPay'
@@ -55,7 +55,7 @@ export function ownerOperatorPdfRows(row: OwnerOperatorPayRow): string[][] {
   })
 }
 
-export async function buildOwnerOperatorStatementPdf(row: OwnerOperatorPayRow, periodStart: string, debt?: DebtWeek | null): Promise<jsPDF> {
+export async function buildOwnerOperatorStatementPdf(row: OwnerOperatorPayRow, periodStart: string, debt?: DebtWeekDetail | null): Promise<jsPDF> {
   const { driver, setting, trips, statement, deductions } = row
   const doc = new jsPDF({ unit: 'pt', format: 'letter', orientation: 'landscape' })
   const W = doc.internal.pageSize.getWidth()

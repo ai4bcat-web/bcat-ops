@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { listOwnerOperatorDebtEntries, listDriverPayCredits, type OwnerOperatorDebtEntry, type DriverPayCredit } from '@/lib/apiClient'
-import { debtWeeks, isDebtPaymentDebit, type DebtWeek } from '@/lib/ownerOperatorDebt'
+import { debtInputsFor, debtItems, debtWeeks, isDebtPaymentDebit, type DebtWeekDetail } from '@/lib/ownerOperatorDebt'
 import { shiftWeek } from '@/features/driver-pay/week'
 
 /**
@@ -20,13 +20,16 @@ export function useOwnerOperatorDebt() {
   }, [])
   useEffect(() => { void refresh() }, [refresh])
 
-  const weekFor = (d: { entries: OwnerOperatorDebtEntry[]; credits: DriverPayCredit[] } | null, driverId: string, periodStart: string): DebtWeek | null => {
+  const weekFor = (d: { entries: OwnerOperatorDebtEntry[]; credits: DriverPayCredit[] } | null, driverId: string, periodStart: string): DebtWeekDetail | null => {
     if (!d) return null
     const mine = d.entries.filter((e) => e.driverId === driverId)
     const paid = d.credits.filter((c) => c.driverId === driverId && isDebtPaymentDebit(c)).map((c) => ({ periodStart: c.periodStart, amount: c.amount }))
-    return debtWeeks(mine, paid, periodStart, (w) => shiftWeek(w, 1)).find((w) => w.periodStart === periodStart) ?? null
+    const week = debtWeeks(mine, paid, periodStart, (w) => shiftWeek(w, 1)).find((w) => w.periodStart === periodStart)
+    if (!week) return null
+    const { charges, payments } = debtInputsFor(d.entries, d.credits, driverId)
+    return { ...week, items: debtItems(charges, payments, periodStart).items }
   }
   /** Fresh read, then the week. */
-  const fetchDebt = useCallback(async (driverId: string, periodStart: string): Promise<DebtWeek | null> => weekFor(await refresh(), driverId, periodStart), [refresh])
+  const fetchDebt = useCallback(async (driverId: string, periodStart: string): Promise<DebtWeekDetail | null> => weekFor(await refresh(), driverId, periodStart), [refresh])
   return { debtFor: (driverId: string, periodStart: string) => weekFor(data, driverId, periodStart), fetchDebt }
 }

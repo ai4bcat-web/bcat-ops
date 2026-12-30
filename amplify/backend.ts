@@ -517,6 +517,8 @@ const driverApiAvailabilityTable = stageTables['DriverAvailability']
 const driverApiAmazonTripTable = stageTables['AmazonTrip']
 const driverApiDeductionTable = stageTables['DriverPayDeduction']
 const driverApiCreditTable = stageTables['DriverPayCredit']
+// Read-only: what an owner operator owes the company, so the app can show each debt on the settlement.
+const driverApiDebtTable = stageTables['OwnerOperatorDebtEntry']
 const driverApiFuelTxTable = stageTables['FuelTransaction']
 const driverApiDriverTable = stageTables['Driver']
 const driverApiPaySettingTable = stageTables['DriverPaySetting']
@@ -548,6 +550,8 @@ const driverApiReadOnlyArns = [
   `${driverApiDeductionTable.tableArn}/index/*`,
   driverApiCreditTable.tableArn,
   `${driverApiCreditTable.tableArn}/index/*`,
+  driverApiDebtTable.tableArn,
+  `${driverApiDebtTable.tableArn}/index/*`,
   driverApiFuelTxTable.tableArn,
   `${driverApiFuelTxTable.tableArn}/index/*`,
   driverApiCustomerTable.tableArn,
@@ -672,6 +676,7 @@ driverApiFn.addEnvironment('TRUCK_LOCATION_TABLE_NAME', driverApiTruckLocationTa
 driverApiFn.addEnvironment('MAINTENANCE_TASK_TABLE_NAME', driverApiMaintenanceTaskTable.tableName)
 driverApiFn.addEnvironment('DRIVER_PAY_DEDUCTION_TABLE_NAME', driverApiDeductionTable.tableName)
 driverApiFn.addEnvironment('DRIVER_PAY_CREDIT_TABLE_NAME', driverApiCreditTable.tableName)
+driverApiFn.addEnvironment('OWNER_OPERATOR_DEBT_TABLE_NAME', driverApiDebtTable.tableName)
 driverApiFn.addEnvironment('FUEL_TRANSACTION_TABLE_NAME', driverApiFuelTxTable.tableName)
 driverApiFn.addEnvironment('BUCKET_NAME', backend.storage.resources.bucket.bucketName)
 driverApiFn.addEnvironment('DRIVER_USER_POOL_ID', driverPool.userPoolId)

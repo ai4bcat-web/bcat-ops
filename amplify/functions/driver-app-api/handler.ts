@@ -44,7 +44,7 @@ import {
   type RawFuelTransaction,
   type FactoringFields,
 } from './settlement'
-import { weekStartOfISO } from '../../../src/features/driver-pay/week'
+import { weekStartOfISO, shiftWeek } from '../../../src/features/driver-pay/week'
 import { buildPodIndex, loadHasPod, type PodIndex } from '../../../src/lib/podPresence'
 import { normalizePro } from '../../../src/lib/proNumber'
 import { docTypeLabel, driverAdditionalDocType, isDriverDocType, loadExtraDocTypes } from '../../../src/lib/loadRequiredDocs'
@@ -73,6 +73,7 @@ const PAPERWORK_HISTORY_START = '2026-09-01'
 import { addHolidayPay } from './holidayPay'
 import { driverProgramOf, timeClockFor, trailerRequiredOnPickup } from '../../../src/lib/driverProgram'
 import { creditCounts } from '../../../src/lib/payCreditApproval'
+import { debtSummary } from '../../../src/lib/ownerOperatorDebt'
 import { normalizePaperworkLocation, paperworkLocationLabel, type PaperworkLocation } from '../../../src/lib/paperworkLocation'
 import { parsePaperworkLocation } from './paperwork'
 import { pmStatus, type PmStatus } from '../../../src/lib/pmDue'
@@ -243,6 +244,7 @@ async function postGlobal(text: string | (() => Promise<string>)): Promise<void>
 const STAFF_PTO_WINDOW_DAYS = 60
 const PAY_DEDUCTION_TABLE = process.env.DRIVER_PAY_DEDUCTION_TABLE_NAME!
 const PAY_CREDIT_TABLE = process.env.DRIVER_PAY_CREDIT_TABLE_NAME!
+const DEBT_TABLE = process.env.OWNER_OPERATOR_DEBT_TABLE_NAME
 const FUEL_TX_TABLE = process.env.FUEL_TRANSACTION_TABLE_NAME!
 const BUCKET = process.env.BUCKET_NAME!
 const DRIVER_USER_POOL_ID = process.env.DRIVER_USER_POOL_ID!
@@ -3940,7 +3942,8 @@ export const handler = async (event: FnUrlEvent) => {
         amazonTrips: amazonWeekTrips.length,
         brokerageTrips: brokerageWeekTrips.length,
       })
-      return reply(200, await buildSettlementForDriver(driverId, weekStart, trips, setting))
+      const settlement = await buildSettlementForDriver(driverId, weekStart, trips, setting)
+      return reply(200, { ...settlement, debt: await debtForDriver(driverId, weekStart) })
     }
 
     if (method === 'GET' && path === '/submissions') {
@@ -4295,6 +4298,27 @@ export const handler = async (event: FnUrlEvent) => {
     }
     console.error('[driver-app-api] unhandled error', err)
     return reply(500, { error: 'Internal error' })
+  }
+}
+
+/**
+ * What this owner operator owes the company going into and out of the week, with each debt, what it was for and the
+ * payments against it. Never fails a settlement: no table yet, or a read error, means no debt section.
+ */
+type DebtLedgerRow = { id: string; driverId: string; periodStart: string; kind: string; amount: number; reason?: string | null; notes?: string | null; date?: string | null; createdAt?: string | null }
+type DebtCreditRow = RawCredit & { id: string; driverId: string; periodStart: string; notes?: string | null; createdAt?: string | null }
+
+async function debtForDriver(driverId: string, weekStart: string) {
+  if (!DEBT_TABLE) return null
+  try {
+    const [entries, credits] = await Promise.all([
+      scan<DebtLedgerRow>(DEBT_TABLE, 'driverId = :did', {}, { ':did': driverId }),
+      scan<DebtCreditRow>(PAY_CREDIT_TABLE, 'driverId = :did', {}, { ':did': driverId }),
+    ])
+    return debtSummary(entries, credits, driverId, weekStart, (w) => shiftWeek(w, 1))
+  } catch (err) {
+    console.error('[driver-app-api] debt section failed', err)
+    return null
   }
 }
 
