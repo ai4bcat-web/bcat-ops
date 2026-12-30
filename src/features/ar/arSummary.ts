@@ -180,14 +180,18 @@ export const AR_SEGMENTS = [
 
 export interface ArSegment { key: string; label: string; filter: string | null; cents: number; count: number; lateCents: number; lateCount: number }
 
-/** Open receivables by BCAT / Ivan Local / Owner Operators, plus Other (box trucks, car shipping, no division) when it has money. */
+/** Open receivables by BCAT / Ivan Local / Owner Operators, then every other division that has money as its own row. */
 export function arSegments(byDivision: readonly ArDivisionSlice[]): ArSegment[] {
   const out: ArSegment[] = AR_SEGMENTS.map((s) => ({ key: s.key, label: s.label, filter: s.filter, cents: 0, count: 0, lateCents: 0, lateCount: 0 }))
-  const other: ArSegment = { key: 'other', label: 'Other', filter: null, cents: 0, count: 0, lateCents: 0, lateCount: 0 }
+  const rest: ArSegment[] = []
   for (const sl of byDivision) {
     const i = AR_SEGMENTS.findIndex((s) => s.match(sl.key))
-    const t = i >= 0 ? out[i] : other
-    t.cents += sl.cents; t.count += sl.count; t.lateCents += sl.lateCents; t.lateCount += sl.lateCount
+    if (i >= 0) {
+      const t = out[i]
+      t.cents += sl.cents; t.count += sl.count; t.lateCents += sl.lateCents; t.lateCount += sl.lateCount
+    } else if (sl.count > 0) {
+      rest.push({ key: `other:${sl.key}`, label: sl.key === 'NONE' ? 'No division' : sl.label, filter: sl.key === 'NONE' ? null : sl.key, cents: sl.cents, count: sl.count, lateCents: sl.lateCents, lateCount: sl.lateCount })
+    }
   }
-  return other.count > 0 ? [...out, other] : out
+  return [...out, ...rest.sort((x, y) => y.cents - x.cents)]
 }

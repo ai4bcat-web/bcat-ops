@@ -82,7 +82,7 @@ export function ReceivablesCard() {
     title: `${g.label}: open invoices${g.lateCount ? `, ${g.lateCount} past due` : ''}`,
     count: g.count,
     cents: g.cents,
-    color: g.key === 'bcat' ? 'var(--tms-badge-orange)' : g.key === 'oo' ? 'var(--tms-badge-purple)' : g.key === 'other' ? 'var(--tms-chart-9)' : 'var(--tms-primary)',
+    color: g.key === 'bcat' ? 'var(--tms-badge-orange)' : g.key === 'oo' ? 'var(--tms-badge-purple)' : g.key.startsWith('other:') ? 'var(--tms-chart-9)' : 'var(--tms-primary)',
     onOpen: () => navigate(receivableLink(g.filter ? { tab: 'invoiced', division: g.filter } : { tab: 'invoiced' })),
   }))
   const factoring: DashboardSummaryRow[] = FACTORING_ROWS

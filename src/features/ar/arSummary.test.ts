@@ -40,9 +40,9 @@ describe('computeArSummary', () => {
 
 describe('arSegments', () => {
   const sl = (key: string, cents: number, lateCents = 0) => ({ key, label: key, cents, division: key.split('/')[0], divisionLabel: '', subLabel: null, count: 1, lateCents, lateCount: lateCents ? 1 : 0 })
-  it('groups by BCAT / Ivan Local / Owner Operators and puts the rest in Other only when it has money', () => {
+  it('groups by BCAT / Ivan Local / Owner Operators and lists every other division with money as its own row', () => {
     const r = arSegments([sl('BROKERAGE', 100, 40), sl('ASSETS/LOCAL', 50), sl('ASSETS/OWNER_OPERATOR', 30), sl('ASSETS/BOX_TRUCK', 7), sl('NONE', 3)])
-    expect(r.map((x) => [x.label, x.cents, x.lateCents])).toEqual([['BCAT', 100, 40], ['Ivan Local', 50, 0], ['Owner Operators', 30, 0], ['Other', 10, 0]])
+    expect(r.map((x) => [x.label, x.cents, x.lateCents])).toEqual([['BCAT', 100, 40], ['Ivan Local', 50, 0], ['Owner Operators', 30, 0], ['ASSETS/BOX_TRUCK', 7, 0], ['No division', 3, 0]])
     expect(arSegments([sl('BROKERAGE', 1)]).map((x) => x.key)).toEqual(['bcat', 'local', 'oo'])
   })
 })

@@ -66,11 +66,15 @@ export function useArSummaryModel(asOf: string, month: string) {
   [recentMonths])
   useEffect(() => { void loadRecent() }, [loadRecent])
 
-  // Shipments behind paid invoices are not in any worklist; read them by id for division and rep.
+  // Shipments behind paid AND open invoices: the worklists only hold part of them, so read them by id for
+  // division and rep (the dashboard card's BCAT / Ivan Local / Owner Operators split needs every open one).
   const [paidShipments, setPaidShipments] = useState<ShipmentRecord[]>([])
   const paidShipmentIds = useMemo(
-    () => [...new Set([...paidInvoices, ...recentPaid].filter((inv) => inv.status === 'PAID').map((inv) => inv.shipmentId))].sort().join(','),
-    [paidInvoices, recentPaid],
+    () => [...new Set([
+      ...[...paidInvoices, ...recentPaid].filter((inv) => inv.status === 'PAID'),
+      ...open.invoices,
+    ].map((inv) => inv.shipmentId).filter(Boolean))].sort().join(','),
+    [paidInvoices, recentPaid, open.invoices],
   )
   useEffect(() => {
     let alive = true
