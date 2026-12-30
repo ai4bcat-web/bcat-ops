@@ -169,6 +169,9 @@ export function StatementCard({ settlement, readOnly = false }: StatementCardPro
         </Section>
       )}
 
+      {/* What the driver owes the company: each debt, what it was for, and the payments against it. */}
+      {settlement.debt && <DebtSection debt={settlement.debt} />}
+
       {/* Final total */}
       <div className="flex items-center justify-between gap-4 bg-secondary/50 p-4">
         <span className="text-sm font-bold uppercase tracking-wider text-card-foreground">
@@ -183,6 +186,39 @@ export function StatementCard({ settlement, readOnly = false }: StatementCardPro
         </span>
       </div>
     </div>
+  )
+}
+
+function DebtSection({ debt }: { debt: NonNullable<Settlement['debt']> }) {
+  const items = (debt.items ?? []).filter((i) => i.remaining > 0.004 || i.payments.some((p) => p.periodStart === debt.periodStart))
+  return (
+    <Section title="What you owe the company">
+      <div className="flex flex-col gap-3" data-testid="settlement-debt">
+        {items.map((it) => (
+          <div key={it.id} className="flex flex-col gap-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 flex-1 text-sm font-semibold text-card-foreground">{it.reason}</span>
+              <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-card-foreground">{money(it.amount)}</span>
+            </div>
+            <p className="text-xs text-muted-foreground">Added {it.date}{it.notes ? ` · ${it.notes}` : ''}</p>
+            {it.payments.map((p, i) => (
+              <div key={`${p.paymentId}-${i}`} className="flex items-baseline justify-between gap-3 pl-3 text-xs">
+                <span className="text-muted-foreground">{p.date} · {p.source === 'CHECK' ? 'taken from a check' : 'paid directly'}</span>
+                <span className="whitespace-nowrap font-semibold tabular-nums text-[var(--tms-badge-green)]">−{money(p.amount)}</span>
+              </div>
+            ))}
+            <div className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="text-muted-foreground">{it.remaining > 0.004 ? 'Still owed on this' : 'Paid off'}</span>
+              <span className={`whitespace-nowrap font-semibold tabular-nums ${it.remaining > 0.004 ? 'text-[var(--tms-badge-red)]' : 'text-muted-foreground'}`}>{money(it.remaining)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-4 border-t border-border pt-2">
+        <span className="text-sm font-semibold text-card-foreground">Total still owed</span>
+        <span className="text-sm font-bold tabular-nums text-[var(--tms-badge-red)]">{money(debt.closing)}</span>
+      </div>
+    </Section>
   )
 }
 

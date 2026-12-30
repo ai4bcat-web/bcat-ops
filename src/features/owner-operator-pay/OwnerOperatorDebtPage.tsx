@@ -8,7 +8,7 @@ import {
   type OwnerOperatorDebtEntry, type DriverPayCredit,
 } from '@/lib/apiClient'
 import { driverGroupOf } from '@/lib/driverFilter'
-import { currentBalance, debtWeeks, isDebtPaymentDebit, type DebtWeek } from '@/lib/ownerOperatorDebt'
+import { currentBalance, debtInputsFor, debtItems, debtWeeks, isDebtPaymentDebit, type DebtItem, type DebtWeek } from '@/lib/ownerOperatorDebt'
 import { sundayOf, shiftWeek, weekLabel, weekStartOfISO } from '@/features/driver-pay/week'
 import { TmsScrollPage } from '@/features/tms/kit/TmsScrollPage'
 import { TmsButton } from '@/features/tms/kit/TmsButton'
@@ -65,6 +65,11 @@ export function OwnerOperatorDebtPage({ viewSwitch }: { viewSwitch?: React.React
   const total = owing.reduce((s, r) => s + Math.max(0, r.balance), 0)
   const sel = rows.find((r) => r.driver.id === picked) ?? null
   const selEntries = (entries ?? []).filter((e) => e.driverId === picked).sort((a, b) => b.periodStart.localeCompare(a.periodStart) || b.createdAt.localeCompare(a.createdAt))
+  const breakdown = useMemo(() => {
+    if (!picked) return null
+    const { charges, payments } = debtInputsFor(entries ?? [], credits, picked)
+    return debtItems(charges, payments)
+  }, [picked, entries, credits])
 
   const remove = async (e: OwnerOperatorDebtEntry) => {
     try {
@@ -152,14 +157,25 @@ export function OwnerOperatorDebtPage({ viewSwitch }: { viewSwitch?: React.React
                   </tbody>
                 </table>
               )}
-              {selEntries.length > 0 && (
+              {breakdown && breakdown.items.length > 0 && (
+                <div style={{ padding: '10px 14px 14px', borderTop: '1px solid var(--tms-border)', display: 'grid', gap: 8 }} data-testid="debt-items">
+                  <div style={{ ...TH, textAlign: 'left', padding: 0 }}>What it is for · paid so far</div>
+                  {[...breakdown.items].reverse().map((it) => (
+                    <DebtItemCard key={it.id} item={it} onRemove={() => { const e = selEntries.find((x) => x.id === it.id); if (e) void remove(e) }} />
+                  ))}
+                  {breakdown.unapplied > 0.004 && (
+                    <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{money(breakdown.unapplied)} was paid beyond everything currently owed.</div>
+                  )}
+                </div>
+              )}
+              {selEntries.some((e) => e.kind === 'PAYMENT') && (
                 <div style={{ padding: '10px 14px 14px', borderTop: '1px solid var(--tms-border)', display: 'grid', gap: 4 }}>
-                  <div style={{ ...TH, textAlign: 'left', padding: 0 }}>Entries</div>
-                  {selEntries.map((e) => (
+                  <div style={{ ...TH, textAlign: 'left', padding: 0 }}>Payments recorded by hand</div>
+                  {selEntries.filter((e) => e.kind === 'PAYMENT').map((e) => (
                     <div key={e.id} style={{ display: 'flex', gap: 10, fontSize: 12.5, alignItems: 'baseline' }}>
                       <span style={{ color: 'var(--tms-muted)', minWidth: 90 }}>{e.date ?? e.periodStart}</span>
-                      <span style={{ fontWeight: 600, color: e.kind === 'CHARGE' ? 'var(--tms-badge-red)' : 'var(--tms-badge-green)' }}>{e.kind === 'CHARGE' ? '+' : '−'}{money(e.amount)}</span>
-                      <span style={{ flex: 1 }}>{e.reason || (e.kind === 'CHARGE' ? 'Debt' : 'Payment')}{e.notes ? ` · ${e.notes}` : ''}</span>
+                      <span style={{ fontWeight: 600, color: 'var(--tms-badge-green)' }}>−{money(e.amount)}</span>
+                      <span style={{ flex: 1 }}>{e.reason || 'Payment'}{e.notes ? ` · ${e.notes}` : ''}</span>
                       <button type="button" onClick={() => void remove(e)} style={{ border: 'none', background: 'none', color: 'var(--tms-muted)', cursor: 'pointer', fontSize: 12 }}>Remove</button>
                     </div>
                   ))}
@@ -186,6 +202,32 @@ export function OwnerOperatorDebtPage({ viewSwitch }: { viewSwitch?: React.React
         />
       )}
     </TmsScrollPage>
+  )
+}
+
+/** One debt: what it is for, how much, and each payment that went against it. */
+function DebtItemCard({ item, onRemove }: { item: DebtItem; onRemove: () => void }) {
+  const cleared = item.remaining < 0.005
+  return (
+    <div style={{ border: '1px solid var(--tms-border)', borderRadius: 10, padding: '10px 12px', display: 'grid', gap: 6 }} data-testid={`debt-item-${item.id}`}>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        <span style={{ fontWeight: 700, fontSize: 13.5 }}>{item.reason}</span>
+        <span style={{ color: 'var(--tms-muted)', fontSize: 12 }}>added {item.date}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 12.5 }}>
+          {money(item.amount)} total · <b style={{ color: 'var(--tms-badge-green)' }}>{money(item.paid)} paid</b> ·{' '}
+          <b style={{ color: cleared ? 'var(--tms-muted)' : 'var(--tms-badge-red)' }}>{cleared ? 'paid off' : `${money(item.remaining)} left`}</b>
+        </span>
+        {item.payments.length === 0 && <button type="button" onClick={onRemove} style={{ border: 'none', background: 'none', color: 'var(--tms-muted)', cursor: 'pointer', fontSize: 12 }}>Remove</button>}
+      </div>
+      {item.notes && <div style={{ fontSize: 12, color: 'var(--tms-muted)' }}>{item.notes}</div>}
+      {item.payments.map((p, i) => (
+        <div key={`${p.paymentId}-${i}`} style={{ display: 'flex', gap: 10, fontSize: 12, paddingLeft: 10, borderLeft: '2px solid var(--tms-border)' }}>
+          <span style={{ color: 'var(--tms-muted)', minWidth: 90 }}>{p.date}</span>
+          <span style={{ fontWeight: 600, color: 'var(--tms-badge-green)' }}>−{money(p.amount)}</span>
+          <span style={{ color: 'var(--tms-muted)' }}>{p.source === 'CHECK' ? 'from settlement check' : 'paid directly'}{p.label && !/^(Taken from settlement check|Paid directly)$/.test(p.label) ? ` · ${p.label}` : ''}</span>
+        </div>
+      ))}
+    </div>
   )
 }
 

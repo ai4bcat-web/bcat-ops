@@ -207,6 +207,8 @@ export interface SettlementTrip {
   factoring?: FactoringFields | null
 }
 
+import type { DebtWeekDetail } from '@/lib/ownerOperatorDebt'
+
 export interface SettlementLine {
   label: string
   amount: number
@@ -227,6 +229,8 @@ export interface Settlement {
   credits: SettlementLine[]
   debits: SettlementLine[]
   checkAmount: number
+  /** What the driver owes the company, with each debt and its payments. Owner operators only; absent from an older API. */
+  debt?: DebtWeekDetail | null
 }
 
 export interface SettlementWeek {

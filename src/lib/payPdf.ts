@@ -7,7 +7,7 @@
  * on the black band. Used for the "Download PDF" button and the email attachment.
  */
 import { drawDebtBlock } from '@/lib/payPdfDebt'
-import type { DebtWeek } from '@/lib/ownerOperatorDebt'
+import type { DebtWeekDetail } from '@/lib/ownerOperatorDebt'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import type { DriverPayRow } from '@/hooks/useAmazonPay'
@@ -41,7 +41,7 @@ export function payPdfFilename(row: DriverPayRow, periodStart: string): string {
 }
 
 /** Build the branded statement. Returns the jsPDF doc (call .save() or .output()). */
-export async function buildPayStatementPdf(row: DriverPayRow, periodStart: string, debt?: DebtWeek | null): Promise<jsPDF> {
+export async function buildPayStatementPdf(row: DriverPayRow, periodStart: string, debt?: DebtWeekDetail | null): Promise<jsPDF> {
   const { driver, setting, trips, statement, deductions } = row
   const doc = new jsPDF({ unit: 'pt', format: 'letter' })
   const W = doc.internal.pageSize.getWidth()
