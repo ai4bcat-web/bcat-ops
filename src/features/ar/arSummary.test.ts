@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeArSummary } from './arSummary'
+import { arSegments, computeArSummary } from './arSummary'
 import type { InvoiceRecord, ShipmentRecord } from '@/types/tms'
 import type { FactoringItem } from '@/types'
 
@@ -32,9 +32,18 @@ describe('computeArSummary', () => {
       collectedWeekCents: 20_000, collectedWeekCount: 2, collectedMonthCents: 20_000, collectedMonthCount: 2,
     })
     expect(s.byDivision).toEqual([
-      { key: 'BROKERAGE', label: 'BCAT Logistics', cents: 10_000, division: 'BROKERAGE', divisionLabel: 'BCAT Logistics', subLabel: null, count: 1 },
-      { key: 'ASSETS/LOCAL', label: 'Assets · Local', cents: 5_000, division: 'ASSETS', divisionLabel: 'Assets', subLabel: 'Local', count: 1 },
+      { key: 'BROKERAGE', label: 'BCAT Logistics', cents: 10_000, division: 'BROKERAGE', divisionLabel: 'BCAT Logistics', subLabel: null, count: 1, lateCents: 0, lateCount: 0 },
+      { key: 'ASSETS/LOCAL', label: 'Assets · Local', cents: 5_000, division: 'ASSETS', divisionLabel: 'Assets', subLabel: 'Local', count: 1, lateCents: 5_000, lateCount: 1 },
     ])
+  })
+})
+
+describe('arSegments', () => {
+  const sl = (key: string, cents: number, lateCents = 0) => ({ key, label: key, cents, division: key.split('/')[0], divisionLabel: '', subLabel: null, count: 1, lateCents, lateCount: lateCents ? 1 : 0 })
+  it('groups by BCAT / Ivan Local / Owner Operators and puts the rest in Other only when it has money', () => {
+    const r = arSegments([sl('BROKERAGE', 100, 40), sl('ASSETS/LOCAL', 50), sl('ASSETS/OWNER_OPERATOR', 30), sl('ASSETS/BOX_TRUCK', 7), sl('NONE', 3)])
+    expect(r.map((x) => [x.label, x.cents, x.lateCents])).toEqual([['BCAT', 100, 40], ['Ivan Local', 50, 0], ['Owner Operators', 30, 0], ['Other', 10, 0]])
+    expect(arSegments([sl('BROKERAGE', 1)]).map((x) => x.key)).toEqual(['bcat', 'local', 'oo'])
   })
 })
 
