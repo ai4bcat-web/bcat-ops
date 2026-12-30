@@ -144,6 +144,10 @@ interface UserCardProps {
   onToggleClaim: (u: UserRow, claim: ClaimKey) => void
   onTogglePage: (u: UserRow, pageKey: string) => void
   onToggleAdmin: (u: UserRow, makeAdmin: boolean) => Promise<void>
+  /** Copy another user's role, extra pages and permissions onto this one. */
+  onCopyAccess: (target: UserRow, source: UserRow) => Promise<void>
+  /** Everyone else on the page, for the copy picker. */
+  allUsers: UserRow[]
   onReset: (u: UserRow) => Promise<void>
   onReinvite: (u: UserRow) => Promise<void>
   onSignOut: (u: UserRow) => Promise<void>
@@ -157,12 +161,13 @@ interface UserCardProps {
 
 function UserCard({
   user, teams, divisions, callerIsOwner, roleChangedHere,
-  onRole, onToggleTeam, onToggleDivision, onManager, onToggleClaim, onTogglePage, onToggleAdmin,
+  onRole, onToggleTeam, onToggleDivision, onManager, onToggleClaim, onTogglePage, onToggleAdmin, onCopyAccess, allUsers,
   onReset, onReinvite, onSignOut, onToggleEnabled, onDelete,
   busyAdminId, resettingId, togglingId, savingPermissions,
 }: UserCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [pageFilter, setPageFilter] = useState('')
+  const [copyFrom, setCopyFrom] = useState('')
   const admin = isUserAdmin(user)
   const name = displayName({ email: user.email, name: user.profile?.name, username: user.username })
   const role = roleOf(user)
@@ -282,6 +287,44 @@ function UserCard({
               </p>
             )}
           </div>
+
+          {/* Copy access */}
+          {!openPages && (
+            <div>
+              <SectionLabel>Copy access from</SectionLabel>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+                <TmsSelect
+                  aria-label={`Copy access to ${user.email} from`}
+                  value={copyFrom}
+                  disabled={savingPermissions}
+                  onChange={(e) => setCopyFrom(e.target.value)}
+                  style={{ width: 'auto' }}
+                >
+                  <option value="">Pick a user…</option>
+                  {allUsers
+                    .filter((o) => o.username !== user.username && !isUserAdmin(o) && o.email?.toLowerCase().trim() !== OWNER_EMAIL)
+                    .map((o) => (
+                      <option key={o.username} value={o.username}>
+                        {displayName({ email: o.email, name: o.profile?.name, username: o.username })} · {ROLE_LABELS[roleOf(o)]}
+                      </option>
+                    ))}
+                </TmsSelect>
+                <TmsButton
+                  size="sm"
+                  disabled={savingPermissions || !copyFrom}
+                  onClick={() => {
+                    const source = allUsers.find((o) => o.username === copyFrom)
+                    if (source) void onCopyAccess(user, source).then(() => setCopyFrom(''))
+                  }}
+                >
+                  Copy access
+                </TmsButton>
+                <span className="tms-muted" style={{ fontSize: 12 }}>
+                  Gives {name} the same role, pages and permissions. Teams, divisions and manager stay as they are.
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Teams */}
           <div>
@@ -629,6 +672,31 @@ export function UsersPage() {
     void save(u, next, () => setUserPageGroups(u.username, extraPages), `Updated page access for ${u.email}`)
   }
 
+  /**
+   * Copy another user's access: role first (the Lambda rebuilds the role's own pages from it), then the
+   * extra pages and the permissions. Teams, divisions, manager and admin are never copied.
+   */
+  const handleCopyAccess = async (target: UserRow, source: UserRow) => {
+    if (savingPermissions) return
+    const role = roleOf(source)
+    const extraPages = extraPagesOf(source, role)
+    const claims = claimsOf(source)
+    const srcName = displayName({ email: source.email, name: source.profile?.name, username: source.username })
+    if (!window.confirm(`Give ${target.email} the same access as ${srcName}?\n\nTheir current role, extra pages and permissions are replaced. They apply the next time ${target.email} signs in.`)) return
+    const groups = [
+      ...target.groups.filter((g) => !g.startsWith('page-') && !g.startsWith('claim-') && !g.startsWith('role-')),
+      ...rolePagesFor(role).map((k) => `page-${k}`),
+      ...extraPages.map((k) => `page-${k}`),
+    ]
+    const next: UserRow = { ...target, groups, profile: { ...profileOf(target), role, extraPages, claims } }
+    const ok = await save(target, next, async () => {
+      if (role !== roleOf(target)) await setUserRole(target.username, role)
+      await setUserPageGroups(target.username, extraPages)
+      await setUserClaims(target.username, claims)
+    }, `${target.email} now has the same access as ${srcName}`)
+    if (ok) setRoleChanged((prev) => (prev.includes(target.username) ? prev : [...prev, target.username]))
+  }
+
   const handleToggleAdmin = async (u: UserRow, makeAdmin: boolean) => {
     if (savingPermissions) return
     setBusyAdminId(u.username)
@@ -877,6 +945,8 @@ export function UsersPage() {
                 onToggleClaim={handleToggleClaim}
                 onTogglePage={handleTogglePage}
                 onToggleAdmin={handleToggleAdmin}
+                onCopyAccess={handleCopyAccess}
+                allUsers={users}
                 onReset={handleReset}
                 onReinvite={handleReinvite}
                 onSignOut={handleSignOut}
