@@ -23,6 +23,9 @@ export interface ArDivisionSlice {
   /** The sub-division's own name; null for a division-level slice. */
   subLabel: string | null
   count: number
+  /** Past-due part of this slice. */
+  lateCents: number
+  lateCount: number
 }
 
 export interface ArSummary {
@@ -106,9 +109,12 @@ export function computeArSummary(input: {
       divisionLabel: shipment?.revDivision ? divisionName(shipment.revDivision) : 'No division',
       subLabel: shipment?.revSubdivision ? divisionName(shipment.revSubdivision) : null,
       count: 0,
+      lateCents: 0,
+      lateCount: 0,
     }
     slice.cents += inv.balanceCents
     slice.count += 1
+    if (inv.dueAt && daysLate(inv.dueAt, asOf) > 0) { slice.lateCents += inv.balanceCents; slice.lateCount += 1 }
     slices.set(key, slice)
   }
 
@@ -163,4 +169,25 @@ export function computeArSummary(input: {
     collectedMonthCount,
     byDivision: [...slices.values()].sort((a, b) => b.cents - a.cents),
   }
+}
+
+/** The three money lines the dashboard splits receivables into (Ryne 2026-12-29); anything else lands in "Other". */
+export const AR_SEGMENTS = [
+  { key: 'bcat', label: 'BCAT', filter: 'BROKERAGE', match: (k: string) => k === 'BROKERAGE' },
+  { key: 'local', label: 'Ivan Local', filter: 'ASSETS/LOCAL', match: (k: string) => k === 'ASSETS/LOCAL' },
+  { key: 'oo', label: 'Owner Operators', filter: 'ASSETS/OWNER_OPERATOR', match: (k: string) => k === 'ASSETS/OWNER_OPERATOR' },
+] as const
+
+export interface ArSegment { key: string; label: string; filter: string | null; cents: number; count: number; lateCents: number; lateCount: number }
+
+/** Open receivables by BCAT / Ivan Local / Owner Operators, plus Other (box trucks, car shipping, no division) when it has money. */
+export function arSegments(byDivision: readonly ArDivisionSlice[]): ArSegment[] {
+  const out: ArSegment[] = AR_SEGMENTS.map((s) => ({ key: s.key, label: s.label, filter: s.filter, cents: 0, count: 0, lateCents: 0, lateCount: 0 }))
+  const other: ArSegment = { key: 'other', label: 'Other', filter: null, cents: 0, count: 0, lateCents: 0, lateCount: 0 }
+  for (const sl of byDivision) {
+    const i = AR_SEGMENTS.findIndex((s) => s.match(sl.key))
+    const t = i >= 0 ? out[i] : other
+    t.cents += sl.cents; t.count += sl.count; t.lateCents += sl.lateCents; t.lateCount += sl.lateCount
+  }
+  return other.count > 0 ? [...out, other] : out
 }

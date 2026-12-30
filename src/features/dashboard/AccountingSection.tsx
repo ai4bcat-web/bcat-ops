@@ -16,6 +16,8 @@ import { useAuth } from '@/hooks/useAuth'
 import { chicagoDateStr } from '@/lib/date'
 import { FACTORED_BUCKET_LABEL, FACTORED_BUCKET_TITLE, type FactoredBucket } from '@/lib/factoredOpen'
 import { lastThreeMonths } from '@/features/ar/arViews'
+import { arSegments } from '@/features/ar/arSummary'
+import { dashCents } from './dashFormat'
 import { readyQueueUnfiltered, useArSummaryModel } from '@/features/ar/useArSummaryModel'
 import { useApSummaryModel } from '@/features/ap/useApSummaryModel'
 import { arReadyStats } from '@/features/finance/accountingStats'
@@ -73,6 +75,16 @@ export function ReceivablesCard() {
     { key: 'collected', label: 'Collected this month', count: s.collectedMonthCount, cents: s.collectedMonthCents, color: 'var(--tms-badge-green)', title: 'Paid in full this month, by paid date. Opens Payments Received.', onOpen: () => navigate(paymentsReceivedPath('month')) },
     { key: 'ready', label: 'Ready to invoice', count: ready.count, cents: ready.cents, color: 'var(--tms-badge-orange)', onOpen: () => navigate(receivableLink({ tab: 'ready' })) },
   ]
+  // Open money by BCAT / Ivan Local / Owner Operators; each row opens the invoice list narrowed to that division.
+  const segments: DashboardSummaryRow[] = arSegments(s.byDivision).map((g) => ({
+    key: `segment-${g.key}`,
+    label: g.lateCents > 0 ? `${g.label} · ${dashCents(g.lateCents)} late` : g.label,
+    title: `${g.label}: open invoices${g.lateCount ? `, ${g.lateCount} past due` : ''}`,
+    count: g.count,
+    cents: g.cents,
+    color: g.key === 'bcat' ? 'var(--tms-badge-yellow, #f4c50c)' : g.key === 'other' ? 'var(--tms-chart-9)' : 'var(--tms-primary)',
+    onOpen: () => navigate(receivableLink(g.filter ? { tab: 'invoiced', division: g.filter } : { tab: 'invoiced' })),
+  }))
   const factoring: DashboardSummaryRow[] = FACTORING_ROWS
     .filter((r) => r.always || s.factored[r.bucket].count > 0)
     .map((r) => ({
@@ -94,7 +106,7 @@ export function ReceivablesCard() {
       sublabel={`open · ${n(s.openCount, 'invoice')}`}
       rows={rows}
       share={{ part: s.lateCents, whole: s.openCents, color: 'var(--tms-badge-red)', label: 'Late of open' }}
-      groups={[{ key: 'factoring', collapsible: 'Factoring', rows: factoring }]}
+      groups={[{ key: 'segments', label: 'By division', rows: segments }, { key: 'factoring', collapsible: 'Factoring', rows: factoring }]}
       accent={s.lateCents > 0 ? 'var(--tms-badge-red)' : 'var(--tms-primary)'}
       onOpen={() => navigate(receivableLink())}
       testId="dashboard-ar-card"
